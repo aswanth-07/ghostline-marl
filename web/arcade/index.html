@@ -3,34 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Ghostline — Procedural Stealth RL &amp; Live Browser Neural Policy</title>
-<meta name="description" content="Watch a 1.45M-parameter CNN + Attention + GRU-384 recurrent policy infiltrate procedural facilities live in your browser on identical player-equivalent rules, inspect its real-time internals, or race its ghost.">
-<meta name="theme-color" content="#090B0E">
+<title>Ghostline: a stealth heist you can play or watch</title>
+<meta name="description" content="Slip into a living building, take what you came for and vanish. A new building every time, one difficulty slider from 1 to 6, and an agent you can watch or take over from.">
+<meta name="theme-color" content="#0c0a1c">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Ghostline — Stealth Infiltration Played by a Recurrent Neural Network">
-<meta property="og:description" content="1.45M FP32 parameters running locally in a Web Worker with 6,256/6,256 ONNX parity. Watch live, inspect GRU-384 internals & 24-ray LiDAR, or race the AI ghost.">
+<meta property="og:title" content="Ghostline: a stealth heist you can play or watch">
+<meta property="og:description" content="A living building, one difficulty slider, and an agent you can watch or take over from.">
 <meta property="og:image" content="https://ghostline-rho.vercel.app/og.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Ghostline stealth infiltration studio showing a neural runner navigating analytic vision cones with live GRU-384 telemetry">
 <meta property="og:url" content="https://ghostline-rho.vercel.app/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{CSS}}">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c0a1c;color:#f3f6ff;font:16px/1.4 ui-monospace,monospace;overscroll-behavior:none}
+#stage{position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#screen{display:block;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+#controls{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.c{position:absolute;left:0;top:0;margin:0;padding:0;border:0;opacity:0;pointer-events:auto;cursor:pointer;touch-action:manipulation;font-size:16px;-webkit-appearance:none;appearance:none;background:transparent}
+.c.range{cursor:grab;touch-action:none}
+.c.range:active{cursor:grabbing}
+.c.range::-webkit-slider-thumb{-webkit-appearance:none;width:var(--thumb);height:var(--thumb)}
+.c.range::-moz-range-thumb{width:var(--thumb);height:var(--thumb);border:0}
+.c.text{cursor:text}
+#boot,noscript{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
 </head>
 <body>
-<div id="boot" role="status">INITIALIZING GHOSTLINE…</div>
-<canvas id="screen" tabindex="0" aria-label="Ghostline tactical facility viewport"></canvas>
-<div id="crt" aria-hidden="true"></div>
-<div id="interface"></div>
-<p id="announce" class="sr-only" aria-live="polite" aria-atomic="true"></p>
-<p id="announce-alarm" class="sr-only" aria-live="assertive" aria-atomic="true"></p>
-<noscript>Ghostline requires JavaScript to run the deterministic simulation and neural policy.</noscript>
-<script src="{{APP}}" defer></script>
+<h1 class="sr">Ghostline</h1>
+<main id="stage"><canvas id="screen" aria-label="Ghostline game view"></canvas><div id="controls"></div></main>
+<p id="live" class="sr" aria-live="polite" aria-atomic="true"></p>
+<div id="boot" role="status">Opening the building</div>
+<noscript>Ghostline needs JavaScript to run.</noscript>
+<script src="{{HEIST}}" defer></script>
 </body>
 </html>

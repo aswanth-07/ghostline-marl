@@ -1,0 +1,88 @@
+// Things that lie about, ring, go missing, or are carried off.
+import { NOISE } from './tuning.js';
+import { faceTo } from './body.js';
+import { blockDoor, secs, setLamp } from './building.js';
+import { comeTo, enter, hold } from './mind.js';
+import { release } from './people.js';
+
+export function makeThings(sim) {
+  const { level, world } = sim; sim.things = []; sim.nextThing = 0; sim.evidence = []; sim.nextEvidence = 0; sim.scent = []; sim.scentAt = 0;
+  sim.hides = level.props.filter((p) => p.hide).map((p, id) => {
+    // Where you stand to open it.
+    const c = Math.cos(p.angle), s = Math.sin(p.angle); let best = null, bd = Infinity;
+    for (const [u, v] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const k = u ? p.w / 2 + 14 : p.h / 2 + 14, x = p.x + (u * c - v * s) * k, y = p.y + (u * s + v * c) * k, n = world.nearOpen(world.open, x, y, 2); if (n < 0) continue; const nx = (n % world.nw + 0.5) * 8, ny = (((n / world.nw) | 0) + 0.5) * 8, d = Math.hypot(nx - x, ny - y) + (u ? 3 : 0); if (d < bd) { bd = d; best = { x: nx, y: ny }; } }
+    best = best || { x: p.x, y: p.y }; return { id, prop: p.id, kind: p.kind, x: p.x, y: p.y, angle: p.angle, w: p.w, h: p.h, sx: best.x, sy: best.y, face: Math.atan2(p.y - best.y, p.x - best.x), actor: -1 };
+  });
+  sim.consoles = level.spots.filter((s) => s.kind === 'console').map((s) => ({ id: s.id, x: s.x, y: s.y, until: -1 }));
+  // Ducts come in pairs. Take whatever the building offers and pair the nearest.
+  const ducts = [...level.props, ...level.spots].filter((p) => p.kind === 'vent').map((p, id) => { const c = world.nearOpen(world.open, p.x, p.y, 6); return { id, x: p.x, y: p.y, to: -1, outX: c < 0 ? p.x : (c % world.nw + 0.5) * 8, outY: c < 0 ? p.y : (((c / world.nw) | 0) + 0.5) * 8, link: p.link ?? null }; });
+  for (const v of ducts) if (v.to < 0) { const free = ducts.filter((q) => q !== v && q.to < 0), m = (v.link !== null && free.find((q) => q.link === v.link)) || free.sort((p, q) => Math.hypot(p.x - v.x, p.y - v.y) - Math.hypot(q.x - v.x, q.y - v.y) || p.id - q.id)[0]; if (m) { v.to = m.id; m.to = v.id; } }
+  sim.vents = ducts.filter((v) => v.to >= 0);
+  if (sim.vents.length !== ducts.length) { const map = new Map(sim.vents.map((v, i) => [v.id, i])); for (const v of sim.vents) { v.to = map.get(v.to); } sim.vents.forEach((v, i) => { v.id = i; }); }
+}
+export function addEvidence(sim, kind, ref, x, y, w, by = -1) {
+  if (sim.evidence.some((e) => e.kind === kind && e.ref === ref)) return; if (sim.evidence.length > 23) { const i = sim.evidence.findIndex((e) => e.kind !== 'body'); if (i >= 0) sim.evidence.splice(i, 1); }
+  sim.evidence.push({ id: sim.nextEvidence++, kind, ref, x, y, w, by, known: 0, t: sim.tick });
+}
+export function clearEvidence(sim, kind, ref) { const i = sim.evidence.findIndex((e) => e.kind === kind && e.ref === ref); if (i >= 0) sim.evidence.splice(i, 1); }
+export function moveEvidence(sim, kind, ref, x, y) { const e = sim.evidence.find((q) => q.kind === kind && q.ref === ref); if (e) { e.x = x; e.y = y; } }
+
+export function stepThings(sim) {
+  const p = sim.player;
+  for (let i = sim.things.length - 1; i >= 0; i--) {
+    const t = sim.things[i];
+    if (t.state === 'air') {
+      t.t++; const u = t.t / t.n; t.x = t.x0 + (t.x1 - t.x0) * u; t.y = t.y0 + (t.y1 - t.y0) * u; t.z = 4 * u * (1 - u) * (14 + t.n * 0.5); if (t.t < t.n) continue;
+      t.z = 0; sim.world.resolve(t.x, t.y, 4, sim.shut, sim.pane); t.x = sim.world.px; t.y = sim.world.py;
+      if (t.kind === 'coin') { t.state = 'down'; t.until = sim.tick + 40; sim.emit('clink', t.x, t.y, t.id, 0.65); sim.noise(t.x, t.y, NOISE.coin, 'clink'); addEvidence(sim, 'coin', t.id, t.x, t.y, 0.15); }
+      else { t.state = 'wait'; t.next = sim.tick + secs(3.5); sim.emit('clink', t.x, t.y, t.id, 0.12); }
+    } else if (t.kind === 'ringer') {
+      if (t.state === 'wait' && sim.tick >= t.next) { t.state = 'ring'; t.until = sim.tick + secs(8); }
+      if (t.state === 'ring') { if (sim.tick >= t.next) { t.next = sim.tick + 66; sim.emit('distract', t.x, t.y, t.id, 0.8); sim.noise(t.x, t.y, NOISE.ringer, 'ring'); addEvidence(sim, 'ring', t.id, t.x, t.y, 0.4); } if (sim.tick > t.until) t.state = 'spent'; }
+    } else if (t.kind === 'coin' && sim.tick > t.until && p.hide < 0 && Math.hypot(t.x - p.x, t.y - p.y) < 15) { p.tools.coin++; sim.emit('clink', t.x, t.y, t.id, 0.05); removeThing(sim, t.id); }
+  }
+  if (sim.tick % 20 === 0 && p.hide < 0) { const s = sim.scent, last = s.length ? s[(sim.scentAt + s.length - 1) % s.length] : null; if (!last || Math.hypot(last.x - p.x, last.y - p.y) > 16) { const c = { x: p.x, y: p.y, t: sim.tick }; if (s.length < 60) s.push(c); else { s[sim.scentAt] = c; sim.scentAt = (sim.scentAt + 1) % 60; } } }
+}
+export function removeThing(sim, id) { const i = sim.things.findIndex((t) => t.id === id); if (i < 0) return; const t = sim.things[i]; clearEvidence(sim, t.kind === 'coin' ? 'coin' : 'ring', id); sim.things.splice(i, 1); }
+export function scentNear(sim, x, y, after) {
+  const t0 = after >= 0 && sim.scent[after] ? sim.scent[after].t : -1; let best = -1, bt = after >= 0 ? Infinity : -1;
+  for (let i = 0; i < sim.scent.length; i++) { const s = sim.scent[i]; if (s.t <= t0 || sim.tick - s.t > 1500) continue; const d = Math.hypot(s.x - x, s.y - y); if (d > (after >= 0 ? 110 : 80)) continue; if (after >= 0 ? s.t < bt : s.t > bt) { bt = s.t; best = i; } }
+  return best;
+}
+
+// ------------------------------------------------------------ taking things
+export function take(sim, id) {
+  const o = sim.objectives[id]; if (o.taken) return; o.taken = true; o.progress = 1; const p = sim.player, G = sim.goal;
+  if (o.kind === 'key') { G.keys++; p.keys = G.keys; sim.emit('key', o.x, o.y, id, 0.3); sim.tally('keys', 150); addEvidence(sim, 'gone', id, o.x, o.y, 0.4); }
+  else if (o.kind === 'loot') { p.loot++; sim.emit('loot', o.x, o.y, id, 0.2); sim.tally('loot', 250); addEvidence(sim, 'gone', id, o.x, o.y, 0.3); }
+  else {
+    G.vault = true; G.exit = true; sim.emit('hack_done', o.x, o.y, id, 0.4); sim.emit('vault_open', o.x, o.y, id, 0.6); sim.tally('vault', 1000); addEvidence(sim, 'vault', id, o.x, o.y, 1);
+    for (const e of sim.exits) { e.open = true; sim.emit('exit_open', e.x, e.y, e.id, 0.5); }
+    sim.lockdown(sim.alarm.phase >= 2 || sim.stats.spotted + sim.stats.screams > 0 ? Math.min(3, sim.T.grace) : sim.T.grace);
+  }
+}
+
+// ----------------------------------------------------------------- people
+export function knockOut(sim, id) {
+  const a = sim.actors[id]; const mate = a.mode === 'chat' ? sim.actors[a.with] : null; enter(sim, a, 'down', 'out cold'); release(sim, a); a.act = null;
+  a.down = true; a.awareness = 0; a.sees = false; a.vx = a.vy = 0; a.hard = 'down'; a.hardT = sim.tick + 1e9; a.upAt = sim.tick + secs(sim.T.downFor * (0.85 + 0.3 * sim.rand())); a.say = null;
+  sim.stats.takedowns++; sim.emit('takedown', a.x, a.y, id, 0.4); addEvidence(sim, 'body', id, a.x, a.y, 1, id);
+  if (mate && !mate.down) { mate.awareness = Math.max(mate.awareness, 0.7); faceTo(sim, mate, sim.player.x, sim.player.y, 60, 0.3); }
+}
+export function stash(sim, a, hide) { if (!a) return; a.hide = hide; a.x = sim.hides[hide].x; a.y = sim.hides[hide].y; sim.hides[hide].actor = a.id; clearEvidence(sim, 'body', a.id); a.upAt += secs(12); sim.emit('hide', a.x, a.y, hide, 0.2); }
+export function wakeUp(sim, a) { if (a.hide >= 0) { const h = sim.hides[a.hide]; h.actor = -1; a.x = h.sx; a.y = h.sy; a.hide = -1; } a.hardT = 0; comeTo(sim, a, null); }
+export function found(sim, a) { a.seenT = sim.tick; a.awareness = 1; sim.hurtBy(a); enter(sim, a, 'strike', 'found you'); a.step = 3; a.until = sim.tick + secs(1.4); hold(sim, a, 'point', 50); sim.say(a, 'spot', null, true); sim.stats.spotted++; sim.seenAt = sim.tick; sim.emit('spot', a.x, a.y, a.id, 0.8); }
+export function shoved(sim) { // out of the locker, straight through whoever opened it
+  const p = sim.player; for (const a of sim.actors) if (a.mode === 'search' && a.step === 3 && Math.hypot(a.x - p.x, a.y - p.y) < 60) { a.awareness = 1; a.seenT = sim.tick; a.fx = p.x; a.fy = p.y; enter(sim, a, 'strike', 'whoa!'); a.step = 3; a.until = sim.tick + secs(sim.T.recover * 1.2); hold(sim, a, 'stunned', secs(sim.T.recover * 1.2)); sim.emit('bump', a.x, a.y, a.id, 0.6); sim.say(a, 'strike_miss', null, true); sim.stats.bursts++; sim.seenAt = sim.tick; sim.nearMiss(a, 'burst'); return; }
+}
+export function sawHide(sim, id) { const h = sim.hides[id]; for (const a of sim.actors) if (!a.down && !a.gone && a.awareness > 0.6 && sim.tick - a.seenT < 26 && Math.hypot(a.x - h.x, a.y - h.y) < 260) a.hideId = id; }
+export function hideNear(sim, x, y, far) { let best = null, bd = far; for (const h of sim.hides) { if (h.actor >= 0) continue; const d = Math.hypot(h.sx - x, h.sy - y); if (d < bd && sim.world.clear(x, y, h.sx, h.sy, sim.shut)) { bd = d; best = h; } } return best; }
+
+// Everything electric nearby goes quiet for a while.
+export function pulse(sim, x, y) {
+  const R = 200, off = sim.tick + secs(9); sim.emit('pulse', x, y, -1, 0.5); sim.jam = { x, y, r: 250, until: off };
+  for (const l of sim.lights) if (l.on && Math.hypot(l.x - x, l.y - y) < R + 40) { setLamp(sim, l, false); l.until = off; }
+  for (const c of sim.cameras) if (Math.hypot(c.x - x, c.y - y) < R + 40) c.off = Math.max(c.off, off);
+  for (const d of sim.doors) if (d.locked && d.lock === 'alarm' && Math.hypot(d.x - x, d.y - y) < R) { d.locked = false; d.broken = true; blockDoor(sim, d.id, false); }
+  for (const a of sim.actors) { if (a.gone || a.down || Math.hypot(a.x - x, a.y - y) > R) continue; if (a.kind === 'drone') { a.down = true; a.upAt = off; a.awareness = 0; a.walking = false; a.vx = a.vy = 0; } else { a.awareness *= 0.6; a.callAt = 0; if (a.mode === 'routine' || a.mode === 'chat') { a.nerves = Math.min(1, a.nerves + 0.2); sim.startle(a, x, y); } } }
+}

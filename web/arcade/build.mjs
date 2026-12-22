@@ -33,7 +33,13 @@ const EXPECTED_FINGERPRINT = '521c449a8bd9a540977a918f5b094dd3aeff44cc579a55f75e
 const hash = (data) => createHash('sha256').update(data).digest('hex');
 
 // ------------------------------------------------------------------ linker
-const IMPORT = /^import\s*\{([^}]*)\}\s*from\s*'([^']+)';?\s*$/gm;
+const IMPORT = /^import\s*\{([^}]*)\}\s*from\s*'([^']+)';?[^\S\n]*(?:\/\/.*)?$/gm;
+const IMPORT_ALL = /^import\s*\*\s*as\s+([\w$]+)\s+from\s*'([^']+)';?[^\S\n]*(?:\/\/.*)?$/gm;
+const IMPORT_DEFAULT = /^import\s+([\w$]+)\s+from\s*'([^']+)';?[^\S\n]*(?:\/\/.*)?$/gm;
+const EXPORT_DEFAULT = /^export\s+default\s+/gm;
+const EXPORT_FROM = /^export\s*(?:\{([^}]*)\}|\*)\s*from\s*'([^']+)';?[^\S\n]*(?:\/\/.*)?$/gm;
+const EXPORT_LIST = /^export\s*\{([^}]*)\};?[^\S\n]*(?:\/\/.*)?$/gm;
+const specs = (list) => list.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => s.split(/\s+as\s+/).map((n) => n.trim()));
 const EXPORT_DECL = /^export\s+(async\s+function|function\*?|class|const|let)\s+([A-Za-z_$][\w$]*)/gm;
 
 function link(entry, { stubs = new Map() } = {}) {
@@ -56,8 +62,21 @@ function link(entry, { stubs = new Map() } = {}) {
       });
       imports.push({ names, file: resolve(dirname(file), match[2]) });
     }
-    for (const dependency of imports) visit(dependency.file, [...stack, file]);
+    for (const match of source.matchAll(IMPORT_ALL)) imports.push({ all: match[1], names: [], file: resolve(dirname(file), match[2]) });
+    for (const match of source.matchAll(IMPORT_DEFAULT)) imports.push({ names: [`default: ${match[1]}`], file: resolve(dirname(file), match[2]) });
+    const passed = [...source.matchAll(EXPORT_FROM)].map((match) => ({ names: match[1] === undefined ? null : specs(match[1]), file: resolve(dirname(file), match[2]) }));
+    for (const dependency of [...imports, ...passed]) visit(dependency.file, [...stack, file]);
     const exports = [...source.matchAll(EXPORT_DECL)].map((match) => match[2]);
+    for (const match of source.replace(EXPORT_FROM, '').matchAll(EXPORT_LIST)) for (const [name, alias] of specs(match[1])) exports.push(alias ? `${alias}: ${name}` : name);
+    if (source.search(EXPORT_DEFAULT) >= 0) exports.push('default: standard');
+    for (const p of passed) {
+      const from = modules.get(p.file).id;
+      if (!p.names) exports.push(`...${from}`); else for (const [name, alias] of p.names) exports.push(`${alias || name}: ${from}.${name}`);
+    }
+    // Anything the linker does not understand must fail here, not in a player's browser.
+    const rest = source.replace(IMPORT, '').replace(IMPORT_ALL, '').replace(IMPORT_DEFAULT, '').replace(EXPORT_DEFAULT, '').replace(EXPORT_FROM, '').replace(EXPORT_LIST, '').replace(EXPORT_DECL, '');
+    const odd = /^(?:import|export)\b.*$/m.exec(rest);
+    if (odd) throw new Error(`${relative(HERE, file)}: the linker cannot read "${odd[0].slice(0, 80)}"`);
     modules.set(file, { source, imports, exports, id: `m${modules.size}` });
     order.push(file);
   };
@@ -67,10 +86,10 @@ function link(entry, { stubs = new Map() } = {}) {
     if (mod.stub) return `const ${mod.id} = ${mod.stub};`;
     const { source, imports, exports, id } = mod;
     const header = imports
-      .filter((dependency) => dependency.names.length)
-      .map((dependency) => `const { ${dependency.names.join(', ')} } = ${modules.get(dependency.file).id};`)
+      .filter((dependency) => dependency.all || dependency.names.length)
+      .map((dependency) => (dependency.all ? `const ${dependency.all} = ${modules.get(dependency.file).id};` : `const { ${dependency.names.join(', ')} } = ${modules.get(dependency.file).id};`))
       .join('\n');
-    const body = source.replace(IMPORT, '').replace(/^export\s+(?=(async\s+function|function|class|const|let)\s)/gm, '');
+    const body = source.replace(IMPORT, '').replace(IMPORT_ALL, '').replace(IMPORT_DEFAULT, '').replace(EXPORT_DEFAULT, 'const standard = ').replace(EXPORT_FROM, '').replace(EXPORT_LIST, '').replace(/^export\s+(?=(async\s+function|function|class|const|let)\s)/gm, '');
     return `// ${relative(HERE, file).replaceAll('\\', '/')}\nconst ${id} = (() => {\n${header}\n${body}\nreturn { ${exports.join(', ')} };\n})();`;
   });
   return `(() => {\n'use strict';\n${chunks.join('\n')}\n})();\n`;
@@ -313,23 +332,38 @@ function build() {
   writeFileSync(join(OUT, 'manifest.webmanifest'), JSON.stringify({
     name: 'Ghostline',
     short_name: 'Ghostline',
-    description: 'Stealth infiltration played by a 1.45M-parameter recurrent neural network on deterministic player-equivalent rules.',
+    description: 'A stealth heist in a living building. Play it, or watch an agent try.',
     start_url: '/',
     display: 'fullscreen',
     orientation: 'any',
-    background_color: '#090B0E',
-    theme_color: '#090B0E',
+    background_color: '#0c0a1c',
+    theme_color: '#0c0a1c',
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
   }, null, 2));
 
-  const html = readFileSync(join(HERE, 'index.html'), 'utf8')
+  // The studio around the released model keeps its own page, unchanged.
+  const html = readFileSync(join(HERE, 'classic.html'), 'utf8')
     .replaceAll('{{APP}}', appName)
     .replaceAll('{{CSS}}', cssName)
     .replaceAll('{{WEIGHTS}}', weightsName);
-  writeFileSync(join(OUT, 'index.html'), html);
+  writeFileSync(join(OUT, 'classic.html'), html);
+
+  // The game itself: one page, one script, nothing else on first load.
+  // The sound engine is a file of its own, fetched at the first press: once as an
+  // audio worklet that plays, once as a worker that computes the sounds.
+  const soundCode = compact(link(join(HERE, 'src', 'heist', 'audio', 'worklet.js')));
+  new Script(soundCode, { filename: 'heist-sound.js' });
+  const soundName = `heist-sound.${hash(soundCode).slice(0, 12)}.js`;
+  writeFileSync(join(OUT, soundName), soundCode);
+  const heistCode = compact(`globalThis.GHOSTLINE_RELEASE=${JSON.stringify({ heistAudio: soundName })};\n${link(join(HERE, 'src', 'heist', 'shell', 'main.js'))}`);
+  new Script(heistCode, { filename: 'heist.js' });
+  const heistName = `heist.${hash(heistCode).slice(0, 12)}.js`;
+  writeFileSync(join(OUT, heistName), heistCode);
+  const heistHtml = readFileSync(join(HERE, 'index.html'), 'utf8').replaceAll('{{HEIST}}', heistName);
+  writeFileSync(join(OUT, 'index.html'), heistHtml);
 
   const report = {
     app: { file: appName, bytes: appCode.length, gzip: gzipSync(appCode).length },
@@ -342,10 +376,16 @@ function build() {
     onnxSha256: onnxDigest,
     fingerprint: manifest.fingerprint,
   };
+  report.heist = { file: heistName, bytes: heistCode.length, gzip: gzipSync(heistCode).length, html: gzipSync(heistHtml).length };
+  report.heist.sound = { file: soundName, bytes: soundCode.length, gzip: gzipSync(soundCode).length };
+  report.heist.firstLoadGzip = report.heist.gzip + report.heist.html;
+  if (report.heist.firstLoadGzip > FIRST_LOAD_LIMIT) throw new Error(`the game's first load exceeds ${FIRST_LOAD_LIMIT / 1024} KiB (${report.heist.firstLoadGzip} B)`);
   report.firstLoadGzip = report.app.gzip + report.html.gzip + report.css.gzip + report.font.bytes;
   if (report.firstLoadGzip > FIRST_LOAD_LIMIT) throw new Error(`initial interface exceeds ${FIRST_LOAD_LIMIT / 1024} KiB (${report.firstLoadGzip} B)`);
   writeFileSync(join(OUT, 'build-report.json'), JSON.stringify(report, null, 2));
-  console.log(`studio built in ${relative(REPO, OUT)}`);
+  console.log(`built in ${relative(REPO, OUT)}`);
+  console.log(`game: heist ${report.heist.bytes} B, first load ${(report.heist.firstLoadGzip / 1024).toFixed(1)} KiB gzip; sound ${(report.heist.sound.gzip / 1024).toFixed(1)} KiB at the first press`);
+  console.log('classic studio:');
   console.log(`  html ${report.html.bytes} B, app ${report.app.bytes} B (${report.app.gzip} B gzip), worker ${report.worker.gzip} B gzip`);
   console.log(`  first load ~${(report.firstLoadGzip / 1024).toFixed(1)} KiB gzip; atlases ${(atlasBytes / 1048576).toFixed(2)} MiB async; policy ${(weights.length / 1048576).toFixed(2)} MiB lazy`);
   return report;

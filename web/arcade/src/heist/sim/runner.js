@@ -1,0 +1,241 @@
+// The thief. Quick to answer, gentle to steer, never stuck on a corner. Every
+// loud thing is a choice, and every hold can be let go of.
+import { ACTOR_RADIUS, DT, HZ } from '../contract.js';
+import { NOISE, PACE } from './tuning.js';
+import { blockDoor, lightAt, pushDoor, secs, setRoomLight, shutDoor, turnTo, wrap } from './building.js';
+
+const EASE_IN = 1 - Math.exp(-15 * DT), EASE_OUT = 1 - Math.exp(-21 * DT), BUFFER = 9;
+const DASH_COST = 0.34, REACH = 30, THROW = 230;
+const PROBE = [7, -7, 13, -13, 19, -19];
+
+export function makeRunner(sim) {
+  const s = sim.level.spawn, T = sim.T, count = (a) => Math.floor(a + sim.rand());
+  sim.player = {
+    x: s.x, y: s.y, vx: 0, vy: 0, facing: s.facing, pose: 'idle', poseT: 0, energy: 1, health: 3, maxHealth: 3, hidden: false, light: 0, noise: 0,
+    tools: { coin: count(T.coins), ringer: count(T.ringers), pulse: count(T.pulses), patch: count(T.patches) }, carrying: null,
+    room: -1, sneaking: false, keys: 0, loot: 0,
+    dash: 0, dashX: 0, dashY: 0, recover: 0, stagger: 0, safe: 0, stride: 0, quiet: 0,
+    wantDash: 0, wantUse: 0, usedDash: false, usedUse: false, usedTool: null, held: false,
+    prompt: null, hold: 0, holdKind: null, holdId: -1, hide: -1, hideT: 0, inX: 0, inY: 0, outX: 0, outY: 0, burst: 0,
+    crowd: 0, seen: 0, heat: 0,
+  };
+}
+const setPose = (p, pose) => { if (p.pose !== pose) { p.pose = pose; p.poseT = 0; } };
+
+export function stepRunner(sim, input) {
+  const p = sim.player, { world } = sim; p.poseT++;
+  // Buttons are remembered for a moment, so a press just too early still counts.
+  if (input.dash && !p.usedDash) p.wantDash = BUFFER; else if (p.wantDash > 0) p.wantDash--;
+  if (input.interact && !p.usedUse) p.wantUse = BUFFER; else if (p.wantUse > 0) p.wantUse--;
+  const tool = input.tool && input.tool !== p.usedTool ? input.tool : null; // once per press
+  p.usedDash = !!input.dash; p.usedUse = !!input.interact; p.usedTool = input.tool || null;
+  let mx = +input.moveX || 0, my = +input.moveY || 0; const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
+  const push = Math.min(1, ml);
+  if (p.safe > 0) p.safe--; if (p.burst > 0) p.burst--;
+  p.noise = Math.max(0, p.noise - 0.035);
+  if (p.hide >= 0) return inside(sim, p, input, mx, my, push);
+  if (p.stagger > 0) { p.stagger--; p.vx *= 0.88; p.vy *= 0.88; shift(sim, p, p.vx * DT, p.vy * DT, false); after(sim, p, 0); return; }
+
+  // What is in reach, and is a hand on it?
+  p.sneaking = !!input.sneak && p.dash === 0;
+  if (sim.tick % 3 === 0 || p.wantUse === BUFFER) p.prompt = p.dash ? null : reach(sim, p);
+  if (use(sim, p, input)) { p.vx *= 1 - EASE_OUT; p.vy *= 1 - EASE_OUT; shift(sim, p, p.vx * DT, p.vy * DT, false); after(sim, p, 0); return; }
+  if (tool) useTool(sim, p, tool, +input.aimX || 0, +input.aimY || 0);
+
+  // The dash is a promise: a short burst you mostly cannot steer, and it is heard.
+  if (p.wantDash && p.dash === 0 && p.recover === 0 && p.energy >= DASH_COST && !p.carrying) {
+    p.wantDash = 0; p.energy -= DASH_COST; p.dash = PACE.dashTicks; p.sneaking = false;
+    if (push > 0.2) { p.dashX = mx / push; p.dashY = my / push; } else { p.dashX = Math.cos(p.facing); p.dashY = Math.sin(p.facing); }
+    sim.emit('dash', p.x, p.y, -1, 0.7); make(sim, p, NOISE.dash, 'dash'); sim.stats.dashes++;
+  }
+  if (p.dash > 0) {
+    if (push > 0.2) { p.dashX += mx * 0.045; p.dashY += my * 0.045; const l = Math.hypot(p.dashX, p.dashY); p.dashX /= l; p.dashY /= l; }
+    const k = p.dash > 5 ? 1 : 0.45 + 0.11 * p.dash; p.vx = p.dashX * PACE.dash * k; p.vy = p.dashY * PACE.dash * k; p.dash--;
+    p.facing = Math.atan2(p.dashY, p.dashX);
+    const hit = shift(sim, p, p.vx * DT, p.vy * DT, true);
+    if (hit > 0.8) { p.dash = 0; p.recover = PACE.dashRecover + 6; p.vx *= -0.12; p.vy *= -0.12; sim.emit('bump', p.x, p.y, -1, 0.4); make(sim, p, NOISE.bump, 'step'); }
+    else if (p.dash === 0) { p.recover = PACE.dashRecover; sim.emit('land', p.x, p.y, -1, 0.35); make(sim, p, NOISE.land, 'step'); }
+    setPose(p, 'dash'); after(sim, p, 1); return;
+  }
+  if (p.recover > 0) p.recover--;
+
+  const weight = p.carrying ? PACE.drag : (p.sneaking ? PACE.sneak : PACE.walk) * (1 - 0.03 * Math.min(4, p.loot)), pace = weight * push * (p.recover ? 0.75 : 1);
+  const ux = push > 0.01 ? mx / push : 0, uy = push > 0.01 ? my / push : 0, tx = ux * pace, ty = uy * pace;
+  const k = push > 0.01 ? EASE_IN : EASE_OUT; p.vx += (tx - p.vx) * k; p.vy += (ty - p.vy) * k;
+  if (push < 0.01 && p.vx * p.vx + p.vy * p.vy < 9) { p.vx = 0; p.vy = 0; }
+  shift(sim, p, p.vx * DT, p.vy * DT, push > 0.1);
+  const speed = Math.hypot(p.vx, p.vy);
+  if (push > 0.1) p.facing = turnTo(p.facing, Math.atan2(my, mx), 0.26);
+  if (p.carrying) dragBody(sim, p);
+  setPose(p, p.carrying ? 'carry' : speed < 8 ? (p.sneaking ? 'peek' : 'idle') : p.sneaking ? 'sneak' : 'walk');
+  after(sim, p, speed);
+}
+
+// Moves the body, slides it along whatever it meets and tucks it round corners.
+// Returns how squarely it hit something, 0 to 1.
+function shift(sim, p, dx, dy, assist) {
+  const { world } = sim, step = Math.hypot(dx, dy); if (step < 1e-4) return 0;
+  const n = step > 5 ? 2 : 1; let square = 0;
+  for (let i = 0; i < n; i++) {
+    const ox = p.x, oy = p.y; doorsAhead(sim, p, dx / step, dy / step, step * HZ);
+    if (world.resolve(p.x + dx / n, p.y + dy / n, ACTOR_RADIUS, sim.shut, sim.pane)) square = Math.max(square, -(world.nx * dx + world.ny * dy) / step);
+    p.x = world.px; p.y = world.py;
+    if (assist && square > 0.45 && Math.hypot(p.x - ox, p.y - oy) < step / n * 0.45) {
+      // Nearly round the corner? Then help it round instead of stopping dead.
+      const ux = dx / step, uy = dy / step;
+      for (let j = 0; j < PROBE.length; j++) {
+        const o = PROBE[j], sx = p.x - uy * o, sy = p.y + ux * o;
+        if (world.resolve(sx, sy, ACTOR_RADIUS - 1, sim.shut, sim.pane) || world.resolve(sx + ux * 9, sy + uy * 9, ACTOR_RADIUS - 1, sim.shut, sim.pane)) continue;
+        const q = Math.sign(o) * Math.min(Math.abs(o), step / n * 0.8);
+        world.resolve(p.x - uy * q, p.y + ux * q, ACTOR_RADIUS, sim.shut, sim.pane); p.x = world.px; p.y = world.py; square *= 0.3; break;
+      }
+    }
+  }
+  if (square > 0 && p.dash === 0) { const l = world.nx * p.vx + world.ny * p.vy; if (l < 0) { p.vx -= world.nx * l; p.vy -= world.ny * l; } }
+  return square;
+}
+function doorsAhead(sim, p, ux, uy, speed) {
+  const i = sim.world.doorAt(p.x, p.y); if (i < 0) return;
+  const m = sim.world.door[i], side = (p.x - m.x) * m.nx + (p.y - m.y) * m.ny, along = Math.abs((p.x - m.x) * m.dx + (p.y - m.y) * m.dy) / m.l;
+  if (along > m.l / 2 + 4 || Math.abs(side) > 30 || (ux * m.nx + uy * m.ny) * side > 0) return; // walking past, or away
+  const d = sim.doors[i];
+  if (d.locked && d.lock === 'key' && (d.kind === 'vault' ? sim.goal.keys >= sim.goal.need : sim.goal.keys > 0)) { d.locked = false; blockDoor(sim, i, false); }
+  if (!pushDoor(sim, i, -1, p.dash ? 300 : speed) && Math.abs(side) < 16 && sim.tick > d.until + 60) { d.until = sim.tick; sim.emit('door_locked', d.x, d.y, i, 0.25); }
+}
+function make(sim, p, radius, kind) { p.noise = Math.max(p.noise, Math.min(1, radius / 330)); sim.noise(p.x, p.y, radius, kind); }
+
+const HARD = { marble: 1.15, grate: 1.4, checker: 1.05, carpet: 0.55, parquet: 0.95, brass: 1.15, tile: 1.1, metal: 1.4, concrete: 1, grass: 0.5, wood: 0.95 };
+function after(sim, p, speed) {
+  // Breath, footsteps, light.
+  p.energy = Math.min(1, p.energy + (p.dash ? 0 : p.sneaking || speed < 8 ? 0.3 : 0.23) * DT);
+  p.stride += speed * DT; p.quiet = speed < 8 || p.sneaking ? p.quiet + 1 : 0;
+  if (p.stride > (p.sneaking ? 22 : 30)) {
+    p.stride = 0; const floor = p.room >= 0 ? HARD[sim.level.rooms[p.room].floor] ?? 1 : 1;
+    sim.emit('step', p.x, p.y, -1, p.sneaking ? 0.04 : 0.2 * floor);
+    if (!p.sneaking && !p.dash) make(sim, p, NOISE.walk * floor * (p.carrying ? 0.7 : 1), 'step');
+  }
+  if (sim.tick % 4 === 0) { p.light = lightAt(sim, p.x, p.y); p.room = sim.world.roomAt(p.x, p.y); }
+}
+
+// ----------------------------------------------------------- hands on things
+// The one thing the interact button would do right now.
+const NONE = null;
+function reach(sim, p) {
+  let best = NONE, score = Infinity; const { world } = sim;
+  const offer = (kind, id, x, y, need, bias, far) => {
+    const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy); if (d > far) return;
+    const s = d + bias + (d > 10 && Math.abs(wrap(Math.atan2(dy, dx) - p.facing)) > 1.9 ? 14 : 0);
+    if (s < score) { score = s; best = { kind, id, x, y, need }; }
+  };
+  if (p.carrying !== null) { for (const h of sim.hides) if (h.actor < 0 && boxGap(h, p.x, p.y) < 24) return { kind: 'stash', id: h.id, x: h.x, y: h.y, need: 0 }; return { kind: 'drop', id: p.carrying, x: p.x, y: p.y, need: 0 }; }
+  if (p.tools.patch > 0) for (const a of sim.actors) if (a.kind !== 'hound' && a.kind !== 'drone' && !a.down && !a.gone && behind(sim, p, a)) offer('takedown', a.id, a.x, a.y, 0, -40, 32);
+  for (const o of sim.objectives) if (!o.taken && (o.kind !== 'vault' || sim.goal.keys >= sim.goal.need) && world.clear(p.x, p.y, o.x, o.y, sim.shut)) offer(o.kind, o.id, o.x, o.y, o.kind === 'vault' ? sim.T.crack : o.kind === 'key' ? sim.T.pick : 0.35, -20, o.kind === 'vault' ? 38 : REACH);
+  for (const s of sim.consoles) if (s.until < sim.tick) offer('console', s.id, s.x, s.y, 1.5, 0, REACH);
+  for (const h of sim.hides) { if (h.actor >= 0) continue; const d = boxGap(h, p.x, p.y); if (d < 20) offer('hide', h.id, p.x + (h.x - p.x) * 0.01, p.y + (h.y - p.y) * 0.01, 0, d - 6, 99); }
+  for (const v of sim.vents) offer('vent', v.id, v.x, v.y, 0.45, -2, REACH);
+  for (const s of sim.switches) offer('switch', s.id, s.x, s.y, 0, 6, REACH);
+  for (const a of sim.actors) if (a.down && !a.gone && a.hide < 0) offer('drag', a.id, a.x, a.y, 0, 4, 26);
+  const i = world.doorAt(p.x, p.y);
+  if (i >= 0) { const d = sim.doors[i]; if (d.locked && d.lock === 'alarm') offer('pick', i, d.x, d.y, 2.2, 0, 34); else if (!d.locked) offer('door', i, d.x, d.y, 0, 12, 40); }
+  return best;
+}
+export function boxGap(h, x, y) {
+  const c = Math.cos(h.angle), s = Math.sin(h.angle), u = Math.abs((x - h.x) * c + (y - h.y) * s) - h.w / 2, v = Math.abs((y - h.y) * c - (x - h.x) * s) - h.h / 2;
+  return Math.hypot(Math.max(0, u), Math.max(0, v)) - ACTOR_RADIUS;
+}
+function behind(sim, p, a) {
+  const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy); if (d > 32 || a.awareness > 0.75) return false;
+  return Math.abs(wrap(Math.atan2(dy, dx) - a.facing)) > 1.75 && sim.world.clear(p.x, p.y, a.x, a.y, sim.shut);
+}
+
+function use(sim, p, input) {
+  const q = p.prompt;
+  if (p.hold > 0 || p.holdKind) { // a hand is on something already
+    if (!input.interact || !q || q.kind !== p.holdKind || q.id !== p.holdId) { if (p.hold > 0.05 && q?.kind === 'vault') sim.emit('hack_cancel', p.x, p.y, p.holdId, 0.1); letGo(p); return false; }
+    return work(sim, p, q);
+  }
+  if (!q || !(p.wantUse || (input.interact && q.need > 0)) || (p.dash > 0)) return false;
+  if (q.need > 0 && !input.interact) return false;
+  p.wantUse = 0;
+  if (q.need > 0) { p.holdKind = q.kind; p.holdId = q.id; if (q.kind === 'vault') sim.emit('hack_start', q.x, q.y, q.id, 0.2); return work(sim, p, q); }
+  act(sim, p, q); return false;
+}
+const letGo = (p) => { p.hold = 0; p.holdKind = null; p.holdId = -1; };
+function work(sim, p, q) {
+  const total = Math.max(1, secs(q.need)); p.facing = turnTo(p.facing, Math.atan2(q.y - p.y, q.x - p.x), 0.3);
+  setPose(p, q.kind === 'vault' || q.kind === 'console' ? 'hack' : 'interact');
+  const o = q.kind === 'vault' ? sim.objectives[q.id] : null;
+  p.hold = o ? (o.progress += 1 / total) : p.hold + 1 / total;
+  if (o) { if (sim.tick % 24 === 0) { sim.emit('hack_tick', q.x, q.y, q.id, 0.15); make(sim, p, NOISE.vault * 0.8, 'vault'); } } else if (q.kind === 'pick' && sim.tick % 30 === 0) make(sim, p, NOISE.pick * 2, 'step');
+  if (p.hold >= 1) { act(sim, p, q); letGo(p); p.prompt = null; }
+  return true;
+}
+function act(sim, p, q) {
+  switch (q.kind) {
+    case 'key': case 'loot': case 'vault': sim.take(q.id); break;
+    case 'door': { const d = sim.doors[q.id]; if (d.want) { let clear = true; const m = sim.world.door[q.id]; if (Math.abs((p.x - m.x) * m.nx + (p.y - m.y) * m.ny) < 14) clear = false; if (clear) shutDoor(sim, q.id, -1); } else { pushDoor(sim, q.id, -1, 40); d.until = sim.tick + 90; } break; }
+    case 'pick': { const d = sim.doors[q.id]; d.locked = false; d.broken = true; pushDoor(sim, q.id, -1, 40); d.until = sim.tick + 60; break; }
+    case 'switch': { const s = sim.switches[q.id]; setRoomLight(sim, s.room, !sim.roomLit[s.room], s.x, s.y, true); setPose(p, 'interact'); break; }
+    case 'console': { const s = sim.consoles.find((c) => c.id === q.id); s.until = sim.tick + secs(60); for (const c of sim.cameras) c.off = sim.tick + secs(22); sim.intel = sim.tick + secs(25); sim.emit('hack_done', q.x, q.y, q.id, 0.25); break; }
+    case 'hide': enter(sim, p, q.id); break;
+    case 'vent': crawl(sim, p, q.id); break;
+    case 'drag': p.carrying = q.id; sim.actors[q.id].dragged = true; break;
+    case 'drop': drop(sim, p); break;
+    case 'stash': { const a = sim.actors[p.carrying]; drop(sim, p); sim.stash(a, q.id); break; }
+    case 'takedown': { p.tools.patch--; setPose(p, 'interact'); p.stagger = 16; p.vx = p.vy = 0; sim.knockOut(q.id); make(sim, p, NOISE.takedown, 'takedown'); break; }
+  }
+}
+export function drop(sim, p) { if (p.carrying === null) return; const a = sim.actors[p.carrying]; if (a) a.dragged = false; p.carrying = null; }
+function dragBody(sim, p) {
+  const a = sim.actors[p.carrying]; if (!a || !a.down) { p.carrying = null; return; }
+  const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy) || 1; if (d > 20) { const k = 20 / d; sim.world.resolve(p.x + dx * k, p.y + dy * k, 7, sim.shut, sim.pane); a.x = sim.world.px; a.y = sim.world.py; sim.moveEvidence('body', a.id, a.x, a.y); }
+  if (d > 46) drop(sim, p);
+}
+
+// ------------------------------------------------------------------- hiding
+function enter(sim, p, id) {
+  const h = sim.hides[id]; if (h.actor >= 0) return;
+  drop(sim, p); p.hide = id; p.hideT = 0; p.inX = p.x; p.inY = p.y; p.outX = p.x; p.outY = p.y; p.vx = p.vy = 0; p.sneaking = false; setPose(p, 'hide');
+  sim.emit('hide', p.x, p.y, id, 0.12); sim.stats.hides++; sim.sawHide(id);
+}
+function inside(sim, p, input, mx, my, push) {
+  const h = sim.hides[p.hide]; p.hideT++; p.energy = Math.min(1, p.energy + 0.34 * DT); p.sneaking = true;
+  const k = Math.min(1, p.hideT / 12); p.x = p.inX + (h.x - p.inX) * k * (2 - k); p.y = p.inY + (h.y - p.inY) * k * (2 - k);
+  p.hidden = p.hideT >= 9; p.light = 0; p.prompt = p.hidden ? { kind: 'unhide', id: p.hide, x: h.x, y: h.y, need: 0 } : null;
+  setPose(p, p.hidden && push > 0.3 ? 'peek' : 'hide'); if (push > 0.3) p.facing = turnTo(p.facing, Math.atan2(my, mx), 0.2);
+  if (p.hideT > 12 && (p.wantUse || p.wantDash)) { const shove = p.burst > 0; climbOut(sim, p, shove); if (shove) sim.shoved(); }
+}
+export function climbOut(sim, p, fast) {
+  const id = p.hide; p.hide = -1; p.hidden = false; p.wantUse = 0; p.x = p.outX; p.y = p.outY; p.vx = p.vy = 0; p.burst = 0; setPose(p, 'idle');
+  sim.world.resolve(p.x, p.y, ACTOR_RADIUS, sim.shut, sim.pane); p.x = sim.world.px; p.y = sim.world.py;
+  p.light = lightAt(sim, p.x, p.y); p.room = sim.world.roomAt(p.x, p.y);
+  sim.emit('unhide', p.x, p.y, id, fast ? 0.5 : 0.12); if (fast) p.safe = Math.max(p.safe, 26);
+}
+function crawl(sim, p, id) {
+  // A duct has two ends: in here, out there. Slow, dark, and it creaks.
+  const v = sim.vents[id], out = sim.vents[v.to]; if (!out) return;
+  sim.emit('vent', v.x, v.y, id, 0.2); make(sim, p, NOISE.vent, 'step'); p.x = out.outX; p.y = out.outY; p.vx = p.vy = 0; p.stagger = 24; p.safe = Math.max(p.safe, 24);
+  sim.world.resolve(p.x, p.y, ACTOR_RADIUS, sim.shut, sim.pane); p.x = sim.world.px; p.y = sim.world.py; sim.emit('vent', p.x, p.y, out.id, 0.2); sim.stats.vents++;
+}
+
+// ------------------------------------------------------------------- pockets
+function useTool(sim, p, tool, ax, ay) {
+  if (!(p.tools[tool] > 0) || (tool !== 'coin' && tool !== 'ringer' && tool !== 'pulse')) return;
+  p.tools[tool]--; sim.stats.tools++;
+  if (tool === 'pulse') { sim.pulse(p.x, p.y); p.noise = Math.max(p.noise, 0.3); setPose(p, 'interact'); return; }
+  const max = tool === 'coin' ? THROW : 140, l = Math.hypot(ax, ay); let dx = l > 0 ? ax - p.x : Math.cos(p.facing) * max * 0.7, dy = l > 0 ? ay - p.y : Math.sin(p.facing) * max * 0.7;
+  const d = Math.hypot(dx, dy); if (d > max) { dx *= max / d; dy *= max / d; }
+  // It flies over desks and stops at walls.
+  const n = Math.ceil(Math.hypot(dx, dy) / 6); let x = p.x, y = p.y;
+  for (let i = 1; i <= n; i++) { const qx = p.x + dx * i / n, qy = p.y + dy * i / n; if (!sim.world.clear(p.x, p.y, qx, qy, sim.shut)) break; x = qx; y = qy; }
+  sim.things.push({ id: sim.nextThing++, kind: tool, x0: p.x, y0: p.y, x1: x, y1: y, x: p.x, y: p.y, z: 0, t: 0, n: 14 + Math.round(Math.hypot(x - p.x, y - p.y) / 11), state: 'air', until: 0, next: 0 });
+  p.facing = Math.atan2(dy, dx); setPose(p, 'throw'); sim.emit('throw', p.x, p.y, -1, 0.1);
+}
+export function hurt(sim, a) {
+  const p = sim.player; if (p.safe > 0 || sim.done) return false;
+  if (p.hide >= 0) climbOut(sim, p, false);
+  drop(sim, p); p.health--; p.safe = secs(1.5); p.stagger = 14; p.dash = 0; p.energy = Math.min(1, p.energy + 0.45); p.prompt = null; letGo(p);
+  const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy) || 1; p.vx = dx / d * 250; p.vy = dy / d * 250;
+  setPose(p, 'stunned'); sim.emit('hit', p.x, p.y, a.id, 0.8); sim.stats.hits++;
+  return true;
+}

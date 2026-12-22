@@ -1,0 +1,124 @@
+// The night shift. One class, one step() a tick, plain data to look at.
+//
+//   const sim = new HeistSim(level, { difficulty, seed });
+//   sim.step({ moveX, moveY, sneak, dash, interact, tool, aimX, aimY });
+//
+// Same level, options and inputs give the same night, to the bit.
+import { DT, NO_INPUT, clampDifficulty } from '../contract.js';
+import { worldOf } from './world.js';
+import { tuningFor } from './tuning.js';
+import { LINES } from './lines.js';
+import { makeAlarm, makeCameras, makeDoors, makeLights, secs, stepAlarm, stepCameras, stepDoors, stepLights } from './building.js';
+import { carry } from './senses.js';
+import { mingle, move } from './body.js';
+import { fillBuilding } from './people.js';
+import { THINK, enter, hear, notice, reflex, think } from './mind.js';
+import * as team from './team.js';
+import * as things from './things.js';
+import { hurt, makeRunner, stepRunner } from './runner.js';
+
+const AREA = 420000; // floor of an ordinary building
+export { NOISE, PACE, tuningFor } from './tuning.js';
+export { worldOf } from './world.js';
+
+export class HeistSim {
+  constructor(level, options = {}) {
+    this.level = level; this.world = worldOf(level); this.difficulty = clampDifficulty(options.difficulty ?? level.difficulty ?? 1); this.seed = (options.seed ?? level.seed ?? 1) >>> 0;
+    this.T = tuningFor(this.difficulty); this.share = Math.max(0, options.people ?? 1); this.dice = (Math.imul(this.seed ^ 0x9e3779b9, 0x85ebca6b) ^ 0x5bd1e995) >>> 0;
+    this.scale = Math.min(1.9, Math.max(0.7, Math.sqrt(this.world.area / AREA)));
+    this.tick = 0; this.time = 0; this.score = 0; this.done = false; this.outcome = null; this.events = []; this.pool = []; this.top = 0;
+    this.nav = Uint8Array.from(this.world.open); this.navKey = 0;
+    this.stats = { spotted: 0, screams: 0, notices: 0, reports: 0, told: 0, escapes: 0, dodges: 0, bursts: 0, hits: 0, hides: 0, vents: 0, takedowns: 0, dashes: 0, tools: 0, nearMisses: 0, cameraLocks: 0, rolls: 0, missed: 0, seenTicks: 0, huntTicks: 0 };
+    this.tallies = {}; this.seenAt = -99999; this.nearAt = 0; this.intel = 0; this.launched = false; this.lineAt = {};
+    this.objectives = level.objectives.map((o) => ({ ...o, taken: false, progress: 0 })); this.vault = this.objectives.find((o) => o.kind === 'vault') || null;
+    this.exits = level.exits.map((e) => ({ ...e, open: false })); this.goal = { keys: 0, need: this.objectives.filter((o) => o.kind === 'key').length, vault: false, exit: false, left: this.T.shift, hold: 0 };
+    this.roomIds = []; this.spotsIn = level.rooms.map((_, i) => level.spots.filter((s) => s.room === i)); this.spotBy = new Int16Array(level.spots.length).fill(-1);
+    this.actors = []; things.makeThings(this); makeDoors(this); this.openRooms(); makeLights(this); makeAlarm(this); team.makeTeam(this);
+    makeCameras(this, Math.max(0, options.cameras ?? 1)); makeRunner(this); fillBuilding(this, this.share);
+    this.emit('start', level.spawn.x, level.spawn.y, -1, 0.5);
+  }
+
+  step(input = NO_INPUT) {
+    if (this.tick > 0 || this.done) this.clear(); if (this.done) return this; this.tick++; this.time = this.tick * DT;
+    const p = this.player; stepRunner(this, input); if (p.health <= 0) this.end('caught');
+    stepDoors(this); stepLights(this); stepCameras(this); things.stepThings(this); team.stepTeam(this);
+    if (this.tick % THINK === 0) p.crowd = this.crowdAt(p.x, p.y);
+    let top = 0, seen = 0, hunted = false;
+    for (let i = 0; i < this.actors.length; i++) {
+      const a = this.actors[i]; if (a.gone) continue;
+      if ((this.tick + a.id) % THINK === 0) { if (a.down && this.tick >= a.upAt && !a.dragged) { if (a.kind === 'drone') a.down = false; else things.wakeUp(this, a); } else think(this, a); }
+      if (!a.down) { move(this, a); reflex(this, a); }
+      if (a.sayT > 0 && --a.sayT === 0) a.say = null;
+      const pose = a.hardT > this.tick ? a.hard : a.vx * a.vx + a.vy * a.vy > 150 ? (a.pace > 90 ? 'run' : 'walk') : a.still; if (pose !== a.pose) { a.pose = pose; a.poseT = 0; } else a.poseT++;
+      if (a.awareness > top) top = a.awareness; if (a.sees) seen++; if (a.mode === 'pursue' || a.mode === 'strike' || a.mode === 'chase') hunted = true;
+    }
+    if (this.tick & 1) mingle(this); for (const c of this.cameras) { if (c.awareness > top) top = c.awareness; if (c.sees) seen++; }
+    p.heat = top; p.seen = seen; if (seen) this.stats.seenTicks++; if (hunted) this.stats.huntTicks++; stepAlarm(this);
+    if (p.health <= 0 && !this.done) this.end('caught');
+    const G = this.goal; G.hold = p.hold; G.left = Math.max(0, this.T.shift - this.time);
+    if (!this.done && G.exit && p.hide < 0) for (const e of this.exits) if (Math.hypot(e.x - p.x, e.y - p.y) < e.radius) { this.emit('escape', e.x, e.y, e.id, 0.8); this.end('escaped'); break; }
+    if (!this.done && G.left <= 0) { this.emit('timeout', p.x, p.y, -1, 0.6); this.end('timeout'); }
+    return this;
+  }
+
+  // -------------------------------------------------------------- the ending
+  end(outcome) {
+    this.done = true; this.outcome = outcome; const p = this.player, s = this.stats;
+    if (outcome === 'caught') { p.pose = 'caught'; p.poseT = 0; this.emit('caught', p.x, p.y, -1, 1); }
+    if (outcome === 'escaped') { p.pose = 'cheer'; p.poseT = 0; this.tally('time', Math.round(this.goal.left)); if (!s.spotted && !s.screams && !s.cameraLocks) this.tally('ghost', 750); else if (!s.reports) this.tally('quiet', 300); if (!s.takedowns) this.tally('gentle', 200); if (p.health === 3) this.tally('untouched', 200); this.tally('level', Math.round(100 * (this.difficulty - 1))); }
+  }
+  tally(name, points) { this.tallies[name] = (this.tallies[name] || 0) + points; this.score += points; }
+  nearMiss(a, kind) { if (this.tick < this.nearAt) return; this.nearAt = this.tick + 150; this.stats.nearMisses++; this.emit('near_miss', a.x, a.y, a.id, 0.3, kind); if ((this.tallies.style || 0) < 500) this.tally('style', kind === 'burst' || kind === 'dodge' ? 50 : 25); }
+
+  // Rooms people can walk into tonight; the vault joins them once it is open.
+  openRooms() { const w = this.world, s = this.level.spawn, far = w.field(this.nav, s.x, s.y); this.roomIds = this.level.rooms.map((_, i) => i).filter((i) => w.heart[i] && far[w.cellOf(w.heart[i].x, w.heart[i].y)] !== 65535); }
+
+  // ------------------------------------------------------------------ chance
+  rand() { let t = (this.dice = (this.dice + 0x6d2b79f5) >>> 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  int(n) { return Math.floor(this.rand() * n); }
+  range(a, b) { return a + (b - a) * this.rand(); }
+  pick(list) { return list[Math.floor(this.rand() * list.length)]; }
+
+  // ------------------------------------------------------- events and voices
+  // Events are reused from tick to tick: read them before the next step.
+  emit(type, x, y, id = -1, loud = 0, text = null) { const n = this.events.length, e = this.pool[n] || (this.pool[n] = { type: '', x: 0, y: 0, id: -1, loud: 0, text: null }); e.type = type; e.x = x; e.y = y; e.id = id; e.loud = loud > 1 ? 1 : loud; e.text = text; this.events.push(e); }
+  clear() { this.events.length = 0; }
+  noise(x, y, radius, kind, by = -1) { if (radius > 0) carry(this, x, y, radius, kind, by); }
+  hear(a, x, y, near, kind, thick) { hear(this, a, x, y, near, kind, thick); }
+  shout(a, k = 1) { this.noise(a.x, a.y, 300 * k, 'shout', a.id); }
+  say(a, key, words = null, now = false) {
+    if (!now && (a.sayT > 0 || this.tick < a.sayAfter)) return; const list = LINES[key]; let i = this.int(list.length); if (list.length > 1 && this.lineAt[key] === i) i = (i + 1) % list.length; this.lineAt[key] = i;
+    let t = list[i]; if (words) for (const k in words) t = t.replaceAll(`{${k}}`, words[k]); this.speak(a, t.replaceAll('{me}', a.name)); a.sayAfter = this.tick + 100;
+  }
+  speak(a, text) { a.say = text; a.sayT = 60 + Math.min(120, Math.round(text.length * 2.6)); this.emit('say', a.x, a.y, a.id, 0.25, text); }
+  startle(a, x, y) { notice(this, a, x, y, 0.7, 'light'); }
+  roomName(i) { return i >= 0 && this.level.rooms[i] ? this.level.rooms[i].name : 'hall'; }
+
+  // ----------------------------------------------------------------- lookups
+  count(mode) { let n = 0; for (const a of this.actors) if (a.mode === mode && !a.down) n++; return n; }
+  crowdAt(x, y) { let n = 0; for (const a of this.actors) if ((a.kind === 'worker' || a.kind === 'cleaner') && !a.down && !a.gone && a.mode !== 'scream' && a.mode !== 'cower' && Math.hypot(a.x - x, a.y - y) < 62) n++; return n; }
+  valueNear(x, y) { let v = 0; for (const o of this.level.objectives) if (o.kind !== 'loot') v = Math.max(v, (o.kind === 'vault' ? 1.3 : 1) * (1 - Math.hypot(o.x - x, o.y - y) / 420)); return v; }
+  frontDoor() { return this.exits.find((e) => e.kind === 'front') || [...this.exits].sort((a, b) => Math.hypot(a.x - this.level.spawn.x, a.y - this.level.spawn.y) - Math.hypot(b.x - this.level.spawn.x, b.y - this.level.spawn.y) || a.id - b.id)[0]; }
+
+  // ------------------------------------------------------------------- alarm
+  lockdown(wait) { const a = this.alarm; if (a.phase === 3) return; const t = this.tick + Math.max(1, secs(wait)); if (!a.lockdownAt || t < a.lockdownAt) a.lockdownAt = t; }
+  onLockdown() {
+    const v = this.vault; team.belief(this, v.x, v.y);
+    for (const a of this.actors) { if (a.gone || a.down) continue; if (a.kind === 'worker' || a.kind === 'cleaner') { if (a.mode !== 'scream' && a.mode !== 'cower' && a.mode !== 'tell') enter(this, a, 'leave', 'everybody out'); } else if (a.kind !== 'drone') a.nerves = 1; }
+    this.lastReport = null; this.report({ kind: 'theft', x: v.x, y: v.y, vx: 0, vy: 0, sure: 0.7, by: -1 });
+    for (const a of this.actors) if (a.kind === 'guard' && !a.down && (a.mode === 'routine' || a.mode === 'chat')) team.nextDuty(this, a);
+    const c = this.actors.find((a) => a.kind === 'captain' && !a.down && a.mode === 'routine'); if (c) enter(this, c, 'command', 'running the search');
+  }
+  onStandDown() { if (this.alarm.phase === 0) this.launched = false; }
+  sendBackup() { team.backup(this); }
+  hurtBy(a) { return hurt(this, a); }
+
+  // A moment can be kept and gone back to: everything but the building itself.
+  snapshot() { const s = {}; for (const k of Object.keys(this)) if (k !== 'level' && k !== 'world' && k !== 'T' && k !== 'pool') s[k] = this[k]; return structuredClone(s); }
+  restore(snap) { Object.assign(this, structuredClone(snap)); this.pool = []; return this; }
+}
+// The rest of the building's habits live in their own files; these are the
+// doors between them.
+for (const k of ['report', 'order', 'nextDuty', 'claim', 'placesNear', 'choke', 'corner', 'somewhere', 'likelyRoom', 'belief']) HeistSim.prototype[k] = function (...a) { return team[k](this, ...a); };
+for (const k of ['addEvidence', 'clearEvidence', 'moveEvidence', 'removeThing', 'scentNear', 'take', 'knockOut', 'stash', 'found', 'shoved', 'sawHide', 'hideNear', 'pulse']) HeistSim.prototype[k] = function (...a) { return things[k](this, ...a); };
+HeistSim.prototype.pickUp = function (e) { things.removeThing(this, e.ref); };

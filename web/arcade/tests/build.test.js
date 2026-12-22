@@ -23,7 +23,7 @@ test('the static distribution ships hashed assets, atlases, font notices and a b
     const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
     assert.ok(atlasFile.includes(`.${digest}.`), `atlas ${atlasKey} must use its content hash`);
   }
-  const html = readFileSync(join(out, 'index.html'), 'utf8');
+  const html = readFileSync(join(out, 'classic.html'), 'utf8');
   assert.ok(html.includes(report.css.file));
   assert.ok(html.includes(report.app.file));
   assert.ok(html.includes('fonts/manrope-latin-wght-normal.woff2'));
@@ -38,4 +38,12 @@ test('the static distribution ships hashed assets, atlases, font notices and a b
   assert.equal(report.firstLoadGzip, measured);
   assert.ok(measured <= 200 * 1024, `firstLoadGzip ${measured} exceeded 200 KiB`);
   assert.equal(report.onnxSha256, 'd27ff0aed1f9578b21fd490aa9071abc417c8b1a3e662832e988a96bbc7c031a');
+
+  // The game's own page: one hashed script, no fonts, no model, well inside the limit.
+  const page = readFileSync(join(out, 'index.html'), 'utf8'), game = readFileSync(join(out, report.heist.file));
+  assert.ok(report.heist.file.includes(`.${createHash('sha256').update(game).digest('hex').slice(0, 12)}.`));
+  assert.ok(page.includes(report.heist.file));
+  assert.ok(!page.includes('woff2') && !page.includes('{{'));
+  assert.equal(report.heist.firstLoadGzip, gzipSync(game).length + gzipSync(Buffer.from(page)).length);
+  assert.ok(report.heist.firstLoadGzip <= 200 * 1024);
 });
