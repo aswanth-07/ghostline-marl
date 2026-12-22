@@ -1,7 +1,7 @@
 // A clip of agents playing, side by side if you name several players:
 //
 //   node web/arcade/src/heist/rl/clip.mjs out.mp4 --players policy.json,careful --rung 4 --seed 7
-//        [--titles "After 5 minutes,Scripted"] [--zoom 0] [--seconds 40] [--size 1280x720, or as tall as the building needs] [--game auto] [--senses 0] [--replay run.json]
+//        [--titles "After 5 minutes,Scripted"] [--zoom 0] [--seconds 40] [--size 1280x720, or as tall as the building needs] [--game heist] [--senses 0] [--replay run.json]
 //
 // A player is a scripted player's name, an exported policy (.json) or a replay.
 import { spawn } from 'node:child_process';
@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { rng } from '../contract.js';
 import { BOTS } from './bots.js';
 import { ACTS, HeistEnv, OBS_SIZE, PACES } from './env.js';
+import { slot } from './observe.js';
 import { drawChoice, drawSenses, INK } from './overlay.js';
 import { Policy } from './policy.js';
 import { canvasKit } from './render-node.mjs';
@@ -17,8 +18,9 @@ import { drawSchematic } from './schematic.js';
 import { loadGame } from './source.js';
 
 const argv = process.argv.slice(2), out = argv[0], opt = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+const SUS = slot('mission', 'strongest suspicion of me');
 const names = opt('players', 'careful').split(','), titles = opt('titles', '').split(','), rung = +opt('rung', 4), seed = +opt('seed', 7), zoom = +opt('zoom', 0), limit = +opt('seconds', 40), senses = opt('senses', '1') !== '0', hold = 1.6;
-const game = await loadGame(opt('game', 'auto')), bank = game.bank(8), { createCanvas } = canvasKit();
+const game = await loadGame(opt('game', 'heist')), bank = game.bank(8), { createCanvas } = canvasKit();
 
 const panes = names.map((name, i) => {
   const env = new HeistEnv({ Sim: game.Sim, bank }), file = name.endsWith('.json') ? JSON.parse(readFileSync(name)) : null; let choose, policy = null, setup = { rung, seed };
@@ -41,7 +43,7 @@ function draw() {
     ctx.fillStyle = '#0a0e16'; ctx.fillRect(x, 0, w, 56); ctx.fillStyle = INK.text; ctx.font = '600 20px sans-serif'; ctx.textBaseline = 'alphabetic'; ctx.fillText(p.title, x + 16, 26);
     ctx.font = '14px sans-serif'; ctx.fillStyle = INK.dim; const g = env.summary(), left = Math.max(0, env.limit - g.seconds); ctx.fillText(`${env.plan.name}   ${left.toFixed(0)} s left   ${g.goals_total ? `goals ${g.goals} of ${g.goals_total}` : `${g.left} units to go`}`, x + 16, 46);
     // suspicion meter
-    const sus = p.o[13 + 9]; ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(x + w - 176, 20, 160, 8); ctx.fillStyle = sus > 0.6 ? INK.threat : sus > 0.2 ? INK.route : INK.person; ctx.fillRect(x + w - 176, 20, 160 * sus, 8); ctx.fillStyle = INK.dim; ctx.font = '12px sans-serif'; ctx.fillText('suspicion', x + w - 176, 44);
+    const sus = p.o[SUS]; ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(x + w - 176, 20, 160, 8); ctx.fillStyle = sus > 0.6 ? INK.threat : sus > 0.2 ? INK.route : INK.person; ctx.fillRect(x + w - 176, 20, 160 * sus, 8); ctx.fillStyle = INK.dim; ctx.font = '12px sans-serif'; ctx.fillText('suspicion', x + w - 176, 44);
     if (p.policy && !env.done) { const r = 44, bx = x + w - r - 24, by = H - r - 40; ctx.fillStyle = INK.panel; ctx.beginPath(); ctx.arc(bx, by, r + 12, 0, 7); ctx.fill(); drawChoice(ctx, bx, by, r, { move: p.policy.probs[0] }); ctx.fillStyle = INK.text; ctx.textAlign = 'center'; ctx.font = '13px sans-serif'; ctx.fillText([PACES[p.action[1]], ACTS[p.action[2]] !== 'nothing' ? ACTS[p.action[2]] : ''].filter(Boolean).join(' + '), bx, H - 14); ctx.textAlign = 'left'; }
     if (env.done) { const won = env.outcome === 'escaped', text = won ? (env.plan.task === 'reach' ? 'Reached it' : 'Got away') : env.outcome === 'caught' ? 'Caught' : 'Out of time'; ctx.fillStyle = INK.panel; ctx.fillRect(x + w / 2 - 130, H / 2 - 36, 260, 64); ctx.fillStyle = won ? INK.agent : INK.threat; ctx.font = '600 30px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(text, x + w / 2, H / 2 + 6); ctx.textAlign = 'left'; }
     if (i) { ctx.fillStyle = '#2a3549'; ctx.fillRect(x - 1, 0, 2, H); }

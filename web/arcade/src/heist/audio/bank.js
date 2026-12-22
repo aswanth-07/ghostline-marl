@@ -3,10 +3,11 @@
 import { Clip, hash, random } from './dsp.js';
 import { BEDS } from './beds.js';
 import { FOLEY } from './foley.js';
+import { INSTRUMENTS } from './instruments.js';
 import { SIGNALS } from './signals.js';
 import { VOICE } from './voice.js';
 
-export const RECIPES = { ...FOLEY, ...SIGNALS, ...VOICE, ...BEDS };
+export const RECIPES = { ...FOLEY, ...SIGNALS, ...VOICE, ...BEDS, ...INSTRUMENTS };
 export const recipe = (name) => RECIPES[name.split('@')[0]];
 export const variantsOf = (name) => recipe(name)?.variants || 0;
 

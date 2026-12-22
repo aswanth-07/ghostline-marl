@@ -102,10 +102,10 @@ export function drawHud(ui, h, o) {
   }
   // Sleep patches: used by hand, so counted apart.
   if (h.patches) { const y = touch ? hy + 26 : ui.h - pad - 15, x = touch ? pad : hx + bw + 4; chip(ui, x, y, 26); ui.icon('patch', x + 3, y + 3); ui.text(String(h.patches), x + 21, y + 4, { align: 1, color: INK.soft }); }
-  // What the hands can do right now.
-  if (h.prompt && !o.coaching && !o.watch) {
+  // What the hands can do is written on the thing itself; only the shove is said here.
+  if (h.prompt?.loud && !o.watch) {
     const say = h.prompt.say, w = sentenceWidth(ui, say) + 18, x = Math.round((ui.w - w) / 2), y = ui.h - (touch ? 60 : 34);
-    ui.box(x, y, w, 21, INK.night, { edge: h.prompt.loud ? INK.coral : h.hold > 0 ? INK.mint : INK.edge, alpha: 0.88 }); sentence(ui, say, x + 9, y + 5); if (h.hold > 0) ui.rect(x + 1, y + 18, (w - 2) * h.hold, 2, INK.mint);
+    ui.box(x, y, w, 21, INK.night, { edge: INK.coral, alpha: 0.88 }); sentence(ui, say, x + 9, y + 5);
   }
   // The edges warm up as someone makes you out.
   if (h.seen > 0.15) { const a = Math.min(0.55, h.seen * 0.5), c = h.watched && h.seen > 0.95 ? INK.coral : INK.gold; for (let i = 0; i < 4; i++) { const k = a * (1 - i / 4) * 0.6; ui.rect(i * 2, 0, 2, ui.h, c, k); ui.rect(ui.w - 2 - i * 2, 0, 2, ui.h, c, k); ui.rect(0, i * 2, ui.w, 2, c, k); ui.rect(0, ui.h - 2 - i * 2, ui.w, 2, c, k); } }

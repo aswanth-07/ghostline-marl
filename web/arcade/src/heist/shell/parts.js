@@ -3,11 +3,18 @@
 import { generateLevel } from '../level/index.js';
 import { HeistSim } from '../sim/index.js';
 import { HeistAudio } from '../audio/index.js';
-import { FlatView } from './flat-view.js';
+import { HeistRenderer } from '../render/index.js';
+import { themeOf } from '../art/themes.js';
+import { Ribbon } from '../render/ribbon.js';
 
 export const makeLevel = (seed, difficulty) => generateLevel(seed, difficulty);
 export const makeSim = (level, options) => new HeistSim(level, options);
-export const makeRenderer = () => new FlatView();
+export const makeRenderer = () => new HeistRenderer();
+// The same building again: everything painted stays, everything that happened goes.
+export function replay(r, sim) {
+  r.cam.reset(); r.marks.reset(); r.fx.reset(themeOf(r.level.theme)); r.walk = new Map(); r.scarf = new Ribbon(); r.scarfT = 0; r.ghosts = []; r.alert = 0; r.last = sim;
+  for (const q of r.doors) q.open = q.d.open ? 1 : 0; for (const q of r.lamps) q.on = 1; r.blocks = null; r.syncDoors(null, 1);
+}
 export const makeAudio = () => new HeistAudio();
 
 // Aim leaves the shell as a push of 0 to 1 in some direction; the game wants the

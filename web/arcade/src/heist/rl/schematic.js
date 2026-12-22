@@ -16,8 +16,8 @@ export function drawSchematic(ctx, env, { x, y, w, h, zoom, path = null, dark = 
   for (const r of level.rooms) { ctx.beginPath(); poly(ctx, r.polygon); ctx.fillStyle = FLOOR[r.access] || FLOOR.public; ctx.fill(); }
   if (dark) for (const l of sim.lights || level.lights) if (l.on !== false) { const g = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.radius); g.addColorStop(0, 'rgba(255,226,170,0.16)'); g.addColorStop(1, 'rgba(255,226,170,0)'); ctx.fillStyle = g; ctx.fillRect(l.x - l.radius, l.y - l.radius, l.radius * 2, l.radius * 2); }
   // what each watcher covers
-  for (const a of sim.actors) if (V.moodOf(a) !== 3 && V.isThreat(a)) { const [r, half] = V.coneOf(a); cone(ctx, env.geo, a.x, a.y, a.facing, r, half, a.sees ? '255,92,92' : V.moodOf(a) === 2 ? '255,140,80' : V.moodOf(a) === 1 ? '255,209,102' : '138,180,255'); }
-  for (const c of sim.cameras) { const [r, half] = V.cameraCone(c); cone(ctx, env.geo, c.x + Math.cos(c.facing) * 6, c.y + Math.sin(c.facing) * 6, c.facing, r, half, c.sees ? '255,92,92' : '180,160,255'); }
+  for (const a of sim.actors) if (V.moodOf(a) !== 3 && V.isThreat(a) && !V.isAway(a)) cone(ctx, env.geo, a.x, a.y, V.lookOf(a), V.reachOf(a, p.light), V.spreadOf(a), a.sees ? '255,92,92' : V.moodOf(a) === 2 ? '255,140,80' : V.moodOf(a) === 1 ? '255,209,102' : '138,180,255');
+  for (const c of sim.cameras) if (V.cameraOn(sim, c)) cone(ctx, env.geo, c.x + Math.cos(c.look) * 6, c.y + Math.sin(c.look) * 6, c.look, c.range, c.cone, c.sees ? '255,92,92' : '180,160,255');
   ctx.restore();
   for (const q of level.props) { ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.angle); ctx.fillStyle = q.hide ? '#31505a' : q.tall ? '#3d4a61' : '#303b4f'; round(ctx, -q.w / 2, -q.h / 2, q.w, q.h, 3); ctx.fill(); ctx.restore(); }
   ctx.lineJoin = 'round'; ctx.strokeStyle = '#7d93b5'; ctx.lineWidth = 3; ctx.beginPath(); for (const loop of level.floor) poly(ctx, loop); ctx.stroke();
@@ -25,7 +25,7 @@ export function drawSchematic(ctx, env, { x, y, w, h, zoom, path = null, dark = 
   for (const d of sim.doors) { const k = Math.min(1, d.open), lx = d.a[0] + (d.b[0] - d.a[0]) * (1 - k), ly = d.a[1] + (d.b[1] - d.a[1]) * (1 - k); ctx.strokeStyle = V.doorLocked(sim, d) ? '#ff8f6b' : '#c8a86a'; ctx.lineWidth = 4; line(ctx, d.a, [lx, ly]); }
   if (path?.length > 1) { ctx.strokeStyle = 'rgba(124,246,196,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); path.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.stroke(); }
   for (const g of env.mission.goals) if (!g.done && (g.kind !== 'exit' || g.ready)) mark(ctx, g, sim.time);
-  for (const a of sim.actors) body(ctx, a, V.isThreat(a) ? (V.moodOf(a) === 2 ? '#ff6b6b' : '#8ab4ff') : '#9aa7ba');
+  for (const a of sim.actors) if (!V.isAway(a)) body(ctx, a, V.isThreat(a) ? (V.moodOf(a) === 2 ? '#ff6b6b' : '#8ab4ff') : '#9aa7ba');
   body(ctx, p, p.hidden ? '#3f9c7b' : '#7cf6c4', true);
   return { cx, cy, done: () => ctx.restore() };
 }

@@ -22,7 +22,7 @@ export class Run {
   tick(input) {
     const { sim, stats } = this, p = sim.player, x = p.x, y = p.y;
     this.last = this.driver ? this.driver.act(sim) : input;
-    this.view.remember(); sim.step(toSim(sim, this.last));
+    this.view.remember(); sim.step(this.driver ? this.last : toSim(sim, this.last)); // an agent's input is the game's own
     this.driver?.after(sim);
     stats.dist += Math.hypot(p.x - x, p.y - y); if (p.hidden) stats.hidden += DT;
     if (sim.alarm.phase > stats.alarm) stats.alarm = sim.alarm.phase;

@@ -9,7 +9,7 @@ const SIZES = { desktop: [1280, 720, 1], laptop: [1366, 768, 1], phone: [844 * 2
 function make([W, H, dpr] = SIZES.desktop, seed = 5, difficulty = 2) {
   const log = { heard: [], copied: [], urls: [], starts: 0, stops: 0 }, audio = { unlock() {}, setEnabled() {}, setVolumes() {}, ui: (n) => log.heard.push(n), start: (l) => { assert.ok(l.rooms.length); log.starts++; }, stop: () => log.stops++, pause() {}, ingest() {}, update() {} };
   const { ctx, calls } = stubContext(W, H), app = new App({ store: new Store(memory()), seed, audio, host: { copy: (t) => log.copied.push(t), setUrl: (u) => log.urls.push(u), link: () => 'https://x.test/' } });
-  app.mission.difficulty = difficulty;
+  app.mission.difficulty = difficulty; app.slice = Infinity; // no clock in a test: a building is painted in one frame
   const run = (s, pads = null) => { for (let i = 0; i < Math.max(1, Math.round(s * 60)); i++) app.frame(ctx, W, H, { dt: 1 / 60, dpr, pads }); };
   return { app, run, log, calls };
 }

@@ -4,6 +4,7 @@
 // uint32 length and the payload. A reply is a uint32 length and the payload.
 //   S  step: 3 action bytes a game          -> arrays, then ends
 //   T  float32 rung for each game's next episode (no reply)
+//   N  float32 rungs: draw a new building for each, ahead of time (no reply)
 //   J  JSON { call, ... }                   -> JSON, or arrays for "reset"
 // Arrays reply: obs f32[n*OBS] reward f32[n] cost f32[n] terminated u8[n]
 // truncated u8[n] mask u8[n*M], uint32 ends, last observations f32[ends*OBS], JSON.
@@ -31,7 +32,7 @@ if (head[0] !== 74) throw new Error('the first message must be the JSON configur
 let body = Buffer.alloc(1 << 16); const grow = (n) => { if (body.length < n) body = Buffer.alloc(n * 2); };
 const readBody = (n) => { grow(n); fill(body, n); return body.subarray(0, n); };
 const config = JSON.parse(readBody(head.readUInt32LE(1)).toString());
-const game = await loadGame(config.game), bank = game.bank(config.bank ?? 256);
+const game = await loadGame(config.game), bank = game.bank(config.bank ?? 48);
 let batch = new HeistBatch({ ...config, Sim: game.Sim, bank });
 if (config.record) batch.record = (e) => saveReplay(e);
 const json = (o) => { const b = Buffer.from(JSON.stringify(o)), h = Buffer.alloc(4); h.writeUInt32LE(b.length); send(Buffer.concat([h, b])); };
@@ -74,7 +75,7 @@ const calls = {
     const rnd = (k) => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return (s >>> 16) % k; }, simStep = game.Sim.prototype.step; let sim = 0;
     const made = bank.made, ms = bank.ms;
     game.Sim.prototype.step = function (i) { const a = performance.now(); simStep.call(this, i); sim += performance.now() - a; };
-    while (n < steps) { let a = performance.now(); env.reset({ rung, seed: 5_000_000 + eps++ }); t.reset += performance.now() - a; while (!env.done && n < steps) { a = performance.now(); env.step(rnd(9), rnd(3), rnd(3)); const b = performance.now(); env.observe(o); env.mask(m); const c = performance.now(); t.step += b - a; t.observe += c - b; n++; } }
+    while (n < steps) { let a = performance.now(); env.reset({ rung, seed: 5_000_000 + eps++ }); t.reset += performance.now() - a; while (!env.done && n < steps) { a = performance.now(); env.step(...ACTION_SIZES.map(rnd)); const b = performance.now(); env.observe(o); env.mask(m); const c = performance.now(); t.step += b - a; t.observe += c - b; n++; } }
     game.Sim.prototype.step = simStep; // the timer itself costs a little per tick, so sim is a slight over-estimate
     json({ rung, steps: n, episodes: eps, us: { rules: (sim * 1000) / n, observe: (t.observe * 1000) / n, reward_and_goals: ((t.step - sim) * 1000) / n, new_episode: (t.reset * 1000) / n }, buildings: { made: bank.made - made, ms_each: bank.made > made ? (bank.ms - ms) / (bank.made - made) : null } });
   },
@@ -83,6 +84,7 @@ for (;;) {
   fill(head, 5); const op = head[0], n = head.readUInt32LE(1), data = readBody(n);
   if (op === 83) arrays(batch.step(data));
   else if (op === 84) batch.rung.set(new Float32Array(new Uint8Array(data).buffer));
+  else if (op === 78) batch.stock(new Float32Array(new Uint8Array(data).buffer));
   else if (op === 74) { const m = JSON.parse(data.toString()); await calls[m.call](m); }
   else throw new Error(`unknown op ${op}`);
 }

@@ -99,15 +99,16 @@ function doorsAhead(sim, p, ux, uy, speed) {
   const m = sim.world.door[i], side = (p.x - m.x) * m.nx + (p.y - m.y) * m.ny, along = Math.abs((p.x - m.x) * m.dx + (p.y - m.y) * m.dy) / m.l;
   if (along > m.l / 2 + 4 || Math.abs(side) > 30 || (ux * m.nx + uy * m.ny) * side > 0) return; // walking past, or away
   const d = sim.doors[i];
-  if (d.locked && d.lock === 'key' && (d.kind === 'vault' ? sim.goal.keys >= sim.goal.need : sim.goal.keys > 0)) { d.locked = false; blockDoor(sim, i, false); }
+  if (d.locked && d.lock === 'key' && sim.goal.keys >= sim.goal.need) { d.locked = false; blockDoor(sim, i, false); }
   if (!pushDoor(sim, i, -1, p.dash ? 300 : speed) && Math.abs(side) < 16 && sim.tick > d.until + 60) { d.until = sim.tick; sim.emit('door_locked', d.x, d.y, i, 0.25); }
 }
 function make(sim, p, radius, kind) { p.noise = Math.max(p.noise, Math.min(1, radius / 330)); sim.noise(p.x, p.y, radius, kind); }
 
-const HARD = { marble: 1.15, grate: 1.4, checker: 1.05, carpet: 0.55, parquet: 0.95, brass: 1.15, tile: 1.1, metal: 1.4, concrete: 1, grass: 0.5, wood: 0.95 };
+// What you walk on matters: carpet forgives, steel does not.
+const HARD = { marble: 1.15, terrazzo: 1.1, grate: 1.45, plate: 1.4, steel: 1.35, metal: 1.4, checker: 1.05, tile: 1.1, ice: 1.1, brass: 1.15, glass: 1.15, brick: 1.05, paving: 1, concrete: 1, hazard: 1, dark: 1, deck: 0.95, planks: 0.95, parquet: 0.95, wood: 0.95, stage: 0.95, neon: 0.95, rubber: 0.65, carpet: 0.55, grass: 0.5, moss: 0.4, soil: 0.5, sand: 0.45, snow: 0.6 };
 function after(sim, p, speed) {
   // Breath, footsteps, light.
-  p.energy = Math.min(1, p.energy + (p.dash ? 0 : p.sneaking || speed < 8 ? 0.3 : 0.23) * DT);
+  p.energy = Math.min(1, p.energy + (p.dash ? 0 : p.sneaking || speed < 8 ? 0.3 : 0.12) * DT);
   p.stride += speed * DT; p.quiet = speed < 8 || p.sneaking ? p.quiet + 1 : 0;
   if (p.stride > (p.sneaking ? 22 : 30)) {
     p.stride = 0; const floor = p.room >= 0 ? HARD[sim.level.rooms[p.room].floor] ?? 1 : 1;
@@ -129,7 +130,7 @@ function reach(sim, p) {
   };
   if (p.carrying !== null) { for (const h of sim.hides) if (h.actor < 0 && boxGap(h, p.x, p.y) < 24) return { kind: 'stash', id: h.id, x: h.x, y: h.y, need: 0 }; return { kind: 'drop', id: p.carrying, x: p.x, y: p.y, need: 0 }; }
   if (p.tools.patch > 0) for (const a of sim.actors) if (a.kind !== 'hound' && a.kind !== 'drone' && !a.down && !a.gone && behind(sim, p, a)) offer('takedown', a.id, a.x, a.y, 0, -40, 32);
-  for (const o of sim.objectives) if (!o.taken && (o.kind !== 'vault' || sim.goal.keys >= sim.goal.need) && world.clear(p.x, p.y, o.x, o.y, sim.shut)) offer(o.kind, o.id, o.x, o.y, o.kind === 'vault' ? sim.T.crack : o.kind === 'key' ? sim.T.pick : 0.35, -20, o.kind === 'vault' ? 38 : REACH);
+  for (const o of sim.objectives) if (!o.taken && (o.kind !== 'vault' || sim.goal.keys >= sim.goal.need) && world.clear(p.x, p.y, o.x, o.y, sim.shut)) offer(o.kind, o.id, o.x, o.y, o.kind === 'vault' ? sim.T.crack * (sim.alarm.phase === 2 ? 2 : 1) : o.kind === 'key' ? sim.T.pick : 0.35, p.heat < 0.9 ? -60 : -20, o.kind === 'vault' ? 38 : REACH);
   for (const s of sim.consoles) if (s.until < sim.tick) offer('console', s.id, s.x, s.y, 1.5, 0, REACH);
   for (const h of sim.hides) { if (h.actor >= 0) continue; const d = boxGap(h, p.x, p.y); if (d < 20) offer('hide', h.id, p.x + (h.x - p.x) * 0.01, p.y + (h.y - p.y) * 0.01, 0, d - 6, 99); }
   for (const v of sim.vents) offer('vent', v.id, v.x, v.y, 0.45, -2, REACH);

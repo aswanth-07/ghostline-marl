@@ -1,15 +1,17 @@
-// Proves the promises the training environment makes, on whichever rules are in
-// place: node web/arcade/src/heist/rl/check.mjs [auto|heist|standin] [test ...]
+// Proves the promises the training environment makes, on the game's real rules:
+// node web/arcade/src/heist/rl/check.mjs [heist|sample] [test ...]
 import { DT, HZ, rng } from '../contract.js';
 import { HeistBatch } from './batch.js';
 import { ACTION_SIZES, HeistEnv, MASK_SIZE, OBS_SIZE } from './env.js';
-import { LAYOUT } from './observe.js';
+import { LAYOUT, MOVES } from './observe.js';
+import { BOTS } from './bots.js';
+import { Pilot } from './pilot.js';
 import { loadReplay, saveReplay } from './replay.js';
 import { loadGame } from './source.js';
 import { LADDER_TOP, difficultyOfRung, plan, rungOfDifficulty } from './tasks.js';
 import * as V from './adapter.js';
 
-const [want = 'auto', ...only] = process.argv.slice(2);
+const [want = 'heist', ...only] = process.argv.slice(2);
 const game = await loadGame(want), bank = game.bank(64);
 const RUNGS = [0, 0.5, 1.5, 2.2, 2.9, 3.5, 4, 5.5, 7, 9];
 const make = (o = {}) => new HeistEnv({ Sim: game.Sim, bank, ...o });
@@ -50,16 +52,23 @@ const checks = {
     for (const rung of [4, 6, 9]) for (let s = 0; s < 6; s++) {
       const e = make().reset({ rung, seed: 900 + s }), go = roam(rng(s + 3)), R = rng(s + 77);
       for (let i = 0; i < 160 && !e.done; i++) {
-        e.step(...go()); if (i % 8) continue; const p = e.sim.player, geo = e.geo, before = view(e), keep = [];
+        e.step(...go()); if (i % 8) continue; const p = e.sim.player, geo = e.geo, before = view(e), keep = []; if (V.showsEveryone(e.sim)) continue; const ex = V.eyeX(e.sim), ey = V.eyeY(e.sim);
         for (const a of e.sim.actors) {
-          if (e.eyes.seen.has(a.id) || e.eyes.heard.has(`a${a.id}`)) continue;
-          for (let t = 0; t < 20; t++) { const x = R() * geo.w, y = R() * geo.h; if (Math.hypot(x - p.x, y - p.y) < 20 || (Math.hypot(x - p.x, y - p.y) < 470 && geo.clear(p.x, p.y, x, y))) continue; keep.push([a, { ...a }]); a.x = x; a.y = y; a.vx = 90; a.facing = R() * 6; a.mood = 'hunting'; moved++; break; }
+          if (V.isAway(a) || e.eyes.seen.has(a.id) || e.eyes.heard.has(a.id)) continue;
+          for (let t = 0; t < 20; t++) { const x = R() * geo.w, y = R() * geo.h; if (Math.hypot(x - ex, y - ey) < 40 || (Math.hypot(x - ex, y - ey) < 470 && geo.clear(ex, ey, x, y))) continue; keep.push([a, { x: a.x, y: a.y, vx: a.vx, facing: a.facing, mood: a.mood }]); a.x = x; a.y = y; a.vx = 90; a.facing = R() * 6; a.mood = 'hunting'; moved++; break; }
         }
         e.eyes.look(); const after = view(e); for (const [a, was] of keep) Object.assign(a, was);
         const k = before.findIndex((v, j) => v !== after[j]); ok(k < 0, `rung ${rung} seed ${s} decision ${i}: number ${k} (${k < 0 ? '' : LAYOUT.findLast((l) => l.at <= k).name}) changed`); looks++;
       }
     }
     ok(moved > 200, `only ${moved} people were moved`); return `${moved} hidden people moved in ${looks} looks`;
+  },
+  'a thrown coin flies the way the agent moves'() {
+    let n = 0; for (let s = 0; s < 6; s++) for (let m = 1; m < 9; m++) {
+      const e = make().reset({ rung: 6, seed: 40 + s }), p = e.sim.player, d = MOVES[m]; p.tools.coin = 1; const x = p.x, y = p.y; e.step(m, 0, 2); const t = e.sim.things.at(-1); if (!t) continue;
+      const u = t.x1 - t.x0, v = t.y1 - t.y0, l = Math.hypot(u, v); if (l < 20) continue; ok((u * d[0] + v * d[1]) / l > 0.98, `move ${m} threw it ${u.toFixed(0)}, ${v.toFixed(0)}`); n++;
+    }
+    ok(n > 10, `only ${n} throws`);
   },
   'potential shaping adds a constant, so it cannot change the best policy'() {
     for (const rung of [1, 2.6, 4]) for (const seed of [3, 4]) {
@@ -80,6 +89,14 @@ const checks = {
       for (let k = 0; k < n; k++) { ok(b.reward[k] === Math.fround(was[k]), 'rewards differ'); if (solo[k].done || solo[k].truncated) { const end = ends.find((x) => x.env === k); ok(end && same(end.last, view(solo[k])), 'the last view is missing or wrong'); solo[k].reset(b.envs[k].setup); restarts++; } ok(same(b.obs.subarray(k * OBS_SIZE, (k + 1) * OBS_SIZE), view(solo[k])), 'views differ'); }
     }
     return `${restarts} restarts`;
+  },
+  'a game that the page steps plays exactly like training'() {
+    let n = 0; for (const [d, seed, who] of [[1, 71, 'careful'], [3.3, 72, 'rusher'], [5, 73, 'careful']]) {
+      const e = make().reset({ rung: rungOfDifficulty(d), seed }), bot = BOTS[who](5), sim = new game.Sim(e.level, { difficulty: d, seed: e.sim.seed }), p = new Pilot(BOTS[who](5)).reset(sim, e.level);
+      while (!e.done && n < 9000) { e.step(...bot(e)); for (let t = 0; t < e.ticked; t++) { sim.step(p.act(sim)); p.after(); } ok(p.env.checksum() === e.checksum(), `${who} at ${d} drifted after ${e.decisions} decisions`); ok(same(p.seen, view(e)), 'the views differ'); n++; }
+      ok(sim.done === e.sim.done && p.env.outcome === e.outcome, 'the endings differ');
+    }
+    return `${n} decisions compared`;
   },
   'the ladder is one smooth line and the dial sits on its top half'() {
     for (const d of [1, 2.3, 6]) ok(Math.abs(difficultyOfRung(rungOfDifficulty(d)) - d) < 1e-9, 'dial and rung disagree');

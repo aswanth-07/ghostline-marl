@@ -31,7 +31,7 @@ export class Core {
     let i = Math.floor(this.rand() * list.length); const before = this.turn.get(name); if (list.length > 1 && i === before) i = (i + 1) % list.length; this.turn.set(name, i); return list[i] || list.find(Boolean) || null;
   }
   setLevel(level) {
-    this.level = level; this.theme = KEYS[level.theme] ? level.theme : 'skyline'; this.key = KEYS[this.theme]; this.rand = random((level.seed || 0) ^ 0x5bd1); this.space = new Space(level); this.people.clear(); this.last.clear(); this.escape = false; this.over = null; this.tension = this.heat = 0; this.s = null; this.air = null;
+    this.level = level; this.theme = KEYS[level.theme] ? level.theme : 'skyline'; this.key = KEYS[this.theme]; this.rand = random((level.seed || 0) ^ 0x5bd1); this.space = new Space(level); this.people.clear(); this.last.clear(); this.escape = false; this.over = null; this.seenAt = -99; this.tension = this.heat = 0; this.s = null; this.air = null;
     for (const v of this.mix.voices) if (v.on) v.stop(0.25, this.sr);
     const floors = [...new Set([...this.space.rooms.map((r) => r.floor), this.space.hall.floor])], feet = [];
     for (const f of floors) for (const g of ['sneak', 'walk', 'run']) feet.push(`foot/${f}/soft/${g}`);
@@ -71,12 +71,12 @@ export class Core {
   // s: { x, y, player, actors, doors, alarm, outcome, time }, as HeistAudio sends it.
   state(s) {
     if (!this.space) return; const dt = clamp(this.time - (this.seen ?? this.time), 0, 0.25); this.seen = this.time; this.quiet = 0; this.s = s; this.space.listen(s.x, s.y); if (s.doors) for (let i = 0; i < s.doors.length; i++) this.space.setDoor(i, s.doors[i]);
-    let heat = [0, 0.4, 0.72, 0.95][s.phase] || 0, watch = 0; const live = new Set();
+    let heat = [0, 0.36, 0.55, 0.9][s.phase] || 0, watch = 0; const live = new Set();
     for (const a of s.actors) {
       live.add(a.id); let p = this.people.get(a.id); if (!p) this.people.set(a.id, (p = { x: a.x, y: a.y, run: 0, mood: a.mood, pose: a.pose, born: this.time, stepAt: -9, dose: 0 }));
       const v = Math.hypot(a.vx || 0, a.vy || 0); p.run += v * dt; const stride = v > 95 ? 46 : 30;
       if (v > 8 && this.time - p.stepAt > 0.9 && p.run > stride) { p.run = 0; this.foot(a.id, a.kind, a.x, a.y, v > 95 ? 'run' : 'walk'); } // the simulation may not send every step
-      const d = Math.hypot(a.x - s.x, a.y - s.y), near = 1 / (1 + (d / 260) ** 2), m = { curious: 0.34, wary: 0.42, alarmed: 0.68, hunting: 0.9 }[a.mood] || 0; heat = Math.max(heat, m * (0.45 + 0.55 * near), a.kind === 'worker' || a.kind === 'cleaner' ? 0 : near * 0.3); if (a.sees || a.awareness > 0.02) watch = Math.max(watch, a.awareness || 0);
+      const d = Math.hypot(a.x - s.x, a.y - s.y), near = 1 / (1 + (d / 260) ** 2), m = { curious: 0.4, wary: 0.52, alarmed: 0.7, hunting: 0.92 }[a.mood] || 0; heat = Math.max(heat, m * (0.45 + 0.55 * near), a.kind === 'worker' || a.kind === 'cleaner' ? 0 : near * 0.26); if (a.sees || a.awareness > 0.02) watch = Math.max(watch, a.awareness || 0);
       Object.assign(p, { x: a.x, y: a.y, v, kind: a.kind, room: a.room, awareness: a.awareness }); p.was = p.pose; p.pose = a.pose; p.wasMood = p.mood; p.mood = a.mood;
     }
     for (const id of this.people.keys()) if (!live.has(id)) this.people.delete(id);
@@ -121,7 +121,7 @@ const EVENTS_HEARD = {
   door_open(e, x, y) { if (this.gate(`door${e.id}`, 0.3)) this.at(`door/${door(e, this)}_open`, x, y, push(e) - 2.5, { reach: 1.5 }); const i = this.level.doors.findIndex((v) => v.id === e.id); if (i >= 0) this.space.setDoor(i, true); },
   door_close(e, x, y) { if (this.gate(`door${e.id}`, 0.3)) this.at(`door/${door(e, this)}_close`, x, y, push(e) - 3.5, { reach: 1.6 }); const i = this.level.doors.findIndex((v) => v.id === e.id); if (i >= 0) this.space.setDoor(i, false); },
   door_locked(e, x, y) { this.at('door/locked', x, y, -2, { prio: 2 }); },
-  vault_open(e, x, y) { this.me(this.sig('vault'), 2, { prio: 3, vary: 0, send: 0.35 }); this.mix.duck([...SONG], 24, 3.2, 1.4); this.mix.duck(LIFE, 12, 4, 2); this.escape = true; },
+  vault_open(e, x, y) { this.me(this.sig('vault'), 2, { prio: 3, vary: 0, send: 0.35 }); this.mix.duck(LIFE, 12, 4, 2); this.escape = true; },
   glass_break(e, x, y) { this.at('glass', x, y, 1, { reach: 2.2, floor: -14, prio: 3 }); this.mix.duck([...SONG, ...LIFE], 5, 0.3); },
   light_off(e, x, y) { this.at('switch', x, y, 0); this.at('light/off', x, y, 0, { delay: 0.02, reach: 1.3 }); },
   light_on(e, x, y) { this.at('switch', x, y, 0); this.at('light/on', x, y, 0, { delay: 0.02, reach: 1.3 }); },
@@ -135,7 +135,8 @@ const EVENTS_HEARD = {
   exit_open(e, x, y) { this.at(this.sig('gain/exit'), x, y, 1, { floor: -7, prio: 3, vary: 0 }); },
   escape() { this.over = 'escaped'; this.escape = false; this.me(this.sig('end/escape'), 0, { prio: 3, vary: 0, send: 0.3 }); this.mix.duck([...SONG, 'amb'], 30, 4.5, 3); },
   notice(e, x, y) { this.at(this.sig('sig/notice'), x, y, 4, { reach: 1.6, floor: -9, prio: 3, vary: 0 }); this.mix.duck([...SONG, 'amb'], 4, 0.4, 0.8); },
-  spot(e, x, y) { this.me(this.sig('sig/spot'), 0, { prio: 3, vary: 0, pan: clamp((x - this.space.x) / 300, -0.6, 0.6), send: 0.25 }); this.mix.duck([...SONG], 14, 0.55, 0.7); this.mix.duck(LIFE, 9, 0.5, 1); },
+  // The full blow only when it is news; seen again within the same chase it is a glance of the same sound.
+  spot(e, x, y) { const again = this.time - (this.seenAt ?? -99) < 9; this.seenAt = this.time; this.me(this.sig('sig/spot'), again ? -9 : 0, { prio: 3, vary: 0, pan: clamp((x - this.space.x) / 300, -0.6, 0.6), send: 0.25 }); this.mix.duck(SONG, again ? 4 : 14, again ? 0.2 : 0.42, 0.28); if (!again) this.mix.duck(LIFE, 9, 0.5, 1); },
   lost(e, x, y) { this.at(this.sig('sig/lost'), x, y, 2, { reach: 1.6, floor: -7, prio: 3, vary: 0 }); },
   search(e, x, y) { this.at(this.sig('sig/search'), x, y, 3, { reach: 1.6, floor: -10, prio: 2, vary: 0 }); },
   give_up(e, x, y) { this.at(this.sig('sig/calm'), x, y, 3, { reach: 1.6, floor: -9, prio: 2, vary: 0 }); },

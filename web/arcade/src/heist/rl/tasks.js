@@ -17,9 +17,10 @@ export const difficultyOfRung = (t) => clampDifficulty(t - DIAL_START + 1);
 export const rungName = (t) => (t < 1 ? 'Walk' : t < 2 ? 'Cross' : t < 3 ? 'Finish' : t < 4 ? 'Company' : `Heist ${difficultyOfRung(t).toFixed(1)}`);
 
 // Everything that defines an episode, worked out from a rung and one seed. The
-// building seed can be fixed separately to train on a limited set of buildings.
+// building can be named separately, { seed, difficulty }, so that training can
+// play several nights in a building before drawing the next one.
 export function plan({ rung, seed, building = null, options = {} }) {
-  const t = Math.max(0, Math.min(LADDER_TOP, rung)), R = rng((seed ^ 0x7a5c) >>> 0), levelSeed = building ?? seed;
+  const t = Math.max(0, Math.min(LADDER_TOP, rung)), R = rng((seed ^ 0x7a5c) >>> 0), levelSeed = building?.seed ?? seed;
   const out = { rung: t, name: rungName(t), levelSeed, simSeed: (seed * 2654435761) >>> 0, difficulty: 1, people: 1, cameras: 1, task: 'heist', near: 0, far: Infinity, skip: 0, clock: null };
   if (t < 2) {
     const u = t < 1 ? t : 1, reach = 160 + 340 * u; // the longest walk on offer grows with the rung
@@ -30,5 +31,6 @@ export function plan({ rung, seed, building = null, options = {} }) {
   } else if (t < 4) {
     out.people = t - 3; out.cameras = t - 3;
   } else out.difficulty = difficultyOfRung(t);
+  out.levelDifficulty = building?.difficulty ?? out.difficulty;
   return Object.assign(out, options);
 }

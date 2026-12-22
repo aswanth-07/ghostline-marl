@@ -18,9 +18,9 @@ export function addPerson(sim, kind, x, y, facing) {
     id, kind, name, job: sim.pick(JOBS[kind]), x, y, vx: 0, vy: 0, facing, pose: 'idle', poseT: 0, mood: 'calm', awareness: 0, sees: false, say: null, room: sim.world.roomAt(x, y),
     fov: T.cone, range: T.range * EYES[kind], thought: '', mode: 'routine', since: 0, step: 0, until: 0,
     size: kind === 'hound' ? 7 : 9, eyes: EYES[kind], sharp: EYES[kind], ears: EARS[kind], glance: 0, still: 'idle', hard: 'idle', hardT: 0, sayT: 0, sayAfter: 0,
-    path: new Float32Array(PATH * 2), pathN: 0, pathI: 0, walking: false, noWay: false, known: true, goalX: x, goalY: y, pace: PACE.stroll, stuck: 0, tries: 0, plotted: 0, stride: 0, frozen: 0, face: facing, faceT: 0, quick: 0.12,
+    path: new Float32Array(PATH * 2), pathN: 0, pathI: 0, walking: false, noWay: false, known: true, goalX: x, goalY: y, pace: PACE.stroll, stuck: 0, tries: 0, plotted: 0, stride: 0, veer: 0, jolt: 0, frozen: 0, face: facing, faceT: 0, quick: 0.12,
     // who they are
-    nerve: 0.25 + 0.75 * r(), curious: 0.2 + 0.8 * r(), careful: Math.min(1, T.diligence * (0.7 + 0.6 * r())), social: 0.2 + 0.8 * r(), smoker: r() < 0.3, tired: T.tired * (0.5 + 1 * r()), nerves: 0,
+    shock: 0, nerve: 0.25 + 0.75 * r(), curious: 0.2 + 0.8 * r(), careful: Math.min(1, T.diligence * (0.7 + 0.6 * r())), social: 0.2 + 0.8 * r(), smoker: r() < 0.3, tired: T.tired * (0.5 + 1 * r()), nerves: 0,
     beat: [], home: -1, friend: -1, spot: -1, act: null, legs: 0, chatAfter: Math.round(900 * r()), habit: {}, odd: 0,
     // what they think they know about you
     fx: 0, fy: 0, fvx: 0, fvy: 0, ft: -99999, sure: 0, fkind: null, seenT: -99999, hideId: -1, pull: 0,
@@ -34,24 +34,25 @@ export function addPerson(sim, kind, x, y, facing) {
 export function fillBuilding(sim, share) {
   const { level, world, T } = sim, n = (k) => Math.floor(T[k] * (k === 'guards' || k === 'workers' ? sim.scale : 1) * share + sim.rand() * (share > 0 ? 1 : 0));
   const rooms = sim.roomIds, spawn = level.spawn, spots = level.spots;
+  const inside = (s) => s.room < 0 || rooms.includes(s.room); // nobody is locked in the vault
   const calm = (x, y) => { const d = Math.hypot(x - spawn.x, y - spawn.y); return d > 330 || (d > 190 && !world.clear(x, y, spawn.x, spawn.y, sim.shut)); };
-  const seat = (kinds, inRooms) => { const free = spots.filter((s) => sim.spotBy[s.id] < 0 && (!kinds || kinds.includes(s.kind)) && (!inRooms || inRooms.includes(s.room)) && calm(s.x, s.y)); return free.length ? sim.pick(free) : null; };
+  const seat = (kinds, inRooms) => { const free = spots.filter((s) => sim.spotBy[s.id] < 0 && (!kinds || kinds.includes(s.kind)) && (!inRooms || inRooms.includes(s.room)) && inside(s) && calm(s.x, s.y)); return free.length ? sim.pick(free) : null; };
   const put = (kind, s, room) => { const h = s || world.heart[room ?? sim.pick(rooms)], a = addPerson(sim, kind, h.x, h.y, s ? s.facing : sim.rand() * 6.28); if (s) { a.spot = s.id; sim.spotBy[s.id] = a.id; } return a; };
   // Door sentries first: the good posts are by the things worth guarding.
-  const posts = spots.filter((s) => s.kind === 'post' && calm(s.x, s.y)).map((s) => ({ s, v: sim.valueNear(s.x, s.y) * 200 + sim.rand() * 90 })).sort((p, q) => q.v - p.v || p.s.id - q.s.id);
+  const posts = spots.filter((s) => s.kind === 'post' && inside(s) && calm(s.x, s.y)).map((s) => ({ s, v: sim.valueNear(s.x, s.y) * 200 + sim.rand() * 90 })).sort((p, q) => q.v - p.v || p.s.id - q.s.id);
   for (let i = 0, k = n('sentries'); i < k && i < posts.length; i++) { const a = put('sentry', posts[i].s); a.home = posts[i].s.id; }
   // Guards split the building into beats, so each is somebody's to look after.
   const g = Math.max(share > 0 ? 1 : 0, n('guards')), seeds = [], far = (i, j) => (world.toRoom[i] ? world.toRoom[i][world.cellOf(world.heart[j].x, world.heart[j].y)] : 0);
   const away = rooms.filter((i) => calm(world.heart[i].x, world.heart[i].y)), pool = away.length ? away : rooms;
   for (let i = 0; i < g && pool.length; i++) {
     let best = pool[0], bs = -1; for (const r of pool) { let s = sim.rand() * 260; for (const q of seeds) s += Math.min(900, far(q, r)) / (seeds.length || 1); if (seeds.includes(r)) s *= 0.4; if (s > bs) { bs = s; best = r; } }
-    seeds.push(best); const s = seat(['window', 'coffee', 'bench', 'console', 'shelf', 'chat'], [best]), a = put('guard', s, best); a.beat = [best];
+    seeds.push(best); const s = seat(['window', 'coffee', 'bench', 'console', 'shelf', 'chat', 'view', 'post'], [best]), a = put('guard', s, best); a.beat = [best];
   }
   const guards = sim.actors.filter((a) => a.kind === 'guard');
   if (guards.length) for (const r of rooms) if (!seeds.includes(r)) { let best = guards[0], bs = Infinity; for (const a of guards) { const s = far(a.beat[0], r) * (1 + a.beat.length * 0.3); if (s < bs) { bs = s; best = a; } } best.beat.push(r); }
   for (const a of guards) if (a.beat.length < 3 && rooms.length > 3) for (const r of [...rooms].sort((p, q) => far(a.beat[0], p) - far(a.beat[0], q) || p - q)) if (!a.beat.includes(r)) { a.beat.push(r); if (a.beat.length >= 3) break; }
   if (n('captains') && share > 0) { const a = put('captain', seat(['console']) || seat(['desk'])); a.home = a.spot; a.beat = rooms.slice(); }
-  for (let i = 0, k = n('workers'); i < k; i++) { const s = seat(['desk']) || seat(['bench', 'shelf', 'chat', 'coffee']); if (!s) break; const a = put('worker', s); a.home = s.id; }
+  for (let i = 0, k = n('workers'); i < k; i++) { const s = (i % 3 === 2 && seat(['reception', 'stove', 'serve', 'meet'])) || seat(['desk', 'reception']) || seat(['bench', 'shelf', 'chat', 'coffee']); if (!s) break; const a = put('worker', s); a.home = s.id; }
   for (let i = 0, k = n('cleaners'); i < k; i++) { const a = put('cleaner', seat(['sink', 'shelf', 'window', 'bench'])); a.beat = rooms.slice(); }
   if (n('hounds') && guards.length) { const m = sim.pick(guards), a = put('hound', null, m.beat[m.beat.length - 1]); a.friend = m.id; m.friend = a.id; a.job = `${m.name}'s dog`; }
   // Friends drift together through the night.
@@ -66,7 +67,11 @@ const HOW = {
   window: { pose: 'look', t: [6, 12], why: 'looking out', say: 'window' }, smoke: { pose: 'smoke', t: [12, 20], why: 'having a smoke', say: 'smoke' },
   bench: { pose: 'sit', t: [9, 18], why: 'resting a bit' }, chat: { pose: 'idle', t: [5, 10], why: 'waiting for company' },
   console: { pose: 'type', t: [8, 16], why: 'watching the screens' }, post: { pose: 'idle', t: [20, 34], why: 'on post' },
-  sink: { pose: 'interact', t: [4, 7], why: 'washing up' }, shelf: { pose: 'inspect', t: [4, 8], why: 'looking for a file' }, printer: { pose: 'interact', t: [4, 7], why: 'printing' },
+  sink: { pose: 'interact', t: [4, 7], why: 'washing up' }, shelf: { pose: 'inspect', t: [4, 8], why: 'looking for a file' }, copy: { pose: 'interact', t: [5, 9], why: 'waiting for the copier' },
+  reception: { pose: 'type', t: [16, 34], why: 'minding the front desk', say: 'work' }, meet: { pose: 'sit', t: [10, 20], why: 'going over the figures' }, board: { pose: 'point', t: [6, 12], why: 'staring at the plan' },
+  eat: { pose: 'sit', t: [10, 18], why: 'late supper', say: 'eat' }, serve: { pose: 'interact', t: [8, 16], why: 'tidying the counter' }, stove: { pose: 'interact', t: [8, 14], why: 'warming something up' },
+  toilet: { pose: 'idle', t: [8, 16], why: 'none of your business' }, read: { pose: 'inspect', t: [8, 16], why: 'reading' }, view: { pose: 'look', t: [6, 12], why: 'looking at the art', say: 'art' },
+  lift: { pose: 'idle', t: [4, 8], why: 'waiting for the lift' }, repair: { pose: 'inspect', t: [10, 20], why: 'fixing it, probably', say: 'repair' }, stash: { pose: 'inspect', t: [3, 6], why: 'putting something away' },
 };
 function spotErrand(sim, a, s, part = 1) {
   const h = HOW[s.kind] || { pose: 'look', t: [3, 6], why: 'looking around' };
@@ -93,7 +98,7 @@ function nextErrand(sim, a) {
         if (a.smoker && sim.rand() < 0.6) { const s = find(sim, a, ['smoke', 'window']); if (s) return { ...spotErrand(sim, a, s), pose: 'smoke', why: 'having a smoke', say: 'smoke' }; }
         if (mate && !mate.down && !mate.gone && mate.kind !== 'hound' && sim.rand() < a.social * 0.55) return { kind: 'visit', spot: -1, x: mate.x, y: mate.y, facing: null, pose: 'look', secs: 2, why: `looking for ${mate.name}`, say: null, room: mate.room, who: mate.id };
         if (sim.rand() < 0.3) return phoneCall(sim, a);
-        const s = find(sim, a, ['window', 'coffee', 'bench', 'chat', 'smoke']); if (s) return spotErrand(sim, a, s);
+        const s = find(sim, a, ['window', 'coffee', 'bench', 'chat', 'smoke', 'view', 'eat', 'toilet']); if (s) return spotErrand(sim, a, s);
       }
       a.legs++;
       // The next room on the beat is the one nobody has looked at for longest.
@@ -119,10 +124,11 @@ function nextErrand(sim, a) {
       if (home && a.legs % 2) return spotErrand(sim, a, home);
       if (sim.rand() < 0.2) return phoneCall(sim, a);
       const mate = sim.actors[a.friend]; if (mate && !mate.down && !mate.gone && sim.rand() < a.social * 0.35) return { kind: 'visit', spot: -1, x: mate.x, y: mate.y, facing: null, pose: 'idle', secs: 2, why: `off to see ${mate.name}`, say: null, room: mate.room, who: mate.id };
-      const s = find(sim, a, a.tired > 0.5 ? ['coffee', 'bench', 'window'] : ['coffee', 'window', 'shelf', 'printer', 'chat', 'sink', 'smoke']); return s ? spotErrand(sim, a, s) : lookIn(sim, a.room >= 0 ? a.room : 0, 'stretching their legs');
+      const s = find(sim, a, a.tired > 0.5 ? ['coffee', 'bench', 'window', 'eat'] : ['coffee', 'window', 'shelf', 'copy', 'chat', 'sink', 'smoke', 'board', 'meet', 'read', 'toilet', 'eat', 'stash']); return s ? spotErrand(sim, a, s) : lookIn(sim, a.room >= 0 ? a.room : 0, 'stretching their legs');
     }
     case 'cleaner': {
       a.legs++; if (a.legs % 6 === 0) { const s = find(sim, a, ['bench', 'coffee', 'smoke']); if (s) return spotErrand(sim, a, s); }
+      if (a.legs % 4 === 1) { const s = find(sim, a, ['repair', 'sink', 'shelf', 'serve']); if (s) return spotErrand(sim, a, s); }
       const r = a.legs % 3 && a.room >= 0 ? a.room : sim.pick(a.beat); return { ...lookIn(sim, r, `cleaning the ${sim.roomName(r)}`), kind: 'clean', pose: 'interact', secs: sim.range(4, 9), say: 'clean' };
     }
     case 'hound': {
@@ -151,7 +157,7 @@ export function routine(sim, a) {
     if (a.walking) {
       // Eyes wander on a walk; more so when something feels off.
       const s = Math.sin((sim.tick + a.id * 97) / (wary ? 34 : 52)); a.glance = s * (a.kind === 'worker' ? 0.2 : wary ? 0.65 : 0.4);
-      if (e.kind === 'visit') { const m = sim.actors[e.who]; if (sim.tick % 60 < 6 && m) { e.x = m.x; e.y = m.y; go(sim, a, m.x, m.y, a.pace, false); } }
+      if (e.kind === 'visit') { const m = sim.actors[e.who]; if (m && Math.hypot(m.x - a.x, m.y - a.y) < 36) a.walking = false; else if (sim.tick % 60 < 6 && m) { e.x = m.x; e.y = m.y; go(sim, a, m.x, m.y, a.pace, false); } }
       return;
     }
     a.step = 2; a.glance = 0; a.until = sim.tick + secs(e.secs);
@@ -190,7 +196,7 @@ export function talk(sim, a, b) {
 export function chat(sim, a) {
   const b = sim.actors[a.with], list = a.script < 0 ? CHATS_WARY[-1 - a.script] : CHATS[a.script]; a.still = 'chat';
   if (!b || b.down || b.mode !== 'chat' || b.with !== a.id) return endChat(sim, a);
-  const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > 40 && a.lead) { if (!a.walking) go(sim, a, b.x + (a.x - b.x) / d * 30, b.y + (a.y - b.y) / d * 30, 48, false); } else faceTo(sim, a, b.x, b.y, 14, 0.12);
+  const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > 44 && a.lead) { if (!a.walking) go(sim, a, b.x + (a.x - b.x) / d * 34, b.y + (a.y - b.y) / d * 34, 48, false); } else faceTo(sim, a, b.x, b.y, 14, 0.12);
   if (!a.lead || sim.tick < a.until) return;
   if (a.line >= list.length) { endChat(sim, a); endChat(sim, b); return; }
   const who = a.line % 2 ? b : a, other = who === a ? b : a, text = list[a.line].replace('{b}', b.name).replace('{room}', sim.roomName(a.ref));

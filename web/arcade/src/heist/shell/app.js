@@ -5,12 +5,12 @@ import { Agent, AGENTS } from './agent.js';
 import { snapDifficulty, suggest } from './dial.js';
 import { Coach, News, corner, drawHud, drawTouch } from './hud.js';
 import { Input } from './input.js';
-import { makeAudio, makeRenderer, readHud } from './parts.js';
+import { makeAudio, makeRenderer, readHud, replay } from './parts.js';
 import { Run } from './run.js';
 import { SCREENS, mapScreen, watchBar } from './screens.js';
 import { missionCode, missionLink, randomSeed, readMission } from './share.js';
 import { Store } from './store.js';
-import { INK, Ui, uiScale } from './ui.js';
+import { INK, NAMES, Ui, uiScale } from './ui.js';
 
 const SPEEDS = [1, 2, 4];
 const ENDING = 1.35; // seconds between the last tick and the results
@@ -26,6 +26,7 @@ export class App {
     this.screen = 'title'; this.screenT = 0; this.under = []; this.run = null; this.attract = null; this.stale = 0; this.veil = 1; this.veilTo = 0;
     this.typed = ''; this.typedBad = false; this.copied = 0; this.speed = 1; this.sight = false; this.agentId = AGENTS[0].id; this.tool = 0; this.map = false; this.mapT = 0;
     this.goalT = 9; this.goalKey = ''; this.hurt = 0; this.stop = 0; this.ending = 0; this.result = null; this.nudge = null; this.beat = null; this.wasWatching = false; this.shownRun = null; this.counted = 0;
+    this.level = null; this.work = null; this.done = 0; this.slice = 12; // painting a new building, a few milliseconds a frame
     this.applySettings();
   }
   get watching() { return Boolean(this.run?.driver); }
@@ -47,15 +48,26 @@ export class App {
   back() { const to = this.under.pop() || (this.run ? 'pause' : 'title'); this.go(to); if (to === 'pause') this.screenT = 1; }
 
   // ------------------------------------------------------------- the runs
-  show(run) { if (run && this.shownRun !== run) { this.shownRun = run; this.renderer.setLevel(run.level, run.sim); } }
+  show(run) {
+    if (!run || this.shownRun === run) return; this.shownRun = run;
+    if (this.level === run.level) { if (!this.work) replay(this.renderer, run.sim); return; }
+    this.level = run.level; this.work = this.renderer.load(run.level); this.done = 0; this.veil = this.veilTo = 1;
+  }
+  // Paints on while the shutter is down. True once there is something to show.
+  ready(run) {
+    if (!this.work) return true;
+    const end = performance.now() + this.slice; let step;
+    do step = this.work.next(); while (!step.done && performance.now() < end);
+    if (!step.done) { this.done = step.value; return false; }
+    this.work = null; this.renderer.last = run.sim; this.veilTo = 0; return true;
+  }
   makeAgent() { const a = new Agent(this.agentId); a.label = AGENTS.find((x) => x.id === this.agentId).name; return a; }
+  // The building already on screen, when it is the one asked for: the one behind the title is the one you get.
+  same() { const l = this.level, m = this.mission; return l && l.seed === m.seed && l.difficulty === m.difficulty ? l : null; }
   start(watch = false) {
-    // The building behind the title is the building you get.
-    const same = this.attract && !this.stale && missionCode(this.attract.mission) === missionCode(this.mission) ? this.attract.level : this.run && missionCode(this.run.mission) === missionCode(this.mission) ? this.run.level : null;
-    this.run = new Run(this.mission, { level: same, driver: watch ? this.makeAgent() : null });
-    this.attract = null; this.shownRun = null; this.show(this.run);
-    this.under.length = 0; this.go('play'); this.news.clear(); this.coach.reset(); this.speed = 1; this.sight = false; this.tool = 0; this.map = false; this.ending = 0; this.result = null; this.hurt = 0; this.stop = 0; this.goalKey = ''; this.goalT = 9; this.wasWatching = watch;
-    this.veil = 1; this.veilTo = 0;
+    this.run = new Run(this.mission, { level: this.same(), driver: watch ? this.makeAgent() : null });
+    this.attract = null; this.under.length = 0; this.go('play'); this.news.clear(); this.coach.reset(); this.speed = 1; this.sight = false; this.tool = 0; this.map = false; this.ending = 0; this.result = null; this.hurt = 0; this.stop = 0; this.goalKey = ''; this.goalT = 9; this.wasWatching = watch;
+    this.veil = 1; this.veilTo = 0; this.show(this.run);
     this.audio.start(this.run.level); this.host.setUrl(`?b=${missionCode(this.mission)}${watch ? '&watch=1' : ''}`);
   }
   toTitle() { this.run = null; this.attract = null; this.audio.stop(); this.under.length = 0; this.go('title'); this.veil = 1; this.veilTo = 0; this.host.setUrl(''); }
@@ -155,7 +167,7 @@ export class App {
     const k = Math.min(1, l / 170) / l; return { x: dx * k, y: dy * k };
   }
   react(events) {
-    const h = (this.hud = readHud(this.run.sim)); this.news.read(events, h); this.renderer.ingest(events); this.audio.ingest(events, this.run.sim.player);
+    const h = (this.hud = readHud(this.run.sim)); this.news.read(events, h); this.renderer.ingest(events, this.run.sim); this.audio.ingest(events, this.run.sim.player);
     for (const e of events) {
       if (e.type === 'spot' && !this.ui.still) this.stop = Math.max(this.stop, 0.07);
       if (e.type === 'hit') { this.hurt = 1; if (!this.ui.still) this.stop = Math.max(this.stop, 0.09); this.host.buzz(60); }
@@ -178,10 +190,10 @@ export class App {
   // The title: an agent quietly working the building the slider describes.
   idle(dt) {
     if (this.stale > 0) { this.stale -= dt; this.veilTo = 1; if (this.stale > 0 || this.veil < 0.95) { if (this.stale <= 0) this.stale = 1e-3; } else { this.stale = 0; this.attract = null; } }
-    if (!this.attract) { this.attract = new Run(this.mission, { driver: new Agent('careful') }); this.shownRun = null; this.show(this.attract); this.veilTo = 0; }
-    const a = this.attract; this.show(a);
-    if (a.over) { this.ending += dt; if (this.ending > 1.6) { this.ending = 0; const level = a.level; this.attract = new Run(this.mission, { level, driver: new Agent('careful') }); this.shownRun = null; this.veil = 1; } return dt; }
-    const alpha = a.loop.advance(dt, () => { this.renderer.ingest(a.tick(null)); return !a.over; }); a.shown = a.view.at(alpha);
+    if (!this.attract) { this.attract = new Run(this.mission, { level: this.same(), driver: new Agent('careful') }); this.veilTo = 0; this.show(this.attract); }
+    const a = this.attract; if (this.work) return 0;
+    if (a.over) { this.ending += dt; if (this.ending > 1.6) { this.ending = 0; const level = a.level; this.attract = new Run(this.mission, { level, driver: new Agent('careful') }); this.veil = 1; this.show(this.attract); } return dt; }
+    const alpha = a.loop.advance(dt, () => { this.renderer.ingest(a.tick(null), a.sim); return !a.over; }); a.shown = a.view.at(alpha);
     return dt;
   }
   frame(ctx, W, H, { dt = 1 / 60, dpr = 1, pads = null } = {}) {
@@ -189,15 +201,17 @@ export class App {
     this.copied = Math.max(0, this.copied - dt); this.goalT += dt; this.hurt = Math.max(0, this.hurt - dt * 2.4);
     for (const s of this.input.poll(pads, dt, this.menu)) { this.audio.unlock(); this.step(s); }
     if (this.input.pad.on && this.input.device === 'pad') ui.device = 'pad'; if (this.input.device === 'touch') ui.device = 'touch';
-    const world = this.screen === 'play' ? this.play(dt) : this.run ? 0 : this.idle(dt), run = this.run || this.attract, scale = uiScale(W / dpr, H / dpr, dpr);
+    const world = this.screen === 'play' ? (this.work ? 0 : this.play(dt)) : this.run ? 0 : this.idle(dt), run = this.run || this.attract, scale = uiScale(W / dpr, H / dpr, dpr);
     this.veil += Math.max(-dt * 3.2, Math.min(dt * 7, this.veilTo - this.veil)); if (ui.still && this.veil < 0.6) this.veil = Math.min(this.veil, this.veilTo);
     const tall = H > W * 1.05, onTitle = !this.run, bar = this.watching && this.playing ? 25 * scale : 0;
-    const opts = { reducedMotion: ui.still, shake: this.store.get('shake'), sight: this.sight, title: onTitle, focus: null, insets: onTitle ? (tall ? { top: 70 * scale, bottom: 232 * scale, left: 0, right: 0 } : { top: 0, bottom: 0, left: Math.round(W * 0.36), right: 0 }) : { top: 0, bottom: bar, left: 0, right: 0 } };
-    this.show(run); this.renderer.update(world, run.shown, opts); this.renderer.draw(ctx, W, H, run.shown, opts);
-    if (this.sight && this.watching && !this.ending) this.drawSight(ctx, W, H, opts.insets);
-    if (this.playing) this.audio.update(dt, run.sim);
+    const opts = { reducedMotion: ui.still, shake: this.store.get('shake'), sight: this.sight, title: onTitle, focus: null, prompt: !this.watching, promptLabel: NAMES[ui.device].interact, insets: onTitle ? (tall ? { top: 70 * scale, bottom: 232 * scale, left: 0, right: 0 } : { top: 0, bottom: 0, left: Math.round(W * 0.36), right: 0 }) : { top: 0, bottom: bar, left: 0, right: 0 } };
+    this.show(run); const up = this.ready(run);
+    if (up) { this.renderer.update(world, run.shown, opts); this.renderer.draw(ctx, W, H, run.shown, opts); } else { ctx.fillStyle = INK.night; ctx.fillRect(0, 0, W, H); }
+    if (up && this.sight && this.watching && !this.ending) this.drawSight(ctx, W, H, opts.insets);
+    if (this.playing && up) this.audio.update(dt, run.sim);
     ui.begin(ctx, W, H, scale);
-    if (this.playing) {
+    if (!up && !onTitle) this.loading(ui);
+    else if (this.playing) {
       const h = (this.hud = readHud(run.sim)), o = { tool: this.tool, goalT: this.goalT, hurt: this.hurt, coaching: Boolean(this.coach.now), watch: this.watching, px: 1 / scale };
       this.news.update(dt);
       if (!this.ending) {
@@ -211,7 +225,7 @@ export class App {
       SCREENS[this.screen](ui, this);
       if (this.screen === 'results' && !ui.still) { const n = Math.floor((this.screenT - 0.35) / 0.22); if (n >= this.counted && this.counted < 4) { this.counted = n + 1; this.audio.ui('count'); } }
     }
-    if (this.veil > 0.01 && !onTitle) this.curtain(ui, this.veil);
+    if (this.veil > 0.01 && !onTitle && up) this.curtain(ui, this.veil);
     if (ui.focus && !ui.items.some((i) => i.id === ui.focus)) ui.focus = null;
     ui.end();
   }
@@ -221,6 +235,7 @@ export class App {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.42; ctx.fillStyle = INK.night; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
     ctx.setTransform(z, 0, 0, z, (W + i.left - i.right) / 2 - c.x * z, (H + i.top - i.bottom) / 2 - c.y * z); this.run.driver.drawView(ctx, this.run.shown.player); ctx.restore();
   }
+  loading(ui) { const w = 90, x = Math.round((ui.w - w) / 2), y = Math.round(ui.h / 2); ui.rect(0, 0, ui.w, ui.h, INK.night); ui.text(this.run.level.name || 'Casing the building', ui.w / 2, y - 14, { align: 0.5, color: INK.soft }); ui.rect(x, y, w, 3, '#2a254f'); ui.rect(x, y, w * this.done, 3, INK.mint); }
   // A shutter of slats rather than a plain fade.
   curtain(ui, k) { const n = 12, h = Math.ceil(ui.h / n); for (let i = 0; i < n; i++) ui.rect(0, i * h, ui.w, Math.ceil(h * Math.min(1, k * 1.15)), INK.night); }
 }

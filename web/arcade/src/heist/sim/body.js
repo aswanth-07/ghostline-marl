@@ -28,6 +28,8 @@ export function move(sim, a) {
     }
     if (d > 0) {
       const v = last ? Math.min(a.pace, 16 + d * 5) : a.pace; tx = dx / d * v; ty = dy / d * v;
+      if ((sim.tick + a.id) % 5 === 0) sidestep(sim, a, dx / d, dy / d);
+      if (a.veer) { const k = a.veer * 0.75, q = tx; tx = tx * 0.8 - ty * k; ty = ty * 0.8 + q * k; }
       const i = world.doorAt(a.x, a.y);
       if (i >= 0) { // a door in the way: hand out, wait half a beat, through
         const m = world.door[i], side = (a.x - m.x) * m.nx + (a.y - m.y) * m.ny, along = Math.abs((a.x - m.x) * m.dx + (a.y - m.y) * m.dy) / m.l;
@@ -58,13 +60,23 @@ export function move(sim, a) {
 export function face(sim, a, angle, ticks = 12, quick = 0.14) { a.face = angle; a.faceT = sim.tick + ticks; a.quick = quick; }
 export const faceTo = (sim, a, x, y, ticks, quick) => face(sim, a, Math.atan2(y - a.y, x - a.x), ticks, quick);
 
+// Someone ahead: pass on the open side, on the right when it is even.
+function sidestep(sim, a, ux, uy) {
+  let near = 46, veer = 0; if (a.kind !== 'drone' && a.mode !== 'pursue') for (const b of sim.actors) {
+    if (b === a || b.gone || b.kind === 'drone' || (a.mode === 'chat' && a.with === b.id)) continue; const dx = b.x - a.x, dy = b.y - a.y, on = dx * ux + dy * uy; if (on < 2 || on > near) continue;
+    const off = dy * ux - dx * uy; if (off > 24 || off < -24) continue; near = on; veer = off > 5 ? -1 : 1; if (off < -5) veer = 1;
+    if (!sim.world.clear(a.x, a.y, a.x - uy * veer * 26 + ux * 12, a.y + ux * veer * 26 + uy * 12, sim.shut)) veer = -veer;
+  }
+  a.veer = veer;
+}
+
 // Nobody walks through anybody.
 export function mingle(sim) {
   const n = sim.actors.length;
   for (let i = 0; i < n; i++) { const a = sim.actors[i]; if (a.gone || a.down) continue;
     for (let j = i + 1; j < n; j++) { const b = sim.actors[j]; if (b.gone || b.down) continue;
-      const dx = b.x - a.x, dy = b.y - a.y; if (dx > 17 || dx < -17 || dy > 17 || dy < -17) continue; const d2 = dx * dx + dy * dy; if (d2 > 289 || d2 === 0) continue;
-      const d = Math.sqrt(d2), q = (17 - d) * 0.12, ux = dx / d, uy = dy / d, ai = a.walking ? 1 : 0.25, bi = b.walking ? 1 : 0.25;
+      const R = a.mode === 'chat' && a.with === b.id ? 33 : 22, dx = b.x - a.x, dy = b.y - a.y; if (dx > R || dx < -R || dy > R || dy < -R) continue; const d2 = dx * dx + dy * dy; if (d2 > R * R || d2 === 0) continue;
+      const d = Math.sqrt(d2), q = Math.min(1.2, (R - d) * 0.09), ux = dx / d, uy = dy / d, ai = a.walking ? 1 : 0.25, bi = b.walking ? 1 : 0.25;
       // Both give way to their right, so two people in a doorway do not dance.
       nudge(sim, a, (-ux - uy * 0.6) * q * ai, (-uy + ux * 0.6) * q * ai); nudge(sim, b, (ux + uy * 0.6) * q * bi, (uy - ux * 0.6) * q * bi);
     } }

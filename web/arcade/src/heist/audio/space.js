@@ -57,7 +57,7 @@ export class Space {
     const ref = 115 * reach, bend = far < FAR ? Math.max(0, far / Math.max(60, direct) - 1.08) : 9; let gain = far < FAR ? (1 / (1 + (far / ref) ** 1.45)) * dB(-9 * shut - 3 * Math.min(2.5, bend)) : 0, cut = far < FAR ? (15000 / (1 + far / 700)) * Math.exp(-1.1 * Math.min(2.5, bend)) * 0.16 ** shut + 260 : 0;
     const through = bend > 0.1 || shut ? (1 / (1 + (direct / ref) ** 1.45)) * dB(-19) : 0; // straight through the wall: only the thud survives
     if (through > gain) { gain = through; cut = 420; ax = dx; ay = dy; }
-    const l = Math.hypot(ax, ay, 62); out.gain = gain; out.cut = cut; out.pan = clamp((ax / l) * 0.95, -0.95, 0.95); out.far = Math.min(far, 5000); out.shut = shut; out.send = clamp(0.1 + far / 900 + bend * 0.18, 0.1, 0.75); out.itd = out.pan * 0.00052;
+    const l = Math.hypot(ax, ay, 62); out.gain = gain; out.cut = cut; out.pan = clamp((ax / l) * 0.95, -0.95, 0.95); out.far = Math.min(far, 5000); out.shut = shut; out.send = clamp(0.1 + far / 900 + bend * 0.18, 0.1, 0.75); out.itd = out.pan * 0.00034;
     return out;
   }
 }

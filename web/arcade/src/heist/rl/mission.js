@@ -1,6 +1,7 @@
 // The goals of one episode, how far there is to go, and the way there.
 import { rng } from '../contract.js';
 import * as V from './adapter.js';
+import { FAR } from './geom.js';
 
 const perms = (list) => (list.length < 2 ? [list] : list.flatMap((x, i) => perms([...list.slice(0, i), ...list.slice(i + 1)]).map((p) => [x, ...p])));
 
@@ -8,22 +9,30 @@ export class Mission {
   constructor(sim, routes, task, marker = null) {
     this.sim = sim; this.routes = routes; this.task = task;
     this.goals = [];
+    const keyLocks = sim.doors.map((d, i) => (d.lock === 'key' ? i : -1)).filter((i) => i >= 0);
+    this.locks = keyLocks.length ? keyLocks : null; // shut until the keys are in hand
     if (task === 'reach') this.goals.push({ kind: 'marker', x: marker.x, y: marker.y, required: true, done: false, ready: true, radius: 26 });
     else {
-      const keyLocks = sim.doors.map((d, i) => (d.lock === 'key' ? i : -1)).filter((i) => i >= 0);
-      this.locks = keyLocks.length ? keyLocks : null;
       sim.objectives.forEach((o, i) => this.goals.push({ kind: o.kind, id: i, x: o.x, y: o.y, required: o.kind !== 'loot', done: false, ready: true }));
       sim.exits.forEach((e, i) => this.goals.push({ kind: 'exit', id: i, x: e.x, y: e.y, required: true, done: false, ready: false }));
       this.keys = this.goals.filter((g) => g.kind === 'key'); this.vault = this.goals.find((g) => g.kind === 'vault'); this.exits = this.goals.filter((g) => g.kind === 'exit');
     }
-    this.way = [0, 0]; this.route = { cos: 0, sin: 0, near: 0, far: 0 };
+    this.sealed = []; this.way = [0, 0]; this.route = { cos: 0, sin: 0, near: 0, far: 0 };
     this.sync(); this.next = null;
   }
   // The walking-distance map to a goal, worked out once per building and shared.
-  field(g) { return (g.f ||= this.routes.field(g.x, g.y, g.kind === 'key' ? this.locks : null)); }
-  span(g, x, y) { const d = this.routes.at(this.field(g), x, y); return d === Infinity ? 4000 : d; }
+  // It never changes during a run, so distances left never jump.
+  field(g) { return (g.f ||= this.routes.field(g.x, g.y, g.kind === 'key' || g.kind === 'marker' ? this.locks : null)); }
+  span(g, x, y) { const d = this.routes.at(this.field(g), x, y); return d === FAR ? (g.last ?? 4000) : (g.last = d); }
+  // The same map for the arrow, which also goes round doors the alarm has sealed.
+  arrow(g) {
+    const s = this.sealed; if (!s.length) return this.field(g);
+    const key = s.join(); if (g.key !== key) { g.key = key; g.a = this.routes.field(g.x, g.y, g.kind !== 'vault' && g.kind !== 'exit' && this.locks ? [...this.locks, ...s] : s); }
+    const p = this.sim.player; return this.routes.at(g.a, p.x, p.y) === FAR ? this.field(g) : g.a;
+  }
 
   sync() {
+    this.sealed = this.sim.alarm.phase >= 2 ? V.sealedDoors(this.sim) : [];
     if (this.task === 'reach') { const g = this.goals[0], p = this.sim.player; g.done ||= Math.hypot(g.x - p.x, g.y - p.y) < g.radius; return; }
     let keys = 0;
     for (const g of this.goals) if (g.kind !== 'exit') { g.done = V.objectiveDone(this.sim, g.id); if (g.kind === 'key' && !g.done) keys++; }
@@ -49,10 +58,10 @@ export class Mission {
   // The route arrow a player can switch on: next turn and walking distance to the current goal.
   guide() {
     const g = this.next, p = this.sim.player; if (!g) return null;
-    this.routes.waypoint(this.field(g), p.x, p.y, this.way);
+    const f = this.arrow(g); this.routes.waypoint(f, p.x, p.y, this.way);
     let dx = this.way[0] - p.x, dy = this.way[1] - p.y, d = Math.hypot(dx, dy);
     if (d < 4) { dx = g.x - p.x; dy = g.y - p.y; d = Math.hypot(dx, dy) || 1; }
-    const r = this.route; r.cos = dx / d; r.sin = dy / d; r.near = d; r.far = this.span(g, p.x, p.y);
+    const r = this.route; r.cos = dx / d; r.sin = dy / d; r.near = d; r.far = Math.min(4000, this.routes.at(f, p.x, p.y));
     return r;
   }
 }
@@ -61,7 +70,7 @@ export class Mission {
 export function place(routes, field, near, far, roll, reachable) {
   const { w, cell, open, lockCells } = routes; let any = -1, closest = -1, gap = Infinity;
   for (let i = 0; i < 600; i++) {
-    const c = Math.floor(roll() * open.length); if (!open[c] || field[c] === Infinity || lockCells[c] >= 0 || (reachable && reachable[c] === Infinity)) continue;
+    const c = Math.floor(roll() * open.length); if (!open[c] || field[c] === FAR || lockCells[c] >= 0 || (reachable && reachable[c] === FAR)) continue;
     any = c; const d = field[c]; if (d >= near && d <= far) return [(c % w + 0.5) * cell, (((c / w) | 0) + 0.5) * cell];
     const g = d < near ? near - d : d - far; if (g < gap) { gap = g; closest = c; }
   }

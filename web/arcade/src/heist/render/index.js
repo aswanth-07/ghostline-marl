@@ -1,0 +1,171 @@
+// The picture of a heist. The world is drawn at one art pixel per unit on small
+// canvases (colour, light, dark), put together, then enlarged by a whole number.
+//
+//   const r = new HeistRenderer({ createCanvas });
+//   r.setLevel(level); r.ingest(events, sim); r.update(dt, view, opts); r.draw(ctx, W, H, view, opts);
+import { Actors, dirOf } from '../art/actors.js';
+import { bearingOf } from '../art/poses.js';
+import { BACKED, FLAT, HUNG, propKind, propModel } from '../art/props.js';
+import { themeOf } from '../art/themes.js';
+import { THINGS, cameraModel, doorModel, leafModel, paneModel } from '../art/things.js';
+import { inLoop, segDistance, segments } from '../contract.js';
+import { Building } from './bake.js';
+import { Camera } from './camera.js';
+import { Effects } from './fx.js';
+import { Lights } from './light.js';
+import { Marks } from './marks.js';
+import { Ribbon, SCARF } from './ribbon.js';
+import { Sight } from './sight.js';
+import { Weather } from './weather.js';
+
+const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
+const TALL = { rack: 45, core_rack: 45, fridge: 40, cabinet: 40, shelf: 40, locker: 39, statue: 50, column: 54, vending: 41, deposit_boxes: 42, screen_wall: 44, monitor_wall: 42, cryo_tank: 46, tank: 44, tree: 58, palm: 56, suit_rack: 40, bunk: 38, cooling: 42, curtain: 44, scaffold: 48, back_bar: 40, crucible: 40, lift: 46 };
+const WARM = new Set(['desk', 'lamp', 'reception', 'table', 'piano', 'console', 'stove', 'furnace', 'crucible', 'ladle', 'mould', 'back_bar', 'jukebox', 'work_lamp', 'light_stand', 'till']);
+const LENS = { guard: 1, sentry: 1, captain: 1, drone: 1 };
+const list = (v) => v || [], done = (work) => { let r = work.next(); while (!r.done) r = work.next(); };
+const south = (q, x) => { if (!q.P) q.P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [q.x + (a * q.w * q.c - b * q.h * q.s) / 2, q.y + (a * q.w * q.s + b * q.h * q.c) / 2]); let y = -1e9; for (let i = 0; i < 4; i++) { const [ax, ay] = q.P[i], [bx, by] = q.P[(i + 1) % 4], lo = min(ax, bx), hi = max(ax, bx), v = max(lo, min(hi, x)); y = max(y, hi - lo < 0.5 ? max(ay, by) : ay + ((by - ay) * (v - ax)) / (bx - ax)); } return y; };
+
+export class HeistRenderer {
+  constructor({ createCanvas, now } = {}) {
+    this.make = createCanvas || ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
+    this.now = now || (() => performance.now()); this.actors = new Actors(this.make); this.lights = new Lights(this.make); this.marks = new Marks(this.make); this.fx = new Effects(this.lights); this.cam = new Camera(); this.weather = new Weather(this.make); this.sprites = new Map(); this.time = 0; this.camera = { x: 0, y: 0, zoom: 2 };
+  }
+  // -------------------------------------------------------------- one building
+  setLevel(level, sim) { done(this.load(level)); this.last = sim; }
+  // The same work in steps, for a loading screen: yields how far it is, 0 to 1.
+  *load(level) {
+    this.level = level; const T = this.T = themeOf(level.theme); this.sprites.clear(); this.time = 0; this.cam.reset(); this.marks.reset(); this.fx.reset(T); this.weather.reset(T); this.walk = new Map(); this.scarf = new Ribbon(); this.scarfT = 0; this.ghosts = []; this.alert = 0; this.opts = {};
+    const edges = segments(level), casts = [], raw = !level.outline; this.props = []; this.flat = []; this.byProp = new Map();
+    const add = (p, kind, seed) => {
+      let angle = p.angle || 0;
+      if (raw && BACKED.has(kind)) { // hand-made levels do not say which way things face: backs go to the wall
+        const c = cos(angle), s = sin(angle), near = (k) => { const x = p.x - s * k, y = p.y + c * k; let d = 1e9; for (const [a, b] of edges) d = min(d, segDistance(a[0], a[1], b[0], b[1], x, y)); return d; }; if (near(p.h / 2) + 4 < near(-p.h / 2)) angle += PI;
+      }
+      if (HUNG.has(kind) && cos(angle) < -0.3) return null; // on the far side of a wall that has its back to us
+      const c = cos(angle), s = sin(angle), key = `${kind}|${p.w}|${p.h}|${angle.toFixed(2)}|${seed % 5}`; let made = this.sprites.get(key); if (!made) { const model = propModel(kind, p.w, p.h, T, seed); this.sprites.set(key, made = { sprite: this.sprite(model.render(angle)), parts: model.parts }); }
+      const item = { ...p, angle, kind, sprite: made.sprite, c, s, tallness: TALL[kind] || (p.tall ? 40 : 20) }; if (FLAT.has(kind)) this.flat.push(item); else { this.props.push(item); for (const part of made.parts) casts.push({ p: part, x: p.x, y: p.y, c, s }); }
+      item.ex = (abs(c) * p.w + abs(s) * p.h) / 2; item.ey = (abs(s) * p.w + abs(c) * p.h) / 2; return item;
+    };
+    for (const [i, p] of level.props.entries()) { this.byProp.set(p.id ?? i, add(p, propKind(p.kind), level.seed * 31 + i)); if (i % 12 === 11) yield (0.3 * i) / level.props.length; }
+    if (raw) for (const q of level.spots) if (q.kind === 'desk' || q.kind === 'console') add({ x: q.x, y: q.y, w: 15, h: 15, angle: q.facing - PI / 2 }, 'chair', 1);
+    this.base = new Building(level, T, this.make); let k = 0; for (const _ of this.base.build(casts)) yield min(0.95, 0.3 + ++k * 0.09); this.sight = new Sight(level, this.base.rise, level.props.filter((p) => p.tall));
+    this.doors = level.doors.map((d) => ({ d, open: d.open ? 1 : 0, wide: hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]), angle: atan2(d.b[1] - d.a[1], d.b[0] - d.a[0]) })); this.lamps = null; this.blocks = null; this.syncDoors(null, 1);
+    this.lamps = level.lights.map((l) => { const r = level.rooms.find((q) => inLoop(q.polygon, l.x, l.y)); return { l, bright: r ? 0.5 + r.light * 0.4 : 0.6, on: 1, pic: null }; });
+    this.panes = level.glass.map((g) => ({ g, x: (g.a[0] + g.b[0]) / 2, y: (g.a[1] + g.b[1]) / 2, angle: atan2(g.b[1] - g.a[1], g.b[0] - g.a[0]), wide: hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) }));
+    this.fx.pane = (x, y) => { const q = this.panes.find((v) => hypot(v.x - x, v.y - y) < v.wide / 2 + 12); return q && [q.g.b[0] - q.g.a[0], q.g.b[1] - q.g.a[1]]; }; yield 1;
+  }
+  sprite({ w, h, ox, oy, px, glow }) { const c = this.make(w, h), g = c.getContext('2d'), im = g.createImageData(w, h), d = new Uint32Array(im.data.buffer); d.set(px); g.putImageData(im, 0, 0); const mask = this.make(w, h), q = mask.getContext('2d'); for (let i = 0; i < d.length; i++) d[i] = px[i] ? 0xffffffff : 0; q.putImageData(im, 0, 0); let lit = null; if (glow) { lit = this.make(w, h); d.set(glow); lit.getContext('2d').putImageData(im, 0, 0); } return { c, m: mask, lit, ox: -ox, oy: -oy, w, h }; }
+  model(key, fn, angle = 0) { let s = this.sprites.get(key); if (!s) this.sprites.set(key, s = this.sprite(fn().render(angle))); return s; }
+  syncDoors(sim, dt) {
+    let moved = false; for (const [i, q] of this.doors.entries()) { const v = list(sim?.doors)[i]?.open, to = typeof v === 'number' ? v : v ? 1 : 0; if (q.open !== to) { const step = dt * (q.d.kind === 'vault' ? 0.9 : 5); q.open += max(-step, min(step, to - q.open)); moved = true; } }
+    if (!moved && this.blocks) return;
+    this.blocks = this.doors.filter((q) => q.open < 0.98).map(({ d, open }) => { const k = d.kind === 'swing' ? (open > 0.4 ? 0 : 1) : 1 - open; return { ax: d.a[0], ay: d.a[1], bx: d.a[0] + (d.b[0] - d.a[0]) * k, by: d.a[1] + (d.b[1] - d.a[1]) * k, h: abs(d.b[0] - d.a[0]) > abs(d.b[1] - d.a[1]) ? 46 : 0, back: false }; }); this.sight.setDoors(this.blocks);
+    for (const [i, q] of this.doors.entries()) { const step = round(q.open * 3); if (q.lit === step) continue; q.lit = step; for (const l of list(this.lamps)) if (l.pic && hypot((q.d.a[0] + q.d.b[0]) / 2 - l.l.x, (q.d.a[1] + q.d.b[1]) / 2 - l.l.y) < l.l.radius + 24) l.stale = true; void i; }
+  }
+  // Everything that happened in one tick, before the next one overwrites it.
+  ingest(events, sim) { this.fx.ingest(events, sim || this.last); if (this.fx.kick) { this.cam.kick(this.fx.kick); this.fx.kick = 0; } }
+
+  update(dt, sim, opts = {}) {
+    dt = min(dt, 0.1); this.time += dt; this.opts = opts; this.last = sim; this.syncDoors(sim, dt); const p = sim.player, all = opts.reveal || opts.sight || opts.title, t = this.time, wise = (sim.intel || 0) > (sim.tick || 0);
+    for (const a of [p, ...list(sim.actors)]) {
+      if (a.gone) continue; const id = a === p ? 'player' : a.id, w = this.walk.get(id) || { x: a.x, y: a.y, d: 0, pose: a.pose, since: t, show: 0 }, m = hypot(a.x - w.x, a.y - w.y); w.d += m < 40 ? m : 0; w.x = a.x; w.y = a.y; if (w.pose !== a.pose) { w.pose = a.pose; w.since = t; }
+      const seen = a === p || all || (hypot(a.x - p.x, a.y - p.y) < 470 && this.sight.sees(p.x, p.y, a.x, a.y)); w.show += max(-dt * 4, min(dt * 9, (seen ? 1 : 0) - w.show)); w.ghost = !seen && wise; this.walk.set(id, w);
+      if (w.show > 0.5 && (a.pose === 'run' || a.pose === 'dash')) this.fx.trail(a.x, a.y, a.vx || 0, a.vy || 0, dt * (a.pose === 'dash' ? 60 : 16));
+    }
+    const to = sim.alarm?.phase >= 3 ? 1 : sim.alarm?.phase === 2 ? 0.62 : 0; this.alert += max(-dt * 0.8, min(dt * 1.6, to - this.alert)); this.fx.update(dt); this.cam.update(dt, sim, opts, this.fx.focus);
+    if (this.ghosts.length) this.ghosts = this.ghosts.filter((g) => t - g.t < 0.34); this.warm(opts.budget ?? 2.5);
+  }
+  // Uses a little spare time each frame to paint what will be on screen soon.
+  warm(budget) { if (this.warmed === this.base || !this.base.prewarm(this.cam.x, this.cam.y, budget, this.now)) return; const q = this.lamps.find((l) => !l.pic); if (q) this.shine(q); else this.warmed = this.base; }
+  shine(q) { q.pic = this.lights.lamp(this.base, this.sight, q.l, q.bright); q.stale = false; return q.pic; }
+  size(W, H) { return max(1, round(Math.sqrt((W * H) / 345000))); }
+  screen(name, w, h) { let c = this[name]; if (!c || c.width !== w || c.height !== h) { c = this[name] = this.make(w, h); this[`${name}g`] = c.getContext('2d'); this[`${name}g`].imageSmoothingEnabled = false; } return this[`${name}g`]; }
+
+  draw(ctx, W, H, sim, opts = this.opts || {}) {
+    const Z = max(1, round(opts.zoom || this.size(W, H) * (opts.focus?.zoom || 1))), pad = opts.insets || {}, w = Math.ceil(W / Z) + 2, h = Math.ceil(H / Z) + 2, cam = this.cam, cx = cam.x + cam.shakeX - (W + (pad.left || 0) - (pad.right || 0)) / 2 / Z, cy = cam.y + cam.shakeY - (H + (pad.top || 0) - (pad.bottom || 0)) / 2 / Z, X = floor(cx), Y = floor(cy), T = this.T, p = sim.player, t = this.time, still = !!opts.reducedMotion, all = opts.reveal || opts.sight || opts.title;
+    const g = this.screen('S', w, h), L = this.screen('L', w, h), K = this.screen('K', w, h), on = (x, y, r) => x > X - r && y > Y - r && x < X + w + r && y < Y + h + r; this.camera = { x: cam.x, y: cam.y, zoom: Z };
+    // the ground, and what lies flat on it
+    this.weather.back(g, X, Y, w, h, t, still); const lit = []; L.globalCompositeOperation = 'source-over'; L.globalAlpha = 1; L.fillStyle = '#ffffff'; L.fillRect(0, 0, w, h); K.clearRect(0, 0, w, h);
+    this.base.each(X, Y, w, h, (q) => { if (!q.ground) return; g.drawImage(q.ground, q.x - X, q.y - Y); L.drawImage(q.amb, q.x - X, q.y - Y); if (q.lit) lit.push(q); });
+    for (const q of this.flat) if (on(q.x, q.y, 120)) { const dx = round(q.x) - q.sprite.ox - X, dy = round(q.y) - q.sprite.oy - Y; g.drawImage(q.sprite.c, dx, dy); if (q.sprite.lit) K.drawImage(q.sprite.lit, dx, dy); }
+    for (const q of level(sim, this.level, 'exits')) this.exit(g, L, q, X, Y, on);
+    const items = this.stage(sim, on, t); g.fillStyle = '#0c0a24';
+    for (const it of items) if (it.actor) { const r = it.r, bx = round(it.x) - X, by = round(it.y) - Y; g.globalAlpha = (it.air ? 0.2 : 0.34) * it.show; for (let i = -3; i <= 3; i++) { const q = round(r * Math.sqrt(1 - (i * i) / 14)); g.fillRect(bx - q + 2, by + i, q * 2, 1); } g.globalAlpha = 1; } else if (it.glint) { g.globalAlpha = 0.3; g.fillRect(round(it.x) - 4 - X, round(it.base.y) - 1 - Y, 9, 3); g.globalAlpha = 1; }
+    for (const e of this.ghosts) { const c = this.lights.once(e.m, () => this.tinted(e.m, SCARF.hidden[2])); g.globalAlpha = [0.55, 0.38, 0.2][min(2, floor((t - e.t) / 0.114))]; g.drawImage(c, e.x - X, e.y - Y); g.globalAlpha = 1; }
+    for (const it of items) {
+      const s = it.s, dx = round(it.x) - s.ox - X, dy = round(it.at ?? it.y) - s.oy - Y; it.dx = dx; it.dy = dy;
+      K.globalCompositeOperation = 'destination-out'; K.drawImage(s.m, dx, dy); K.globalCompositeOperation = 'source-over';
+      if (it.actor) { g.globalAlpha = K.globalAlpha = it.show; if (it.scarf && !this.scarf.front) this.scarf.draw(g, X, Y, it.scarf); g.drawImage(s.c, dx, dy); if (it.scarf && this.scarf.front) this.scarf.draw(g, X, Y, it.scarf); K.globalAlpha = it.show * (it.scarf ? 0.5 : 0.34); K.drawImage(s.m, dx, dy); g.globalAlpha = K.globalAlpha = 1; }
+      else { g.drawImage(s.c, dx, dy); if (s.lit) K.drawImage(s.lit, dx, dy); }
+    }
+    this.tossed(g, K, sim, X, Y, on, t); this.fx.under(g, X, Y, w, h);
+    // light: what the building keeps, then the alarm, lamps, beams, and things that glow
+    if (this.alert > 0.01) { L.globalAlpha = this.alert * (still ? 0.46 : 0.42 + 0.14 * sin(t * 4.2)); L.fillStyle = '#8c1840'; L.fillRect(0, 0, w, h); L.globalAlpha = 1; }
+    L.globalCompositeOperation = 'screen'; const near = [];
+    for (const [i, q] of this.lamps.entries()) if (on(q.l.x, q.l.y, q.l.radius + 46)) { const live = list(sim.lights)[i], to = live && live.on === false ? 0 : 1; if (!q.pic || q.stale) this.shine(q); q.on += (to - q.on) * 0.25; near.push(q); L.globalAlpha = q.on * (1 - this.alert * 0.35); L.drawImage(q.pic.c, q.pic.x - X, q.pic.y - Y); } L.globalAlpha = 1;
+    if (this.alert > 0.05) { near.sort((a, b) => hypot(a.l.x - cam.x, a.l.y - cam.y) - hypot(b.l.x - cam.x, b.l.y - cam.y)); near.slice(0, 5).forEach((q, i) => { for (const k of [0, PI]) this.beam(L, { x: q.l.x, y: q.l.y, facing: (still ? 0.8 : t * 3.4) + i + k, half: 0.42, R: 170, color: '#ff3048', power: 1.5, plain: 1 }, X, Y, this.alert); }); }
+    const beams = items.filter((it) => it.beam && it.show > 0.02); for (const it of beams) this.beam(L, it.beam, X, Y, it.show);
+    for (const it of items) { if (it.glint) { const c = this.lights.disc(34, it.base.kind === 'vault' ? '#3cf0a4' : '#ffd070', 4); L.globalAlpha = 0.8; L.drawImage(c, round(it.x) - 34 - X, round(it.base.y) - 34 - Y); L.globalAlpha = 1; } if (it.q && it.s.lit) { const warm = WARM.has(it.q.kind), c = this.lights.disc(38, warm ? T.lamp : T.accent, 4); L.globalAlpha = warm ? 0.6 : 0.4; L.drawImage(c, round(it.x) - 38 - X, round(it.y) - 40 - Y); L.globalAlpha = 1; } if (it.scarf) { const c = this.lights.disc(46, '#7a98d8', 4); L.globalAlpha = 0.42; L.drawImage(c, round(it.x) - 46 - X, round(it.y) - 58 - Y); L.globalAlpha = 1; } }
+    this.fx.light(L, X, Y); L.globalCompositeOperation = 'source-over'; for (const q of lit) L.drawImage(q.lit, q.x - X, q.y - Y); L.drawImage(this.K, 0, 0);
+    g.globalCompositeOperation = 'multiply'; g.drawImage(this.L, 0, 0); g.globalCompositeOperation = 'lighter';
+    for (const q of near) if (q.on > 0.05 && on(q.l.x, q.l.y, 80)) { const c = this.lights.disc(64, q.l.color, 6, 2.2); g.globalAlpha = 0.1 * q.on; g.drawImage(c, round(q.l.x) - 64 - X, round(q.l.y) - 64 - Y); g.drawImage(q.pic.c, q.pic.x - X, q.pic.y - Y); }
+    for (const it of beams) this.beam(g, it.beam, X, Y, it.show * 0.3); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    for (const it of items) if (it.actor && this.fx.flash.has(it.id)) { g.globalAlpha = 0.85; g.drawImage(it.s.m, it.dx, it.dy); g.globalAlpha = 1; }
+    this.shade(g, sim, p, X, Y, w, h, all ? (opts.sight ? 0.4 : 0) : 1); this.weather.fall(g, this.base, X, Y, w, h, t, still); this.peers(g, sim, X, Y, all); this.fx.over(g, X, Y, w, h, still);
+    this.marks.draw(g, this, sim, opts, items.filter((it) => it.actor), X, Y, w, h, Z); this.fx.say(g, X, Y, (q, v, x, y) => this.marks.stamp(q, v, x, y), still);
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(this.S, -round((cx - X) * Z), -round((cy - Y) * Z), w * Z, h * Z); this.view = { X: cx, Y: cy, Z };
+  }
+  // Everything that stands, from the back of the room to the front.
+  stage(sim, on, t) {
+    const T = this.T, p = sim.player, items = []; for (const q of this.props) if (on(q.x, q.y, 120)) items.push({ y: q.y + (q.kind === 'chair' ? 1 : 0), q, s: q.sprite, x: q.x, at: q.y });
+    for (const q of this.doors) this.door(items, q, sim, on);
+    for (const [i, q] of this.panes.entries()) if (on(q.x, q.y, 90)) { const broken = sim.pane ? !sim.pane[i] : false; items.push({ y: q.y, x: q.x, at: q.y, s: this.model(`pane${round(q.wide)}|${q.angle.toFixed(3)}|${broken}`, () => paneModel(q.wide, T, broken), q.angle) }); }
+    for (const q of list(sim.cameras)) if (on(q.x, q.y, 260)) { const off = q.off > (sim.tick || 0), look = q.look ?? q.facing, f = dirOf(look), state = off ? 'off' : q.lock ? 'red' : q.awareness > 0.02 ? 'amber' : 'green', shown = this.opts.reveal || this.opts.sight || this.sight.sees(p.x, p.y, q.x + cos(look) * 14, q.y + sin(look) * 14) ? 1 : 0.35; items.push({ y: q.y - 6, x: q.x, at: q.y, s: this.model(`cam${f}${state}`, () => cameraModel(T, state), (f * PI) / 8), show: shown, beam: off ? null : { x: q.x, y: q.y, facing: look, half: q.cone || 0.36, R: q.range || 200, color: q.lock ? '#ff3a50' : q.awareness > 0.02 ? '#ffab3c' : '#46c8b4', power: 0.5, plain: 1 } }); }
+    level(sim, this.level, 'objectives').forEach((q, i) => { if (q.taken || !on(q.x, q.y, 40)) return; const f = floor(t * 9 + i * 3) % 16, k = q.kind === 'loot' ? `loot${i % 3}` : q.kind, up = round(sin(t * 2.4 + i) * 1.6); items.push({ y: q.y + 2, x: q.x, at: q.y - 2 - up, s: this.model(`${k}|${f}`, () => (THINGS[k] || THINGS.key)(T), (f * PI) / 8), glint: 1, base: q }); });
+    items.sort((a, b) => a.y - b.y);
+    for (const a of [...list(sim.actors), p]) { const it = this.actor(a, a === p, sim); if (!it || !on(it.x, it.y, 60)) continue; let i = items.length; for (let k = 0; k < items.length; k++) { const o = items[k]; if (o.q ? abs(o.q.x - it.x) < o.q.ex + 12 && south(o.q, it.x) > it.y : o.y > it.y) { i = k; break; } } items.splice(i, 0, it); }
+    return items;
+  }
+  tinted(m, v) { const c = this.make(m.width, m.height), g = c.getContext('2d'); g.drawImage(m, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = `rgb(${v & 255},${(v >> 8) & 255},${(v >> 16) & 255})`; g.fillRect(0, 0, m.width, m.height); return c; }
+  // A beam lands on what it can reach: a wide faint edge, then brighter toward its middle.
+  beam(L, b, X, Y, show) {
+    for (const [k, a] of b.plain ? [[1, 0.5], [0.8, 0.5]] : [[1, 0.26], [0.72, 0.36], [0.42, 0.44]]) { L.save(); L.beginPath(); this.sight.trace(L, b.x, b.y, b.R, b.facing, b.half * k, X, Y); L.clip(); L.globalAlpha = min(1, a * show * (b.power || 1)); L.drawImage(this.lights.torch(b.R, b.color), round(b.x) - round(b.R) - X, round(b.y) - round(b.R) - Y); L.restore(); }
+    L.globalAlpha = 1;
+  }
+  // The dark: whatever the runner cannot see from here sinks into the building's shadow colour.
+  shade(g, sim, p, X, Y, w, h, much) {
+    if (!much || this.opts.focus) return; const D = this.screen('D', w, h), T = this.T; D.globalCompositeOperation = 'source-over'; D.clearRect(0, 0, w, h); D.globalAlpha = 0.56 * much; D.fillStyle = T.fog; D.fillRect(0, 0, w, h); if (this.alert > 0.02) { D.globalAlpha = this.alert * 0.16; D.fillStyle = '#a01838'; D.fillRect(0, 0, w, h); }
+    D.globalCompositeOperation = 'destination-out'; for (const [i, [a, b]] of [[0, 0], [4, 2], [-4, 2], [0, -4]].entries()) { D.globalAlpha = [0.55, 0.45, 0.5, 1][i]; D.beginPath(); this.sight.trace(D, p.x + a, p.y + b, 480, undefined, 0, X, Y); D.fill(); } D.globalAlpha = 1; g.drawImage(this.D, 0, 0);
+  }
+  // Those the runner only knows about: heard through a wall, or read off a console.
+  peers(g, sim, X, Y, all) {
+    if (all) return; for (const a of list(sim.actors)) { const w = this.walk.get(a.id); if (!w || a.gone || w.show > 0.6 || !w.ghost) continue; const D = this.actors.design(a.kind, a.id), s = this.actors.frame(D, a.pose, dirOf(a.facing), this.actors.tick(a.pose, this.time - w.since, w.d), bearingOf(a.mood), null), c = this.lights.once(s.m, () => this.tinted(s.m, 0xffb8f04f)); g.globalAlpha = 0.5; g.drawImage(c, round(a.x) - s.ox - X, round(a.y) - s.oy - Y); g.globalAlpha = 1; }
+    g.fillStyle = '#c8d4ff'; for (const q of this.fx.heard) { if (hypot(q.x - sim.player.x, q.y - sim.player.y) > 330 || this.sight.sees(sim.player.x, sim.player.y, q.x, q.y)) continue; const r = 3 + q.t * 22; g.globalAlpha = q.t < 0.25 ? 0.5 : 0.24; for (let i = 0; i < 20; i++) if (i % 2) g.fillRect(round(q.x + cos(i * 0.314) * r) - X, round(q.y + sin(i * 0.314) * r) - Y, 1, 1); } g.globalAlpha = 1;
+  }
+  // Coins and phones, in the air or on the floor.
+  tossed(g, K, sim, X, Y, on, t) {
+    for (const q of list(sim.things)) { if (q.state === 'spent' && q.kind !== 'coin' || !on(q.x, q.y, 20)) continue; const x = round(q.x) - X, y = round(q.y - (q.z || 0)) - Y, ringing = q.state === 'ring', j = ringing && floor(t * 30) % 2 ? 1 : 0; g.fillStyle = '#0c0a24'; g.globalAlpha = 0.3; g.fillRect(x - 2, round(q.y) - Y, 5, 2); g.globalAlpha = 1; g.fillStyle = '#1c1024'; if (q.kind === 'coin') { const f = q.state === 'air' ? floor(t * 18) % 4 : 0, k = [2, 1, 0, 1][f]; g.fillRect(x - k - 1, y - 5, k * 2 + 3, 5); g.fillStyle = '#ffc84c'; g.fillRect(x - k, y - 4, k * 2 + 1, 3); g.fillStyle = '#fff4c8'; g.fillRect(x - k, y - 4, 1, 1); K.fillStyle = '#ffffff'; K.globalAlpha = 0.7; K.fillRect(x - k, y - 4, k * 2 + 1, 3); K.globalAlpha = 1; } else { g.fillRect(x - 3 + j, y - 9, 6, 9); g.fillStyle = ringing ? '#9cf0ff' : '#3c74a4'; g.fillRect(x - 2 + j, y - 8, 4, 6); if (ringing) { K.fillStyle = '#ffffff'; K.fillRect(x - 2 + j, y - 8, 4, 6); } } }
+  }
+  door(items, q, sim, on) {
+    const { d, wide } = q, x = (d.a[0] + d.b[0]) / 2, y = (d.a[1] + d.b[1]) / 2; if (!on(x, y, 80)) return; const live = list(sim.doors)[d.id] || d, step = round(q.open * 10), locked = (live.locked ?? !!d.lock) && q.open < 0.1, lamp = locked ? (d.lock === 'key' ? 'amber' : 'red') : 'green', T = this.T;
+    const s = this.model(`door${d.id}|${step}|${lamp}`, () => doorModel(d, wide, step / 10, T, lamp), q.angle); items.push({ y: max(d.a[1], d.b[1]) - (abs(cos(q.angle)) > 0.7 ? 0 : wide * 0.6), x, at: y, s });
+    if (d.kind === 'swing') items.push({ y: y - 0.5, x: d.a[0], at: d.a[1], s: this.model(`leaf${d.id}|${step}`, () => leafModel(wide, T), q.angle + (step / 10) * 1.5) });
+  }
+  exit(g, L, q, X, Y, on) {
+    if (!on(q.x, q.y, 60)) return; const open = q.open !== false, r = 20, k = floor(this.time * 10) % 12, x = round(q.x) - X, y = round(q.y) - Y; g.fillStyle = open ? '#3cf0a4' : '#5a6a94';
+    for (let i = 0; i < 44; i++) { const a = (i / 44) * PI * 2; if ((i + (open ? k : 0)) % 4 < 2) g.fillRect(round(x + cos(a) * r), round(y + sin(a) * r * 0.7), 2, 1); }
+    if (open) { L.globalCompositeOperation = 'lighter'; L.globalAlpha = 0.7; L.drawImage(this.lights.disc(44, '#3cf0a4', 5), x - 44, y - 44); L.globalAlpha = 1; L.globalCompositeOperation = 'source-over'; }
+  }
+  // Two eyes looking out of wherever the runner has hidden.
+  peek(sim, p) { const h = list(sim.hides)[p.hide], q = h && (this.byProp.get(h.prop) || h); if (!q) return null; const it = this.byProp.get(h.prop), y = it ? south(it, it.x) : q.y + 8, shut = this.time % 3.4 < 0.12, z = it ? round(it.tallness * 0.62) : 14; return { x: q.x, y: y + 0.6, at: y - z, s: this.model(`eyes${shut}`, () => ({ render: () => { const px = new Uint32Array(77), gl = new Uint32Array(77); for (let y = 0; y < 7; y++) for (let x = 0; x < 11; x++) if ((y > 0 && y < 6) || (x > 0 && x < 10)) px[y * 11 + x] = 0xff2a0e12; for (const x of [2, 3, 7, 8]) for (let y = shut ? 4 : 2; y < 5; y++) px[y * 11 + x] = gl[y * 11 + x] = 0xffd0fa93; return { w: 11, h: 7, ox: -5, oy: -3, px, glow: gl.map((v) => (v ? 0xffffffff : 0)) }; } })) }; }
+  actor(a, me, sim) {
+    const id = me ? 'player' : a.id, w = this.walk.get(id) || { d: 0, since: 0, show: 1 }, kind = me ? 'runner' : a.kind, t = this.time; if (a.gone || a.hide >= 0) return me ? this.peek(sim, a) : null; if (!me && w.show < 0.02) return null;
+    const D = this.actors.design(kind, id), pose = a.pose || 'idle', f = this.actors.tick(pose, t - w.since, w.d), look = pose === 'walk' || pose === 'run' ? a.facing : a.facing + (a.glance || 0), dir = dirOf(look), s = this.actors.frame(D, pose, dir, f, me ? 'calm' : bearingOf(a.mood), me ? null : this.actors.held(kind, pose));
+    const it = { actor: a, id, x: a.x, y: a.y, s, show: me ? 1 : w.show, r: (D.shoulder || 5) + 3.4, air: kind === 'drone' && !a.down };
+    if (me) { const n = s.anchors.neck || [0, -26]; if (this.scarfT !== t) { this.scarf.update(this.scarfT ? min(0.05, t - this.scarfT) : 0.016, a.x + n[0], a.y, -n[1], a.vx || 0, a.vy || 0); this.scarfT = t; } it.scarf = list(sim.actors).some((q) => q.mood === 'hunting' && !q.gone && !q.down) ? SCARF.hunted : (a.heat ?? 0) > 0.12 || a.seen ? SCARF.seen : SCARF.hidden; if (pose === 'dash' && (!this.ghosts.length || t - this.ghosts.at(-1).t > 0.045)) this.ghosts.push({ m: s.m, x: round(a.x) - s.ox, y: round(a.y) - s.oy, t }); }
+    else if (!a.down && a.mode !== 'sleep') { const hot = a.mood === 'hunting', warm = a.awareness > 0.05, eyes = a.facing + (a.glance || 0); if (LENS[kind] || warm) it.beam = { x: a.x + cos(eyes) * 7, y: a.y + sin(eyes) * 7, facing: eyes, half: a.fov || 0.62, R: round((a.range || 190) / 8) * 8, color: hot ? '#ff8a70' : warm ? '#ffd884' : kind === 'drone' ? '#8cf0ff' : '#fff0cc', power: LENS[kind] ? 1 : 0.4 }; }
+    if (s.anchors.steam && w.show > 0.5 && this.fx.rnd() < 0.05) this.fx.steam(a.x + s.anchors.steam[0], a.y, -s.anchors.steam[1]);
+    return it;
+  }
+}
+const level = (sim, base, key) => sim[key] || base[key];

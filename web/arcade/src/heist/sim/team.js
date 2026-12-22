@@ -18,6 +18,7 @@ const idle = (a) => (a.kind === 'guard' || a.kind === 'captain') && !a.down && !
 export function report(sim, r) {
   const by = r.by >= 0 ? sim.actors[r.by] : null; if (by && jammed(sim, by.x, by.y)) return false;
   const last = sim.lastReport; if (last && sim.tick - last.tick < 150 && last.kind === r.kind && Math.hypot(last.x - r.x, last.y - r.y) < 160) return true;
+  if (last && r.kind === 'seen' && last.kind === 'seen' && sim.tick - last.tick < 480 && Math.hypot(last.x - r.x, last.y - r.y) < 280) { last.x = r.x; last.y = r.y; sim.alarm.quiet = 0; belief(sim, r.x, r.y); return true; } // everyone knows already
   const T = sim.T, room = roomOf(sim, r.x, r.y); sim.lastReport = { ...r, room, tick: sim.tick }; sim.radioAt = sim.tick; sim.stats.reports++;
   if (by) { const key = r.kind === 'odd' ? 'call_odd' : r.kind === 'down' ? 'call_down' : r.kind === 'vault' || r.kind === 'theft' ? 'call_vault' : 'call_seen'; if (r.kind !== 'theft') sim.say(by, key, { room: sim.roomName(room), name: r.who || by.name }, true); else sim.say(by, 'hm_gone', null, true); }
   sim.emit('radio', by ? by.x : r.x, by ? by.y : r.y, r.by, 0.5);
@@ -31,6 +32,7 @@ export function report(sim, r) {
     if (idle(a) && (a.kind === 'guard' || sim.T.d > 4.5)) team.push(a);
   }
   team.sort((p, q) => Math.hypot(p.x - r.x, p.y - r.y) - Math.hypot(q.x - r.x, q.y - r.y) || p.id - q.id);
+  if (sim.alarm.phase === 2 && r.kind !== 'odd') cover(sim, team, !!by && by.kind === 'guard' && by.sees);
   const n = Math.min(team.length, Math.max(1, Math.floor(T.responders * (r.kind === 'odd' ? 0.45 : r.kind === 'camera' ? 0.7 : 1) + sim.rand())));
   for (let i = 0; i < n; i++) {
     const a = team[i], spread = i === 0 ? 0 : 60 + 30 * i;
@@ -39,6 +41,22 @@ export function report(sim, r) {
   }
   if (sim.alarm.phase >= 2) launch(sim);
   return true;
+}
+// Someone always thinks of it: what did they come for? Stand next to that.
+function cover(sim, team, chased) {
+  const want = []; const v = sim.vault; if (v && !v.taken && sim.rand() < sim.T.watch) want.push(v);
+  for (const o of sim.objectives) if (o.kind === 'key' && !o.taken && sim.rand() < sim.T.watchKeys) want.push(o);
+  for (const o of want) {
+    if (team.length <= (chased ? 0 : 1)) return; if (sim.actors.some((a) => a.mode === 'hold' && a.role === 'post' && a.ref === o.id && !a.down)) continue;
+    let b = 0, bd = Infinity; for (let i = 0; i < team.length; i++) { const d = Math.hypot(team[i].x - o.x, team[i].y - o.y); if (d < bd) { bd = d; b = i; } }
+    const a = team.splice(b, 1)[0], q = doorstep(sim, o); enter(sim, a, 'hold', o.kind === 'vault' ? 'to the vault' : 'they want the keys'); a.role = 'post'; a.ref = o.id; a.gx = q.x; a.gy = q.y; a.gf = q.face;
+  }
+}
+// Where to stand to keep something safe: outside its locked door, or beside it.
+function doorstep(sim, o) {
+  const i = sim.level.doors.findIndex((d) => d.lock === 'key' && d.rooms.includes(o.room)), w = sim.world, m = i >= 0 && sim.doors[i].locked ? w.door[i] : null;
+  if (m) for (const side of [1, -1]) { const x = m.x + m.nx * 30 * side, y = m.y + m.ny * 30 * side, c = w.nearOpen(sim.nav, x, y, 3); if (c >= 0 && w.roomAt(x, y) !== o.room) return { x: (c % w.nw + 0.5) * 8, y: (((c / w.nw) | 0) + 0.5) * 8, face: Math.atan2(m.ny * side, m.nx * side) }; }
+  const p = openNear(sim, o.x, o.y, 24, 60); return { x: p.x, y: p.y, face: Math.atan2(p.y - o.y, p.x - o.x) };
 }
 export function send(sim, a, x, y, thought, i = 0) { enter(sim, a, 'respond', thought); a.gx = x; a.gy = y; a.until = sim.tick + secs(0.35 + 0.25 * i + sim.T.react * 0.6); hold(sim, a, 'radio', a.until - sim.tick); if (i < 2) { a.sayAfter = 0; sim.say(a, 'copy'); } }
 
@@ -93,7 +111,7 @@ export function somewhere(sim, r) {
   for (let i = 0; i < 6; i++) { const p = openNear(sim, h.x, h.y, 0, 130); if (sim.world.roomAt(p.x, p.y) === r) return p; } return { x: h.x, y: h.y };
 }
 export function choke(sim, x, y, a) {
-  let best = null, bs = Infinity; for (let i = 0; i < sim.doors.length; i++) { const m = sim.world.door[i], d = Math.hypot(m.x - x, m.y - y); if (d > 420 || sim.level.doors[i].kind === 'vault') continue; if (sim.claims.some((c) => c.by !== a.id && Math.hypot(c.x - m.x, c.y - m.y) < 60)) continue; const s = d + 0.5 * Math.hypot(m.x - a.x, m.y - a.y); if (s < bs) { bs = s; best = i; } }
+  let best = null, bs = Infinity; for (let i = 0; i < sim.doors.length; i++) { const m = sim.world.door[i], d = Math.hypot(m.x - x, m.y - y); if (d > 420 || sim.level.doors[i].lock === 'key') continue; if (sim.claims.some((c) => c.by !== a.id && Math.hypot(c.x - m.x, c.y - m.y) < 60)) continue; const s = d + 0.5 * Math.hypot(m.x - a.x, m.y - a.y); if (s < bs) { bs = s; best = i; } }
   if (best === null) return null; const m = sim.world.door[best], side = Math.sign((a.x - m.x) * m.nx + (a.y - m.y) * m.ny) || 1, w = sim.world, c = w.nearOpen(sim.nav, m.x + m.nx * 34 * side, m.y + m.ny * 34 * side, 5); if (c < 0) return null;
   const px = (c % w.nw + 0.5) * 8, py = (((c / w.nw) | 0) + 0.5) * 8; claim(sim, a, { x: m.x, y: m.y }); return { x: px, y: py, face: Math.atan2(m.y - py, m.x - px) };
 }

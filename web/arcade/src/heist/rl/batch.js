@@ -2,16 +2,20 @@
 // Python; a browser page can use it directly to show a wall of games.
 import { DEFAULTS, HeistEnv, MASK_SIZE, OBS_SIZE } from './env.js';
 import { rng } from '../contract.js';
-import { LADDER_TOP } from './tasks.js';
+import { LADDER_TOP, plan } from './tasks.js';
 
 export class HeistBatch {
-  constructor({ Sim, bank, envs = 1, seed = 1, rung = 4, buildings = 0, firstBuilding = 1_000_000, seeds = null, ...options }) {
-    this.n = envs; this.opt = { ...DEFAULTS, ...options };
+  constructor({ Sim, bank, envs = 1, seed = 1, rung = 4, fresh = 0.15, buildings = 0, firstBuilding = 1_000_000, seeds = null, ...options }) {
+    this.n = envs; this.Sim = Sim; this.bank = bank; this.opt = { ...DEFAULTS, ...options };
     this.envs = Array.from({ length: envs }, () => new HeistEnv({ Sim, bank, ...this.opt }));
     this.obs = new Float32Array(envs * OBS_SIZE); this.reward = new Float32Array(envs); this.cost = new Float32Array(envs);
     this.terminated = new Uint8Array(envs); this.truncated = new Uint8Array(envs); this.mask = new Uint8Array(envs * MASK_SIZE);
     this.rung = new Float32Array(envs).fill(rung); // the rung of each game's NEXT episode
-    this.buildings = buildings; this.firstBuilding = firstBuilding; // 0 = a new building every episode, N = the same N buildings
+    // Drawing a building costs as much as playing a minute in it, so most episodes
+    // are another night in one drawn lately: other people, other habits, another
+    // start. `fresh` is the share that opens in a building never seen before;
+    // 1 = always. buildings: N trains on N buildings only, to study how agents generalise.
+    this.fresh = fresh; this.buildings = buildings; this.firstBuilding = firstBuilding; this.lately = []; this.keep = Math.max(8, bank.size - 8);
     this.queue = seeds; // a fixed list of { rung, seed } to play once each, for evaluation
     this.random = Array.from({ length: envs }, (_, i) => rng((Math.imul(seed, 0x9e3779b1) ^ Math.imul(i + 1, 0x85ebca6b)) >>> 0));
     this.idle = new Uint8Array(envs);
@@ -19,8 +23,25 @@ export class HeistBatch {
   nextSetup(i) {
     if (this.queue) return this.queue.shift() || null;
     // Training seeds live in [1e6, 1e9): the validation and test splits below 1e6 are never drawn.
-    const R = this.random[i], seed = 1_000_000 + Math.floor(R() * 999_000_000);
-    return { rung: Math.min(LADDER_TOP, this.rung[i]), seed, building: this.buildings ? this.firstBuilding + Math.floor(R() * this.buildings) : null };
+    const R = this.random[i], seed = 1_000_000 + Math.floor(R() * 999_000_000), rung = Math.min(LADDER_TOP, this.rung[i]);
+    return { rung, seed, building: this._building(R, plan({ rung, seed }).difficulty, seed) };
+  }
+  _building(R, difficulty, seed) {
+    const pick = R(), choose = R();
+    if (this.buildings) return { seed: this.firstBuilding + Math.floor(choose * this.buildings), difficulty: Math.round(difficulty * 2) / 2 };
+    if (pick >= this.fresh) { const near = this.lately.filter((b) => Math.abs(b.difficulty - difficulty) <= 0.3); if (near.length >= 4) return near[Math.floor(choose * near.length)]; }
+    return this._draw(seed, difficulty);
+  }
+  _draw(seed, difficulty) { const b = { seed, difficulty: Math.round(difficulty * 1000) / 1000 }; this.lately.push(b); if (this.lately.length > this.keep) this.lately.shift(); return b; }
+  // Draw new buildings ahead of time, one per rung given, for episodes still to
+  // come. A learner calls this while it is busy, so nobody waits for a building;
+  // the oldest make room. Costs nothing in repeatability: it draws by count, not by time.
+  stock(rungs) {
+    if (this.buildings) return; this.dealer ??= this.random[0].fork('stock');
+    for (const rung of rungs) {
+      const seed = 1_000_000 + Math.floor(this.dealer() * 999_000_000), b = this._draw(seed, plan({ rung, seed }).difficulty), { level } = this.bank.get(b.seed, b.difficulty);
+      new this.Sim(level, { difficulty: b.difficulty, seed: 1 }); // so that the rules' own map of the building is ready too
+    }
   }
   _start(i) {
     const s = this.nextSetup(i);
@@ -29,6 +50,7 @@ export class HeistBatch {
   }
   _see(i) { this.envs[i].observe(this.obs, i * OBS_SIZE); this.envs[i].mask(this.mask, i * MASK_SIZE); }
   reset(seed = null, setups = null) {
+    if (seed !== null) { this.lately = []; this.dealer = null; }
     if (seed !== null) this.random = this.random.map((_, i) => rng((Math.imul(seed, 0x9e3779b1) ^ Math.imul(i + 1, 0x85ebca6b)) >>> 0));
     this.idle.fill(0);
     for (let i = 0; i < this.n; i++) { if (setups?.[i]) { this.envs[i].reset(setups[i]); this._see(i); } else this._start(i); }

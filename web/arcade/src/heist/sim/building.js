@@ -21,7 +21,7 @@ export function makeDoors(sim) {
 }
 export function blockDoor(sim, i, block) {
   // Everyone on the payroll has a card for the ordinary doors. Only the vault stops them.
-  if (sim.level.doors[i].kind !== 'vault') return;
+  if (sim.level.doors[i].lock !== 'key') return;
   const cells = sim.world.doorCells[i], bit = 1 << (i & 15); for (let k = 0; k < cells.length; k++) sim.nav[cells[k]] = block ? 0 : 1;
   sim.navKey = block ? sim.navKey | bit : sim.navKey & ~bit; if (!block) sim.openRooms();
 }
@@ -29,7 +29,7 @@ export function blockDoor(sim, i, block) {
 export function pushDoor(sim, i, who, speed) {
   const d = sim.doors[i]; d.until = sim.tick + 40;
   if (d.want === 1) { d.by = who; return true; }
-  if (d.locked && (who < 0 || d.kind === 'vault')) return false;
+  if (d.locked && (who < 0 || d.lock === 'key')) return false;
   d.want = 1; d.by = who; const mine = who < 0;
   d.gentle = mine && speed < 75; d.left = false;
   const slam = mine && speed > 170;
@@ -76,7 +76,7 @@ export function makeLights(sim) {
   sim.switches = [];
   level.rooms.forEach((r, i) => {
     if (!sim.lights.some((l) => l.room === i)) return;
-    const given = level.spots.find((s) => s.kind === 'switch' && s.room === i) || level.props.find((p) => p.kind === 'switch' && world.roomAt(p.x, p.y) === i);
+    const lamp = level.lights.find((l) => sim.lights[l.id].room === i && l.switch !== null && l.switch !== undefined), given = (lamp && level.props.find((p) => p.id === lamp.switch)) || level.spots.find((s) => s.kind === 'switch' && s.room === i);
     const at = given ? { x: given.x, y: given.y } : switchPlace(sim, i);
     if (at) sim.switches.push({ id: sim.switches.length, room: i, x: at.x, y: at.y, on: true });
   });
@@ -102,16 +102,23 @@ export function setRoomLight(sim, room, on, x, y, mine) {
 export function lightAt(sim, x, y) {
   const w = sim.world, cx = (x / LIGHT) | 0, cy = (y / LIGHT) | 0; if (cx < 0 || cy < 0 || cx >= w.lw || cy >= w.lh) return 0;
   const c = cy * w.lw + cx, r = w.lightRoom[c];
-  const base = r < 0 ? 0.34 : sim.roomLit[r] ? 0.12 + 0.55 * (sim.level.rooms[r].light ?? 0.6) : 0.05, v = base + sim.glow[c];
-  return v > 1 ? 1 : v < 0 ? 0 : v;
+  const base = r < 0 ? 0.24 : sim.roomLit[r] ? 0.12 + 0.3 * (sim.level.rooms[r].light ?? 0.6) : 0.05, g = sim.glow[c];
+  return g > 0.001 ? 1 - (1 - base) * Math.exp(-0.8 * g) : base; // pools with soft edges, never a flat white floor
+}
+// It is the middle of the night: rooms with somebody working in them are lit,
+// halls keep every other lamp on, and most of the rest is dark.
+export function nightLights(sim) {
+  const used = new Set(sim.actors.filter((a) => a.kind !== 'hound').map((a) => a.room)), { level } = sim;
+  level.rooms.forEach((r, i) => {
+    const lamps = sim.lights.filter((l) => l.room === i); if (!lamps.length) return; const hall = r.access === 'hall' || r.kind === 'hall', value = level.objectives.some((o) => o.kind !== 'loot' && o.room === i);
+    if (hall || used.has(i)) { const skip = sim.int(2), dim = hall ? 0.75 : 0.3; lamps.forEach((l, k) => { if (lamps.length > 1 && (k + skip) % 2 && sim.rand() < dim) { setLamp(sim, l, false); l.spare = true; } }); return; }
+    if (sim.rand() < (value ? 0.35 : 0.68)) { for (const l of lamps) setLamp(sim, l, false); sim.roomLit[i] = 0; for (const s of sim.switches) if (s.room === i) s.on = false; }
+  });
 }
 export function stepLights(sim) {
   if (sim.tick % 15) return;
   for (const l of sim.lights) if (!l.on && l.until && sim.tick >= l.until) { l.until = 0; if (l.room < 0 || sim.roomLit[l.room]) { setLamp(sim, l, true); sim.emit('light_on', l.x, l.y, l.id, 0.1); } }
 }
-
-// ----------------------------------------------------- things out of place
-export function makeEvidence(sim) { sim.evidence = []; sim.nextEvidence = 0; }
 
 // ----------------------------------------------------------------- cameras
 export function makeCameras(sim, share) {

@@ -1,14 +1,13 @@
-// Which buildings and which rules the training environment runs on.
+// Which buildings the training environment runs in: the game's own generator, or
+// ("sample") the one hand-made building, which is quick to load and handy in tests.
+import { HeistSim } from '../sim/index.js';
 import { LevelBank } from './env.js';
 
-export async function loadGame(want = 'auto') {
-  if (want !== 'standin') {
-    try {
-      const [{ generateLevel }, { HeistSim }] = await Promise.all([import('../level/index.js'), import('../sim/index.js')]);
-      return { name: 'heist', Sim: HeistSim, bank: (size) => new LevelBank((s, d) => generateLevel(s, d), size) };
-    } catch (error) { if (want === 'heist') throw error; }
+export async function loadGame(want = 'heist') {
+  if (want === 'sample') {
+    const { sampleLevel } = await import('../sample-level.js');
+    return { name: 'sample', Sim: HeistSim, bank: (size) => new LevelBank((seed, difficulty) => ({ ...sampleLevel(1, 1), seed, difficulty }), size) };
   }
-  const [{ StandinSim }, { sampleLevel }] = await Promise.all([import('./standin.js'), import('../sample-level.js')]);
-  const one = sampleLevel(1, 1); // one hand-made building at every seed
-  return { name: 'standin', Sim: StandinSim, bank: (size) => new LevelBank((seed, difficulty) => ({ ...one, seed, difficulty }), size) };
+  const { generateLevel } = await import('../level/index.js');
+  return { name: 'heist', Sim: HeistSim, bank: (size) => new LevelBank((s, d) => generateLevel(s, d), size) };
 }
