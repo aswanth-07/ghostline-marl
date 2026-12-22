@@ -207,10 +207,11 @@ export class App {
         if (this.map) mapScreen(ui, this); if (this.watching) watchBar(ui, this);
       } else { const k = Math.min(1, this.ending * 4); ui.rect(0, 0, ui.w, 18 * k, INK.night); ui.rect(0, ui.h - 18 * k, ui.w, 18 * k, INK.night); }
     } else {
+      if (onTitle && this.veil > 0.01) ui.rect(0, 0, ui.w, ui.h, INK.night, this.veil); // buildings change behind the words
       SCREENS[this.screen](ui, this);
       if (this.screen === 'results' && !ui.still) { const n = Math.floor((this.screenT - 0.35) / 0.22); if (n >= this.counted && this.counted < 4) { this.counted = n + 1; this.audio.ui('count'); } }
     }
-    if (this.veil > 0.01) this.curtain(ui, this.veil);
+    if (this.veil > 0.01 && !onTitle) this.curtain(ui, this.veil);
     if (ui.focus && !ui.items.some((i) => i.id === ui.focus)) ui.focus = null;
     ui.end();
   }
@@ -221,5 +222,5 @@ export class App {
     ctx.setTransform(z, 0, 0, z, (W + i.left - i.right) / 2 - c.x * z, (H + i.top - i.bottom) / 2 - c.y * z); this.run.driver.drawView(ctx, this.run.shown.player); ctx.restore();
   }
   // A shutter of slats rather than a plain fade.
-  curtain(ui, k) { const onTitle = this.screen === 'title', x0 = onTitle && !ui.tall ? Math.round(ui.w * 0.5) : 0, n = 12, h = Math.ceil(ui.h / n); if (onTitle) { ui.fade(k, () => { if (ui.tall) ui.rect(0, 62, ui.w, ui.h - 62 - 232, INK.night); else ui.rect(x0, 34, ui.w - x0, ui.h - 182, INK.night); }); return; } for (let i = 0; i < n; i++) ui.rect(x0, i * h, ui.w - x0, Math.ceil(h * Math.min(1, k * 1.15)), INK.night); }
+  curtain(ui, k) { const n = 12, h = Math.ceil(ui.h / n); for (let i = 0; i < n; i++) ui.rect(0, i * h, ui.w, Math.ceil(h * Math.min(1, k * 1.15)), INK.night); }
 }
