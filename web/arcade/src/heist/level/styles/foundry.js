@@ -32,9 +32,10 @@ function mill(p) {
   p.paint(deep, path.band(-total / 2, total / 2, cross - H / 2, cross + H / 2));
   // the works railway
   if (rails) {
-    const side = railSide, bay = side < 0 ? bays[0] : bays[n - 1], edge = side < 0 ? bay[0] : bay[1], a = path.at(lerp(s1, cross, 0.3), edge + side * r.range(130, 190)), b = path.at(Math.min(len0, bay[2] + 30), edge - side * r.range(60, 120)), rail = new Path([a, b]).extend(r.range(20, 90), r.range(40, 130)), loop = rail.band(-78, 78);
+    const side = railSide, bay = side < 0 ? bays[0] : bays[n - 1], edge = side < 0 ? bay[0] : bay[1], sa = lerp(s1, cross, 0.3), va = r.range(130, 190), sb = Math.min(len0, bay[2] + 30), vb = -r.range(60, 120), a = path.at(sa, edge + side * va), b = path.at(sb, edge + side * vb), rail = new Path([a, b]).extend(r.range(20, 90), r.range(40, 130)), loop = rail.band(-78, 78);
     p.outline(loop); p.room(loop, { use: 'siding', access: 1 });
-    p.paint(deep, path.band(Math.min(edge - side * H, edge + side * 40), Math.max(edge - side * H, edge + side * 40), cross - H / 2, cross + H / 2));
+    const near = lerp(va, vb, (cross - sa) / (sb - sa)) - 78 * Math.hypot(1, (vb - va) / (sb - sa)) + 10; // the crossing ends at the platform's edge
+    if (near > 0) p.paint(deep, path.band(Math.min(edge - side * H, edge + side * near), Math.max(edge - side * H, edge + side * near), cross - H / 2, cross + H / 2));
   }
   lean.forEach(([loop]) => p.room(loop));
   const m = r.range(-0.18, 0.18) * total, w = r.range(125, 150);
@@ -74,13 +75,13 @@ function furnace(p) {
 // An engine roundhouse: stalls in a fan about the turntable, a passage behind
 // them, workshops behind that, and a gatehouse in the gap.
 function roundhouse(p) {
-  const { r, t } = p, n = Math.round(lerp(4, 6, t) + r.range(-0.4, 0.8)), Y = lerp(196, 236, t) + r.range(-8, 14), D = r.range(196, 236), back = Y + D, out = back + H, facet = p.opt('walls', ['facets', 'round', 'facets']), wide = r.range(0.62, 0.74), sweep = Math.min(4.7, n * wide), a0 = -sweep / 2, C = [0, 0], step = sweep / n, where = p.opt('vault', ['tower', 'stall', 'end']);
+  const { r, t } = p, n = Math.max(3, Math.round(lerp(4, 6, t) + r.range(-0.3, 0.3)) + p.opt('stalls', [1, -1, 0])), Y = lerp(196, 236, t) + r.range(-8, 14), D = r.range(196, 236), back = Y + D, out = back + H, facet = p.opt('walls', ['facets', 'round', 'facets']), wide = r.range(0.62, 0.74), sweep = Math.min(4.7, n * wide), a0 = -sweep / 2, C = [0, 0], step = sweep / n, where = p.opt('vault', ['tower', 'stall', 'end']);
   const rim = (R, i0 = 0, i1 = n) => { const k = facet === 'round' ? 0 : 1; if (!k) return Path.arc(C, R, a0 + i0 * step, a0 + i1 * step).p; return Array.from({ length: i1 - i0 + 1 }, (_, i) => polar(C, R / Math.cos(step / 2), a0 + (i0 + i) * step)); };
   const slab = (R0, R1, i0 = 0, i1 = n) => [...rim(R1, i0, i1), ...rim(R0, i0, i1).slice().reverse()], deep = where === 'end' ? n - 1 : Math.max(1, Math.floor(n / 2) + r.int(2) - (n > 4 ? 0 : 1));
   const shops = []; for (let i = 0; i < n; i++) shops.push(r() < p.opt('shops', [0.85, 0.55, 1]) || Math.abs(i - deep) < 1 ? r.range(132, 168) : 0);
   p.outline(slab(Y - 10, out), ellipse(0, 0, Y + 6)); shops.forEach((d, i) => { if (d) p.outline(slab(out - 2, out + d, i, i + 1)); });
   // the gap: gatehouse in the middle, two cross passages from the yard to the back
-  const g = TAU - sweep, mid = Math.PI, gate = Y + r.range(168, 200), side = (k) => (k < 0 ? a0 + sweep : a0 + TAU), pass = [1, -1].map((k) => { const a = k > 0 ? a0 : a0 + sweep, d = polar([0, 0], 1, a - (k * Math.PI) / 2); return [polar(C, Y - 30, a), polar(C, out, a), d, k]; });
+  const g = TAU - sweep, mid = Math.PI, gate = Y + r.range(168, 200), side = (k) => (k < 0 ? a0 + sweep : a0 + TAU), pass = [1, -1].map((k) => { const a = k > 0 ? a0 : a0 + sweep, d = polar([0, 0], 1, a - (k * Math.PI) / 2); return [polar(C, Y - 30, a), polar(C, facet === 'round' ? out : out / Math.cos(step / 2), a), d, k]; });
   const lanes = pass.map(([u, v, d]) => { const w = H; return [u, v, [v[0] + d[0] * w, v[1] + d[1] * w], [u[0] + d[0] * w, u[1] + d[1] * w]]; }), square = (l) => (((l[1][0] - l[0][0]) * (l[2][1] - l[1][1]) - (l[1][1] - l[0][1]) * (l[2][0] - l[1][0])) < 0 ? l.slice().reverse() : l);
   const house = sector(C, 0, gate, side(-1), side(1)); void g; p.outline(house, ...lanes.map(square));
   const cut = 0.36 + 34 / Y; // half the lobby's angle
@@ -93,6 +94,7 @@ function roundhouse(p) {
   const yard = p.room(facet === 'round' ? ellipse(0, 0, Y) : ngon(0, 0, (Y + 4) / Math.cos(step / 2), Math.max(8, Math.round(TAU / step)), a0), { use: 'yard', access: 1, focus: C, name: 'Turntable yard' });
   if (where !== 'tower') p.join(yard, p.vault, 'none');
   for (const i of [0, n - 1]) if (r() < 0.6) stack(p, polar(C, out + (shops[i] || 0) + 20, a0 + (i + (i ? 0.75 : 0.25)) * step), r.range(32, 42));
+  p.stretch(p.opt('axis', [Math.PI / 2, 0]), p.opt('long', [1, 1.2, 1]));
 }
 
 // Sheds of every size on an old site, tied together afterwards by galleries.

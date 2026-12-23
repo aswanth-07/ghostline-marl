@@ -4,7 +4,7 @@ import { INK, clockText, ease, sentence, sentenceWidth } from './ui.js';
 import { textWidth } from './font.js';
 
 const ALARM = ['', 'They are looking around', 'They know someone is here', 'Full alarm'];
-const CLOSE = { behind: 'Right behind their back.', locker: 'They walked right past you.', dodge: 'Slipped it.', burst: 'Out from under them.' };
+const CLOSE = { behind: 'Right behind their back.', locker: 'They walked right past you.', dodge: 'Slipped it.', burst: 'Out from under them.', slip: 'Straight through it. You get your breath back.' };
 const ALARM_INK = [INK.dim, INK.gold, INK.coral, INK.violet];
 
 // Short news lines, one at a time, newest wins ties.
@@ -18,6 +18,7 @@ export class News {
   }
   update(dt) { if (this.now && (this.now.t += dt) > (this.next.length ? 1.5 : 2.6)) { this.now = this.next.shift() || null; if (this.now) this.spoken = this.now.text; } }
   read(events, h) {
+    if (this.now?.close && this.now.t < 0.4 && events.some((e) => e.type === 'hit')) this.now = null; // not so close after all
     for (const e of events) {
       if (e.type === 'key') { const left = h.keysNeeded - h.keys; this.say(left > 0 ? `Key taken. ${left} to go.` : 'That was the last key. The vault will open.', INK.gold, 2); }
       else if (e.type === 'vault_open') this.say('You have it. Now get out.', INK.mint, 4);
@@ -28,7 +29,8 @@ export class News {
       else if (e.type === 'backup') this.say('Backup is here', INK.coral, 4);
       else if (e.type === 'door_locked') this.say(h.keys < h.keysNeeded ? 'The vault wants every key.' : 'Sealed by the alarm. Force it or go round.', INK.gold);
       else if (e.type === 'spot') this.say('Seen! Break away and hide.', INK.coral, 3);
-      else if (e.type === 'near_miss') this.say(CLOSE[e.text] || 'That was close.', INK.sky);
+      else if (e.type === 'hit' && e.text === 'dart') this.say('Stunned! Your legs are slow for a moment.', INK.sky, 3);
+      else if (e.type === 'near_miss') { const text = CLOSE[e.text] || 'That was close.'; this.say(text, INK.sky); if (this.now?.text === text) this.now.close = true; }
     }
   }
   draw(ui, y) {
@@ -48,7 +50,7 @@ const LESSONS = [
   { id: 'dark', when: (c) => c.h.dark && c.near < 300, done: () => false, say: ['It is dark here. They see you much later.'] },
   { id: 'crowd', when: (c) => c.h.crowd, done: () => false, say: ['Walk calmly among the staff and you blend in'] },
   { id: 'throw', when: (c) => c.near < 260 && c.h.tools.some((t) => t.count > 0), done: (c) => c.threw, say: [{ key: 'tool' }, ' throws a coin. People go and look.'] },
-  { id: 'dash', when: (c) => c.swing, done: (c) => c.dashed, say: [{ key: 'dash' }, ' out of the red before the swing lands'] },
+  { id: 'dash', when: (c) => c.swing, done: (c) => c.dashed, say: [{ key: 'dash' }, ' just before it lands and you slip right through'] },
   { id: 'map', when: (c) => c.dist > 700, done: (c) => c.mapped, say: [{ key: 'map' }, ' for the floor plan'] },
 ];
 export class Coach {
@@ -57,7 +59,7 @@ export class Coach {
   update(dt, run, h, input) {
     const { sim } = run, p = sim.player, c = this.c;
     c.h = h; c.dist = run.stats.dist; if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true;
-    c.near = Infinity; c.swing = sim.actors.some((a) => a.pose === 'windup' && !a.down); for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true;
+    c.near = Infinity; c.swing = sim.actors.some((a) => a.attack && a.attackIn > 0 && Math.hypot(a.x - p.x, a.y - p.y) < a.attackReach); for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true;
     c.hide = run.level.props.some((q) => q.hide && Math.hypot(q.x - p.x, q.y - p.y) < 110);
     if (c.swing && this.now?.id !== 'dash' && !this.store.seen('dash')) { this.now = LESSONS.find((l) => l.id === 'dash'); this.t = 0; } // this one cannot wait
     if (this.now) {
@@ -91,8 +93,9 @@ export function drawHud(ui, h, o) {
   // Health and breath, bottom left (under the goal on touch).
   const hx = pad, hy = touch ? pad + (h.loot ? 37 : 19) : ui.h - pad - 23, bw = Math.max(46, h.maxHealth * 11 + 6);
   chip(ui, hx, hy, bw, 23);
-  for (let i = 0; i < h.maxHealth; i++) { const shake = o.hurt > 0 && !ui.still ? Math.round(Math.sin(ui.t * 60 + i) * 1.5) : 0; ui.icon(i < h.health ? 'heart' : 'empty', hx + 4 + i * 11, hy + 3 + shake); }
-  ui.rect(hx + 4, hy + 15, bw - 8, 4, '#2a254f'); ui.rect(hx + 4, hy + 15, (bw - 8) * h.energy, 4, h.energy < 0.15 ? INK.coral : INK.sky); ui.rect(hx + 4, hy + 15, (bw - 8) * h.energy, 1, '#ffffff', 0.5);
+  for (let i = 0; i < h.maxHealth; i++) { const shake = o.hurt > 0 && !o.zapped && !ui.still ? Math.round(Math.sin(ui.t * 60 + i) * 1.5) : 0; ui.icon(i < h.health ? 'heart' : 'empty', hx + 4 + i * 11, hy + 3 + shake); }
+  if (h.mend > 0.02) ui.rect(hx + 5 + h.health * 11, hy + 12, Math.ceil(8 * h.mend), 1, INK.mint); // the next heart, on its way back
+  ui.rect(hx + 4, hy + 15, bw - 8, 4, '#2a254f'); ui.rect(hx + 4, hy + 15, (bw - 8) * h.energy, 4, h.energy < 0.15 ? INK.coral : h.slow ? INK.violet : INK.sky); ui.rect(hx + 4, hy + 15, (bw - 8) * h.energy, 1, '#ffffff', 0.5);
   // Tools, bottom right.
   if (!touch) {
     let x = ui.w - pad;
@@ -110,9 +113,9 @@ export function drawHud(ui, h, o) {
     const say = h.prompt.say, w = sentenceWidth(ui, say) + 18, x = Math.round((ui.w - w) / 2), y = ui.h - (touch ? 60 : 34);
     ui.box(x, y, w, 21, INK.night, { edge: INK.coral, alpha: 0.88 }); sentence(ui, say, x + 9, y + 5);
   }
-  // The edges warm up as someone makes you out.
-  if (h.seen > 0.15) { const a = Math.min(0.55, h.seen * 0.5), c = h.watched && h.seen > 0.95 ? INK.coral : INK.gold; for (let i = 0; i < 4; i++) { const k = a * (1 - i / 4) * 0.6; ui.rect(i * 2, 0, 2, ui.h, c, k); ui.rect(ui.w - 2 - i * 2, 0, 2, ui.h, c, k); ui.rect(0, i * 2, ui.w, 2, c, k); ui.rect(0, ui.h - 2 - i * 2, ui.w, 2, c, k); } }
-  if (o.hurt > 0) ui.rect(0, 0, ui.w, ui.h, INK.coral, o.hurt * 0.35);
+  // The edges warm up as someone makes you out. In a chase one thin line is enough: the floor has to stay readable.
+  if (h.seen > 0.15) { const a = Math.min(0.55, h.seen * 0.5), sure = h.watched && h.seen > 0.95, c = sure ? INK.coral : INK.gold; for (let i = 0; i < (sure ? 1 : 4); i++) { const k = a * (1 - i / 4) * 0.6; ui.rect(i * 2, 0, 2, ui.h, c, k); ui.rect(ui.w - 2 - i * 2, 0, 2, ui.h, c, k); ui.rect(0, i * 2, ui.w, 2, c, k); ui.rect(0, ui.h - 2 - i * 2, ui.w, 2, c, k); } }
+  if (o.hurt > 0) ui.rect(0, 0, ui.w, ui.h, o.zapped ? INK.sky : INK.coral, o.hurt * 0.3);
 }
 
 // Pause and floor plan, for fingers.

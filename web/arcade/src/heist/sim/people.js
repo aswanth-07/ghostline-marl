@@ -24,8 +24,8 @@ export function addPerson(sim, kind, x, y, facing) {
     beat: [], home: -1, friend: -1, spot: -1, act: null, legs: 0, chatAfter: Math.round(900 * r()), habit: {}, odd: 0,
     // what they think they know about you
     fx: 0, fy: 0, fvx: 0, fvy: 0, ft: -99999, sure: 0, fkind: null, seenT: -99999, hideId: -1, pull: 0,
-    stamina: T.stamina, puffed: 0, callAt: 0, heard: 0, places: [], at: 0, with: -1, script: null, line: 0, lead: false, ref: -1, role: null,
-    gx: x, gy: y, gf: 0, at0: 0, turn: -1, scan: 0, lostAt: 0, sure2: 0, wait: 0, told: 0, news: null, wasAct: null, quietly: false, helped: false, dodged: false,
+    stamina: T.stamina, puffed: 0, armed: kind === 'drone' || (kind === 'sentry' || kind === 'captain' ? r() < 0.3 + 0.16 * T.d : kind === 'guard' && r() < T.armed), blow: 'swing', attack: '', attackIn: 0, attackFor: 0, attackReach: 0, attackArc: 0, again: false, coolAt: 0, slipped: false, shotAt: 0, callAt: 0, heard: 0, places: [], at: 0, with: -1, script: null, line: 0, lead: false, ref: -1, role: null,
+    gx: x, gy: y, gf: 0, at0: 0, turn: -1, scan: 0, lostAt: 0, sure2: 0, wait: 0, told: 0, news: null, wasAct: null, stint: 0, minder: -1, away: false, quietly: false, helped: false, dodged: false,
     down: false, gone: false, dragged: false, hide: -1, upAt: 0, trail: -1,
   };
   sim.actors.push(a); return a;
@@ -77,6 +77,7 @@ function spotErrand(sim, a, s, part = 1) {
   const h = HOW[s.kind] || { pose: 'look', t: [3, 6], why: 'looking around' };
   return { kind: s.kind, spot: s.id, x: s.x, y: s.y, facing: s.facing, pose: s.kind === 'desk' && a.kind === 'worker' ? 'type' : h.pose, secs: sim.range(h.t[0], h.t[1]) * part, why: h.why, say: h.say || null, room: s.room };
 }
+const beside = (sim, s) => { const w = sim.world, c = w.nearOpen(sim.nav, s.x + Math.cos(s.facing + 1.57) * 26, s.y + Math.sin(s.facing + 1.57) * 26, 4); return c < 0 ? { x: s.x, y: s.y } : { x: (c % w.nw + 0.5) * 8, y: (((c / w.nw) | 0) + 0.5) * 8 }; }; // room for two at the door
 function lookIn(sim, room, why) {
   const p = sim.somewhere(room); return { kind: 'round', spot: -1, x: p.x, y: p.y, facing: null, pose: 'look', secs: sim.range(1.8, 3.6), why, say: null, room };
 }
@@ -108,10 +109,23 @@ function nextErrand(sim, a) {
       return lookIn(sim, best, wary ? `checking the ${sim.roomName(best)} again` : `rounds: ${sim.roomName(best)}`);
     }
     case 'sentry': {
-      const home = spots[a.home]; a.legs++;
-      if (a.legs > 2 && !wary && sim.rand() > T.diligence * 0.8) { a.legs = 0; const s = find(sim, a, ['coffee', 'smoke', 'window', 'bench']); if (s) return { ...spotErrand(sim, a, s, 0.7), why: 'five minutes off post' }; }
+      // A door is a long, dull shift. Nobody stands it out without a break, and
+      // the careful ones ask a colleague to mind it first.
+      const home = spots[a.home]; a.legs++; if (!a.stint) a.stint = sim.tick + secs(T.stint * sim.range(0.35, 1));
+      if (wary) a.stint = Math.max(a.stint, sim.tick + secs(8));
+      else if (sim.tick >= a.stint) {
+        const m = a.minder >= 0 ? sim.actors[a.minder] : null, here = m && m.act?.cover === a.id && Math.hypot(m.x - a.x, m.y - a.y) < 90;
+        if (m && !here && m.act?.cover === a.id && sim.tick < a.stint + secs(20)) return { ...spotErrand(sim, a, home), secs: 1.2, why: `waiting for ${m.name}`, back: false };
+        if (!m && sim.rand() < T.relief) {
+          let mate = null, bd = 520; for (const g of sim.actors) if (g.kind === 'guard' && free(g) && !g.act?.cover && g.nerves < 0.3) { const d = Math.hypot(g.x - a.x, g.y - a.y); if (d < bd) { bd = d; mate = g; } }
+          if (mate) { a.minder = mate.id; sim.say(a, 'mind_door', { name: mate.name }, true); const p = beside(sim, home); release(sim, mate); mate.act = { kind: 'post', spot: -1, x: p.x, y: p.y, facing: home.facing, pose: 'idle', secs: sim.range(24, 32), why: `minding ${a.name}'s door`, say: null, room: home.room, cover: a.id }; mate.step = 0; mate.thought = mate.act.why; sim.say(mate, 'copy'); return { ...spotErrand(sim, a, home), secs: 1.2, why: `waiting for ${mate.name}` }; }
+        }
+        const s = find(sim, a, ['coffee', 'smoke', 'window', 'bench', 'toilet', 'eat'], 0.7); a.minder = -1; a.stint = sim.tick + secs(T.stint * sim.range(0.8, 1.2) + 30); a.away = true;
+        if (s) { if (!here) sim.say(a, 'break', null, true); return { ...spotErrand(sim, a, s), secs: sim.range(9, 15), why: 'five minutes off post' }; }
+      }
+      const back = a.away; a.away = false;
       if (a.legs % 3 === 1 && !wary && sim.rand() < a.tired) return { ...spotErrand(sim, a, home, 0.3), pose: 'yawn', why: 'half asleep on post', say: 'yawn' };
-      return { ...spotErrand(sim, a, home), why: wary ? 'guarding the door, awake now' : 'guarding the door' };
+      return { ...spotErrand(sim, a, home, 0.4), why: wary ? 'guarding the door, awake now' : 'guarding the door', say: back ? 'back_on' : null };
     }
     case 'captain': {
       const home = a.home >= 0 ? spots[a.home] : null; a.legs++;
@@ -141,6 +155,8 @@ function nextErrand(sim, a) {
   }
 }
 
+// A sentry who heard something turns to it for a while, and stays put.
+export function listen(sim, a, x, y) { const home = sim.level.spots[a.home]; if (!home) return; begin(sim, a, { ...spotErrand(sim, a, home), secs: sim.range(4, 6.5), facing: Math.atan2(y - home.y, x - home.x), pose: 'idle', why: 'listening' }); }
 export function release(sim, a) { if (a.spot >= 0) { if (sim.spotBy[a.spot] === a.id) sim.spotBy[a.spot] = -1; a.spot = -1; } }
 function begin(sim, a, e) { release(sim, a); a.act = e; a.step = 0; if (e.spot >= 0) { sim.spotBy[e.spot] = a.id; a.spot = e.spot; } a.thought = e.why; }
 

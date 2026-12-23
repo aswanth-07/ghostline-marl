@@ -17,7 +17,7 @@ export function makeRunner(sim) {
     dash: 0, dashX: 0, dashY: 0, recover: 0, stagger: 0, safe: 0, stride: 0, quiet: 0,
     wantDash: 0, wantUse: 0, usedDash: false, usedUse: false, usedTool: null, held: false,
     prompt: null, hold: 0, holdKind: null, holdId: -1, hide: -1, hideT: 0, inX: 0, inY: 0, outX: 0, outY: 0, burst: 0,
-    crowd: 0, seen: 0, heat: 0,
+    crowd: 0, seen: 0, heat: 0, duct: null, slow: 0, mend: 0, ghost: 0,
   };
 }
 const setPose = (p, pose) => { if (p.pose !== pose) { p.pose = pose; p.poseT = 0; } };
@@ -31,8 +31,9 @@ export function stepRunner(sim, input) {
   p.usedDash = !!input.dash; p.usedUse = !!input.interact; p.usedTool = input.tool || null;
   let mx = +input.moveX || 0, my = +input.moveY || 0; const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
   const push = Math.min(1, ml);
-  if (p.safe > 0) p.safe--; if (p.burst > 0) p.burst--;
+  if (p.safe > 0) p.safe--; if (p.burst > 0) p.burst--; if (p.slow > 0) p.slow--; if (p.ghost > 0) p.ghost--;
   p.noise = Math.max(0, p.noise - 0.035);
+  if (p.duct) return inDuct(sim, p);
   if (p.hide >= 0) return inside(sim, p, input, mx, my, push);
   if (p.stagger > 0) { p.stagger--; p.vx *= 0.88; p.vy *= 0.88; shift(sim, p, p.vx * DT, p.vy * DT, false); after(sim, p, 0); return; }
 
@@ -44,7 +45,7 @@ export function stepRunner(sim, input) {
 
   // The dash is a promise: a short burst you mostly cannot steer, and it is heard.
   if (p.wantDash && p.dash === 0 && p.recover === 0 && p.energy >= DASH_COST && p.carrying === null) {
-    p.wantDash = 0; p.energy -= DASH_COST; p.dash = PACE.dashTicks; p.sneaking = false;
+    p.wantDash = 0; p.energy -= DASH_COST; p.dash = PACE.dashTicks; p.ghost = 13; p.sneaking = false; // nothing lands while ghost lasts, wall or no wall
     if (push > 0.2) { p.dashX = mx / push; p.dashY = my / push; } else { p.dashX = Math.cos(p.facing); p.dashY = Math.sin(p.facing); }
     sim.emit('dash', p.x, p.y, -1, 0.7); make(sim, p, NOISE.dash, 'dash'); sim.stats.dashes++;
   }
@@ -59,7 +60,7 @@ export function stepRunner(sim, input) {
   }
   if (p.recover > 0) p.recover--;
 
-  const weight = p.carrying !== null ? PACE.drag : (p.sneaking ? PACE.sneak : PACE.walk) * (1 - 0.03 * Math.min(4, p.loot)), pace = weight * push * (p.recover ? 0.75 : 1);
+  const weight = p.carrying !== null ? PACE.drag : (p.sneaking ? PACE.sneak : PACE.walk) * (1 - 0.03 * Math.min(4, p.loot)) * (p.slow > 0 ? 0.58 : 1), pace = weight * push * (p.recover ? 0.75 : 1);
   const ux = push > 0.01 ? mx / push : 0, uy = push > 0.01 ? my / push : 0, tx = ux * pace, ty = uy * pace;
   const k = push > 0.01 ? EASE_IN : EASE_OUT; p.vx += (tx - p.vx) * k; p.vy += (ty - p.vy) * k;
   if (push < 0.01 && p.vx * p.vx + p.vy * p.vy < 9) { p.vx = 0; p.vy = 0; }
@@ -108,7 +109,7 @@ function make(sim, p, radius, kind) { p.noise = Math.max(p.noise, Math.min(1, ra
 const HARD = { marble: 1.15, terrazzo: 1.1, grate: 1.45, plate: 1.4, steel: 1.35, metal: 1.4, checker: 1.05, tile: 1.1, ice: 1.1, brass: 1.15, glass: 1.15, brick: 1.05, paving: 1, concrete: 1, hazard: 1, dark: 1, deck: 0.95, planks: 0.95, parquet: 0.95, wood: 0.95, stage: 0.95, neon: 0.95, rubber: 0.65, carpet: 0.55, grass: 0.5, moss: 0.4, soil: 0.5, sand: 0.45, snow: 0.6 };
 function after(sim, p, speed) {
   // Breath, footsteps, light.
-  p.energy = Math.min(1, p.energy + (p.dash ? 0 : p.sneaking || speed < 8 ? 0.3 : 0.12) * DT);
+  p.energy = Math.min(1, p.energy + (p.dash ? 0 : p.sneaking || speed < 8 ? 0.34 : 0.21) * DT);
   p.stride += speed * DT; p.quiet = speed < 8 || p.sneaking ? p.quiet + 1 : 0;
   if (p.stride > (p.sneaking ? 22 : 30)) {
     p.stride = 0; const floor = p.room >= 0 ? HARD[sim.level.rooms[p.room].floor] ?? 1 : 1;
@@ -133,7 +134,7 @@ function reach(sim, p) {
   for (const o of sim.objectives) if (!o.taken && (o.kind !== 'vault' || sim.goal.keys >= sim.goal.need) && world.clear(p.x, p.y, o.x, o.y, sim.shut)) offer(o.kind, o.id, o.x, o.y, o.kind === 'vault' ? sim.T.crack * (sim.alarm.phase === 2 ? 2 : 1) : o.kind === 'key' ? sim.T.pick : 0.35, p.heat < 0.9 ? -60 : -20, o.kind === 'vault' ? 38 : REACH);
   for (const s of sim.consoles) if (s.until < sim.tick) offer('console', s.id, s.x, s.y, 1.5, 0, REACH);
   for (const h of sim.hides) { if (h.actor >= 0) continue; const d = boxGap(h, p.x, p.y); if (d < 20) offer('hide', h.id, p.x + (h.x - p.x) * 0.01, p.y + (h.y - p.y) * 0.01, 0, d - 6, 99); }
-  for (const v of sim.vents) offer('vent', v.id, v.x, v.y, 0.45, -2, REACH);
+  for (const v of sim.vents) offer('vent', v.id, v.x, v.y, 0.45, -16, REACH + 6);
   for (const s of sim.switches) offer('switch', s.id, s.x, s.y, 0, 6, REACH);
   for (const a of sim.actors) if (a.down && !a.gone && a.hide < 0) offer('drag', a.id, a.x, a.y, 0, 4, 26);
   const i = world.doorAt(p.x, p.y);
@@ -215,9 +216,17 @@ export function climbOut(sim, p, fast) {
 }
 function crawl(sim, p, id) {
   // A duct has two ends: in here, out there. Slow, dark, and it creaks.
-  const v = sim.vents[id], out = sim.vents[v.to]; if (!out) return;
-  sim.emit('vent', v.x, v.y, id, 0.2); make(sim, p, NOISE.vent, 'step'); p.x = out.outX; p.y = out.outY; p.vx = p.vy = 0; p.stagger = 24; p.safe = Math.max(p.safe, 24);
-  sim.world.resolve(p.x, p.y, ACTOR_RADIUS, sim.shut, sim.pane); p.x = sim.world.px; p.y = sim.world.py; sim.emit('vent', p.x, p.y, out.id, 0.2); sim.stats.vents++;
+  const v = sim.vents[id], out = sim.vents[v.to]; if (!out) return; drop(sim, p);
+  p.duct = { to: out.id, t: 0, n: secs(Math.min(4.5, Math.max(0.9, Math.hypot(out.x - v.x, out.y - v.y) / 105))), x0: v.x, y0: v.y }; p.hidden = true; p.vx = p.vy = 0; p.sneaking = true; p.prompt = null; setPose(p, 'hide');
+  sim.emit('vent', v.x, v.y, id, 0.2); make(sim, p, NOISE.vent, 'step'); sim.stats.vents++;
+  // Whoever saw you go in knows ducts have two ends. The sharp ones go to the other.
+  for (const a of sim.actors) if (!a.down && !a.gone && a.awareness > 0.6 && sim.tick - a.seenT < 26 && sim.rand() < sim.T.guess * 0.55) { a.fx = out.outX; a.fy = out.outY; a.fvx = a.fvy = 0; }
+}
+function inDuct(sim, p) {
+  const c = p.duct, v = sim.vents[c.to], u = ++c.t / c.n; p.safe = Math.max(p.safe, 2); p.light = 0; p.energy = Math.min(1, p.energy + 0.2 * DT);
+  p.x = c.x0 + (v.x - c.x0) * u; p.y = c.y0 + (v.y - c.y0) * u; p.facing = Math.atan2(v.y - c.y0, v.x - c.x0); if (c.t % 24 === 0) sim.emit('step', p.x, p.y, -1, 0.08); if (u < 1) return;
+  p.duct = null; p.hidden = false; p.x = v.outX; p.y = v.outY; p.stagger = 10; p.safe = Math.max(p.safe, 20); setPose(p, 'idle'); make(sim, p, NOISE.vent, 'step');
+  sim.world.resolve(p.x, p.y, ACTOR_RADIUS, sim.shut, sim.pane); p.x = sim.world.px; p.y = sim.world.py; p.room = sim.world.roomAt(p.x, p.y); sim.emit('vent', p.x, p.y, v.id, 0.2);
 }
 
 // ------------------------------------------------------------------- pockets
@@ -234,10 +243,21 @@ function useTool(sim, p, tool, ax, ay) {
   p.facing = Math.atan2(dy, dx); setPose(p, 'throw'); sim.emit('throw', p.x, p.y, -1, 0.1);
 }
 export function hurt(sim, a) {
-  const p = sim.player; if (p.safe > 0 || sim.done) return false;
+  const p = sim.player; if (p.safe > 0 || sim.done) return false; p.mend = 0;
   if (p.hide >= 0) climbOut(sim, p, false);
-  drop(sim, p); p.health--; p.safe = secs(1.5); p.stagger = 14; p.dash = 0; p.energy = Math.min(1, p.energy + 0.45); p.prompt = null; letGo(p);
+  drop(sim, p); p.health--; p.safe = secs(sim.T.mercy); p.slow = 0; p.stagger = 14; p.dash = 0; p.energy = Math.min(1, p.energy + 0.45); p.prompt = null; letGo(p);
   const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy) || 1; p.vx = dx / d * 250; p.vy = dy / d * 250;
   setPose(p, 'stunned'); sim.emit('hit', p.x, p.y, a.id, 0.8); sim.stats.hits++;
   return true;
+}
+// A dart: no blood, but your legs are not your own for a second.
+export function zap(sim, by) {
+  const p = sim.player; if (p.safe > 0 || sim.done) return false; drop(sim, p); p.stagger = 15; p.slow = secs(1.25); p.dash = 0; p.energy = Math.max(0, p.energy - 0.34); p.prompt = null; letGo(p); p.vx *= 0.3; p.vy *= 0.3;
+  setPose(p, 'stunned'); sim.emit('hit', p.x, p.y, by, 0.55, 'dart'); sim.stats.zaps++; return true;
+}
+// Out of sight, breath and nerve come back, and after a while a heart does too.
+export function mend(sim, hunted) {
+  const p = sim.player; if (p.health >= p.maxHealth || p.health <= 0) { p.mend = 0; return; }
+  if (hunted || p.seen) return; p.mend += (p.hide >= 0 ? 1 : p.sneaking ? 0.5 : 0.3) / secs(sim.T.mend);
+  if (p.mend >= 1) { p.mend = 0; p.health++; sim.stats.mends++; }
 }

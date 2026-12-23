@@ -5,13 +5,13 @@ import { PACE, NOISE } from './tuning.js';
 import { chase, face, faceTo, go, stop, there } from './body.js';
 import { RADIO, SECURITY, odd, sight } from './senses.js';
 import { raiseAlarm, secs, setRoomLight, shutDoor, turnTo, wrap } from './building.js';
-import { chat, company, endChat, release, routine } from './people.js';
+import { chat, company, endChat, listen, release, routine } from './people.js';
 import { hurt } from './runner.js';
 
 export const THINK = 6; // ticks between thoughts
 const STEP = THINK / 60;
 // Modes in which someone already knows, or is busy with it.
-const HOT = { challenge: 1, pursue: 1, strike: 1, call: 1, tell: 1, cower: 1, scream: 1, chase: 1, bite: 1 };
+const HOT = { challenge: 1, pursue: 1, strike: 1, call: 1, tell: 1, cower: 1, scream: 1, chase: 1 };
 const EASY = { routine: 1, chat: 1, sleep: 1 };
 
 export function enter(sim, a, mode, thought) {
@@ -30,7 +30,7 @@ export function think(sim, a) {
   a.tired = Math.min(1, a.tired + STEP * 0.0012); a.sharp = a.eyes * (1 - 0.28 * a.tired + 0.12 * a.nerves) * (a.mode === 'sleep' ? 0.12 : 1);
   look(sim, a);
   MODES[a.mode](sim, a);
-  const m = a.mode; a.mood = m === 'pursue' || m === 'strike' || m === 'chase' || m === 'bite' ? 'hunting' : m === 'scream' || m === 'tell' || m === 'cower' || m === 'leave' ? 'scared' : m === 'challenge' || m === 'call' || m === 'respond' || m === 'hold' ? 'alarmed'
+  const m = a.mode; a.mood = m === 'pursue' || m === 'strike' || m === 'chase' ? 'hunting' : m === 'scream' || m === 'tell' || m === 'cower' || m === 'leave' ? 'scared' : m === 'challenge' || m === 'call' || m === 'respond' || m === 'hold' ? 'alarmed'
     : m === 'notice' || m === 'inspect' || m === 'fix' || m === 'sniff' ? 'curious' : m === 'search' || m === 'help' || a.nerves > 0.3 ? 'wary' : a.tired > 0.62 ? 'tired' : 'calm';
 }
 
@@ -39,8 +39,8 @@ function look(sim, a) {
   const p = sim.player, s = sight(sim, a), was = a.awareness, sec = SECURITY[a.kind], hot = HOT[a.mode];
   a.sees = s > 0;
   if (s > 0) {
-    let k = sim.T.notice * s * odd(sim) * (a.mode === 'chat' ? 0.55 : 1) * (1 + 0.3 * a.nerves) * (was > 0.4 ? 1.25 : 1);
-    if (hot) k *= 3.4; else { if (a.mode === 'search' || a.mode === 'respond' || a.mode === 'hold') k *= 1.5; k = Math.min(k, sim.T.notice * 1.6); if (sec && Math.hypot(p.x - a.x, p.y - a.y) < 46) k = Math.max(k, 2.6 * s); } // even on edge, a face takes a moment
+    let k = sim.T.notice * s * odd(sim) * (a.mode === 'chat' ? 0.7 : 1) * (1 + 0.3 * a.nerves) * (was > 0.4 ? 1.25 : 1);
+    if (hot) k *= 3.4; else { if (a.mode === 'search' || a.mode === 'respond' || a.mode === 'hold') k *= 1.5; k = Math.min(k, sim.T.notice * 1.7); if (sec && Math.hypot(p.x - a.x, p.y - a.y) < 60) k = Math.max(k, 3.4 * s); } // even on edge, a face takes a moment
     if (!sec) k *= sim.alarm.phase < 2 && !p.dash && p.carrying === null && p.room >= 0 && sim.level.rooms[p.room].access === 'public' ? 0.12 : 0.8;
     a.awareness = Math.min(1, was + k * STEP);
     if (a.awareness > 0.3) { believe(sim, a, p.x, p.y, p.vx, p.vy, a.awareness, 'eye'); a.seenT = sim.tick; }
@@ -74,6 +74,7 @@ export function notice(sim, a, x, y, pull, kind) {
   believe(sim, a, x, y, 0, 0, Math.min(0.8, pull), kind); a.pull = pull; const asleep = a.mode === 'sleep';
   a.wasAct = a.act; enter(sim, a, 'notice', kind === 'eye' ? 'saw something move' : kind === 'light' ? 'why is it dark?' : kind === 'door' ? 'that door was shut' : kind === 'coin' ? 'is that a coin?' : kind === 'ring' ? 'whose phone is that?' : kind === 'gone' || kind === 'vault' ? 'something is missing' : kind === 'body' ? 'someone on the floor' : 'heard something');
   a.until = sim.tick + beat(sim, a) + (asleep ? 40 : 0); sim.stats.notices++;
+  if (kind === 'eye' && !asleep) { a.step = 1; a.until = sim.tick + secs(sim.range(0.8, 1.4)); faceTo(sim, a, x, y, 60, 0.24); hold(sim, a, 'look', 8); if (sim.rand() < 0.6) sim.say(a, 'hm_eye'); } // the head is round before the thought is finished
   sim.emit('notice', a.x, a.y, a.id, 0.3);
 }
 
@@ -121,7 +122,7 @@ function spotted(sim, a) {
   a.jolt = sim.tick + secs(12); if (fresh) sim.stats.spotted++;
   if (a.kind === 'drone') { if (a.mode !== 'call') enter(sim, a, 'call', 'TARGET FOUND'); return; }
   if (a.kind === 'hound') { enter(sim, a, 'chase', 'you!'); return; }
-  if (!fresh || a.mode === 'search' || a.mode === 'respond' || a.mode === 'hold') { const d = Math.hypot(p.x - a.x, p.y - a.y); if (a.mode === 'hold' && d > 120) { a.thought = 'not past me'; if (sim.tick - sim.radioAt > secs(6)) sim.report({ kind: 'seen', x: p.x, y: p.y, vx: p.vx, vy: p.vy, sure: 1, by: a.id }); return; } enter(sim, a, 'challenge', 'there you are'); a.until = sim.tick + secs(sim.T.challenge * 0.6); } else { enter(sim, a, 'challenge', 'who is that?'); a.until = sim.tick + secs(sim.T.challenge * (1 + 0.4 * a.tired)); }
+  if (!fresh || a.mode === 'search' || a.mode === 'respond' || a.mode === 'hold') { const d = Math.hypot(p.x - a.x, p.y - a.y); if (a.mode === 'hold' && d > (a.role ? 120 : 210)) { a.thought = 'not past me'; if (sim.tick - sim.radioAt > secs(6)) sim.report({ kind: 'seen', x: p.x, y: p.y, vx: p.vx, vy: p.vy, sure: 1, by: a.id }); return; } enter(sim, a, 'challenge', 'there you are'); a.until = sim.tick + secs(sim.T.challenge * 0.6); } else { enter(sim, a, 'challenge', 'who is that?'); a.until = sim.tick + secs(sim.T.challenge * (1 + 0.4 * a.tired)); }
   if (Math.hypot(p.x - a.x, p.y - a.y) < 46) a.until = sim.tick + Math.round((a.until - sim.tick) * 0.45); // an arm's length away: no speeches
   hold(sim, a, 'point', a.until - sim.tick); sim.say(a, 'spot', null, true); sim.shout(a);
 }
@@ -144,8 +145,8 @@ function comeTo(sim, a, by) {
 }
 
 function speedOf(sim, a, base) { // legs, breath and all
-  if (a.puffed > sim.tick) return PACE.walk * 0.62;
-  if (a.stamina <= 0) { a.puffed = sim.tick + secs(2.4); a.stamina = sim.T.stamina * 0.6; sim.say(a, 'winded'); return PACE.walk * 0.62; }
+  if (a.puffed > sim.tick) return PACE.walk * 0.84;
+  if (a.stamina <= 0) { a.puffed = sim.tick + secs(1.6); a.stamina = sim.T.stamina * 0.7; sim.say(a, 'winded'); return PACE.walk * 0.84; }
   a.stamina -= STEP; return base;
 }
 const rest = (sim, a) => { if (a.stamina < sim.T.stamina) a.stamina += STEP * 0.5; };
@@ -167,14 +168,15 @@ const MODES = {
   // Something. Stop, finish the word, look over, decide.
   notice(sim, a) {
     if (a.step === 0) { a.still = 'idle'; if (sim.tick < a.until) return; a.step = 1; a.until = sim.tick + secs(sim.range(0.7, 1.3)); faceTo(sim, a, a.fx, a.fy, 80, 0.16); if (sim.rand() < 0.75) sim.say(a, SAY[a.fkind] || 'hm'); return; }
-    a.still = 'look'; if (a.sees) { faceTo(sim, a, sim.player.x, sim.player.y, 12, 0.12); if (a.awareness > 0.34) { a.until = Math.max(a.until, sim.tick + 24); return; } }
+    a.still = 'look'; if (a.sees) { const p = sim.player; faceTo(sim, a, p.x, p.y, 12, 0.2); if (a.awareness > 0.34) { a.until = Math.max(a.until, sim.tick + 24); if (a.awareness > 0.5 && a.kind === 'guard' && Math.hypot(p.x - a.x, p.y - a.y) > 80) { a.thought = 'who is that over there?'; chase(sim, a, p.x, p.y, PACE.brisk); } return; } }
+    else if (a.walking && a.fkind === 'eye') { if (sim.tick - a.seenT < 60) return; a.walking = false; }
     if (sim.tick < a.until) return;
     const k = a.fkind, thing = sim.evidence.find((e) => e.id === a.ref), sec = SECURITY[a.kind];
     if (k === 'body') { if (!sec && a.nerve < 0.75) return scream(sim, a); a.ref = thing ? thing.ref : -1; if (a.ref < 0) return calmDown(sim, a); return enter(sim, a, 'help', 'someone is down!'); }
     if (k === 'vault' || k === 'gone') { a.nerves = 1; if (RADIO[a.kind]) { a.news = k === 'vault' ? 'vault' : 'theft'; return enter(sim, a, 'call', 'calling this in'); } return enter(sim, a, 'tell', 'someone has to know'); }
     if (thing && (k === 'door' || k === 'light' || k === 'coin' || k === 'ring') && a.kind !== 'sentry') { enter(sim, a, 'fix', k === 'door' ? 'going to shut it' : k === 'light' ? 'getting the light' : 'picking it up'); return; }
     const close = Math.hypot(a.fx - a.x, a.fy - a.y) < 170 && (k === 'vault' || k === 'glass' || k === 'takedown' || k === 'ring' || sim.alarm.phase > 0);
-    if (a.kind === 'captain' || (a.kind === 'sentry' && !(close && sim.rand() < a.careful + 0.25))) { a.nerves = Math.min(1, a.nerves + 0.25); sim.say(a, 'dismiss_wary', { me: a.name }); return calmDown(sim, a, 'staying put, listening'); }
+    if (a.kind === 'captain' || (a.kind === 'sentry' && !(close && sim.rand() < a.careful + 0.25))) { a.nerves = Math.min(1, a.nerves + 0.25); sim.say(a, 'dismiss_wary', { me: a.name }); calmDown(sim, a, 'staying put, listening'); if (a.kind === 'sentry') listen(sim, a, a.fx, a.fy); return; }
     const drive = a.pull * 0.6 + a.curious * 0.3 + a.nerves * 0.35 + (sim.alarm.phase ? 0.2 : 0) + sim.T.d * 0.03 + (k === 'clink' || k === 'ring' ? 0.2 : 0) - (sec ? 0 : 0.35);
     if (drive > 0.5 + sim.rand() * 0.3) { sim.say(a, 'go_look'); enter(sim, a, 'inspect', `checking ${sim.roomName(sim.world.roomAt(a.fx, a.fy))}`); }
     else { a.nerves = Math.min(1, a.nerves + 0.16); if (sim.rand() < 0.8) sim.say(a, a.nerves > 0.45 ? 'dismiss_wary' : 'dismiss', { me: a.name }); calmDown(sim, a, a.nerves > 0.45 ? 'something is off tonight' : 'probably nothing'); a.act = a.wasAct || null; if (a.act) { a.step = 0; } }
@@ -206,21 +208,22 @@ const MODES = {
     const p = sim.player; if (a.sees) faceTo(sim, a, p.x, p.y, 12, 0.2); a.still = 'point'; if (sim.tick < a.until) return;
     a.callAt = RADIO[a.kind] && sim.tick - sim.radioAt > secs(5) ? sim.tick + secs(sim.T.radio) : 0;
     const d = Math.hypot(p.x - a.x, p.y - a.y);
-    if (a.kind === 'sentry' && d > 95) { a.news = 'seen'; return enter(sim, a, 'call', 'not leaving this door'); }
-    if (a.kind === 'captain' && d > 80) { a.news = 'seen'; return enter(sim, a, 'call', 'all units'); }
-    if (d > 90 && sim.count('pursue') + sim.count('strike') >= Math.floor(sim.T.chasers + ((a.id * 7919) % 100) / 100)) return around(sim, a);
-    enter(sim, a, 'pursue', 'after them'); a.stamina = Math.max(a.stamina, sim.T.stamina * 0.5);
+    if (a.sees && d > 70 && d < 215 && ready(sim, a) && sim.rand() < (a.kind === 'guard' ? 0.3 : 0.75)) return blow(sim, a, 'aim', 'stop or I fire');
+    if (a.kind === 'sentry' && d > 170) { a.news = 'seen'; return enter(sim, a, 'call', 'not leaving this door'); }
+    if (a.kind === 'captain' && d > 150) { a.news = 'seen'; return enter(sim, a, 'call', 'all units'); }
+    if (d > 90 && sim.count('pursue') + sim.count('strike') >= Math.floor(sim.T.chasers + ((a.id * 7919) % 100) / 100)) return around(sim, a); // enough legs behind them: get in front
+    enter(sim, a, 'pursue', 'after them'); a.stamina = Math.max(a.stamina, sim.T.stamina * 0.6);
   },
   pursue(sim, a) {
     const p = sim.player, since = sim.tick - a.seenT, run = PACE.walk * sim.T.run; a.still = 'look';
     if (a.callAt && sim.tick >= a.callAt) { a.callAt = 0; if (since < 90) sim.report({ kind: 'seen', x: a.fx, y: a.fy, vx: a.fvx, vy: a.fvy, sure: 1, by: a.id }); else sim.emit('radio', a.x, a.y, a.id, 0.2); }
     else if (a.callAt && a.callAt - sim.tick === secs(sim.T.radio) - THINK) sim.emit('radio', a.x, a.y, a.id, 0.3);
-    if (a.sees || since < 18) {
+    if (a.sees || since < sim.T.track) {
       if (p.hidden) { a.hideId = p.hide; } sim.seenAt = sim.tick; sim.alarm.quiet = 0;
       const d = Math.hypot(p.x - a.x, p.y - a.y);
-      if (a.sees && d < 34 && p.safe === 0) { enter(sim, a, 'strike', 'got you'); a.until = sim.tick + secs(sim.T.windup); hold(sim, a, 'windup', secs(sim.T.windup)); faceTo(sim, a, p.x, p.y, 30, 0.25); sim.emit('windup', a.x, a.y, a.id, 0.4); return; }
-      // Aim a little ahead, like anyone would.
-      const lead = Math.min(0.35, d / 420) * Math.min(1, sim.T.guess); chase(sim, a, p.x + p.vx * lead, p.y + p.vy * lead, speedOf(sim, a, p.safe > 0 && d < 60 ? PACE.stroll : run));
+      if (a.kind === 'sentry' && a.home >= 0) { const h = sim.level.spots[a.home]; if (Math.hypot(a.x - h.x, a.y - h.y) > 180) { a.news = 'seen'; return enter(sim, a, 'call', 'not leaving this door for long'); } }
+      if (attack(sim, a, d)) return;
+      const go = speedOf(sim, a, run), q = flank(sim, a, d); chase(sim, a, q.x, q.y, go);
       if (sim.tick % 150 < THINK && sim.rand() < 0.5) sim.say(a, 'chase'); a.lostAt = 0; return;
     }
     if (!a.lostAt) { // they were right here
@@ -232,13 +235,17 @@ const MODES = {
     sim.emit('lost', a.x, a.y, a.id, 0.4); sim.say(a, 'lost', null, true); sim.stats.escapes++; sim.tally('slip', 40);
     startSearch(sim, a, a.gx, a.gy, 0); hold(sim, a, 'look', 22);
   },
-  // Wind up, lunge, pay for it. Every blow can be read and dodged.
-  strike(sim, a) { if (a.step === 3 && sim.tick >= a.until) { enter(sim, a, 'pursue', 'after them'); a.lostAt = 0; } },
+  // Wind up, let go, pay for it. Every blow can be read, and none can be strolled away from.
+  strike(sim, a) {
+    if (a.step !== 3 || sim.tick < a.until) return;
+    if (a.kind === 'hound') return enter(sim, a, 'chase', 'again!'); if (a.kind === 'drone') { a.news = 'seen'; return enter(sim, a, 'call', 'TARGET FOUND'); }
+    enter(sim, a, 'pursue', 'after them'); a.lostAt = 0;
+  },
 
   // Radio: it takes as long as it takes to say it.
   call(sim, a) {
     const p = sim.player; if (a.step === 0) { a.step = 1; a.until = sim.tick + secs(sim.T.radio * (a.kind === 'captain' || a.kind === 'drone' ? 0.6 : 1)); sim.emit('radio', a.x, a.y, a.id, 0.3); }
-    a.still = 'radio'; if (a.sees) { faceTo(sim, a, p.x, p.y, 12, 0.16); a.fx = p.x; a.fy = p.y; a.fvx = p.vx; a.fvy = p.vy; if (a.kind === 'drone') { if (Math.hypot(p.x - a.x, p.y - a.y) > 90) chase(sim, a, p.x, p.y, 112); else a.walking = false; } }
+    a.still = 'radio'; if (a.sees) { faceTo(sim, a, p.x, p.y, 12, 0.16); a.fx = p.x; a.fy = p.y; a.fvx = p.vx; a.fvy = p.vy; if (a.kind === 'drone') { const d = Math.hypot(p.x - a.x, p.y - a.y); if (d < 200 && ready(sim, a)) return blow(sim, a, 'aim', 'DISCHARGE'); if (d > 90) chase(sim, a, p.x, p.y, 118); else a.walking = false; } }
     if (sim.tick < a.until) return;
     const news = a.news || 'seen'; a.news = null; const sent = sim.report({ kind: news, x: a.fx, y: a.fy, vx: a.fvx, vy: a.fvy, sure: news === 'odd' ? 0.4 : 1, by: a.id });
     if (!sent) { sim.say(a, 'lost'); if (a.kind !== 'sentry') return enter(sim, a, 'tell', 'radio is dead, going myself'); }
@@ -251,12 +258,12 @@ const MODES = {
   // Someone called; go there, and spread out.
   respond(sim, a) {
     if (sim.tick < a.until) { a.still = 'radio'; return; }
-    if (a.step === 0) { a.step = 1; if (!go(sim, a, a.gx, a.gy, PACE.hurry, false)) { const h = sim.world.heart[sim.world.roomAt(a.gx, a.gy)]; if (h) go(sim, a, h.x, h.y, PACE.hurry); } }
+    if (a.step === 0) { a.step = 1; const pace = haste(sim); if (!go(sim, a, a.gx, a.gy, pace, false)) { const h = sim.world.heart[sim.world.roomAt(a.gx, a.gy)]; if (h) go(sim, a, h.x, h.y, pace); } }
     a.glance = 0.3 * Math.sin(sim.tick / 20); if (a.walking) return; a.glance = 0; startSearch(sim, a, a.gx, a.gy, 0);
   },
   // Stand in the doorway they would have to use.
   hold(sim, a) {
-    if (a.step === 0) { a.step = 1; go(sim, a, a.gx, a.gy, PACE.hurry, false); }
+    if (a.step === 0) { a.step = 1; go(sim, a, a.gx, a.gy, haste(sim), false); }
     if (a.walking) return; if (a.step === 1) { a.step = 2; a.until = sim.tick + secs(sim.range(9, 15) * (sim.alarm.phase === 3 ? 2 : 1)); sim.say(a, 'hold_door'); a.scan = a.gf; }
     a.still = 'look'; face(sim, a, a.scan + 0.9 * Math.sin((sim.tick - a.since) / 46), 12, 0.08); if (sim.tick > a.until) { if (a.role === 'post' && sim.alarm.phase === 2) { a.until = sim.tick + secs(6); a.thought = 'nobody gets in here'; return; } a.role = null; afterwards(sim, a, 'back to it'); }
   },
@@ -285,6 +292,7 @@ const MODES = {
   // Out, in an orderly fashion.
   leave(sim, a) {
     if (a.step === 0) { a.step = 1; a.wait = sim.tick + secs(sim.range(0.5, 5)); } if (a.step === 1) { a.still = 'look'; if (sim.tick < a.wait) return; a.step = 2; if (sim.rand() < 0.7) sim.say(a, sim.alarm.phase === 3 ? 'evacuate' : 'go_home'); const e = sim.frontDoor(); go(sim, a, e.x + sim.range(-26, 26), e.y + sim.range(-26, 26), PACE.brisk * (0.9 + 0.3 * sim.rand())); }
+    if (sim.alarm.phase === 0 && !sim.goal.vault && a.step >= 2 && a.shock < 3) { sim.say(a, 'back_work', null, true); a.nerves = 0.5; calmDown(sim, a, 'false alarm, apparently'); return; } // the coffee is still warm
     if (a.walking) return; a.still = 'chat'; if (a.step === 2) { a.step = 3; a.until = sim.tick + secs(sim.range(20, 45)); } if (sim.tick > a.until) { a.gone = true; a.x = a.y = -999; }
   },
   // Down on one knee beside a friend.
@@ -297,7 +305,7 @@ const MODES = {
   wake(sim, a) { a.still = 'sit'; if (sim.tick < a.until) return; if (a.helped || !RADIO[a.kind]) { if (SECURITY[a.kind]) return startSearch(sim, a, a.x, a.y, 2); return enter(sim, a, 'tell', 'someone jumped me'); } a.fx = a.x; a.fy = a.y; a.news = 'down'; enter(sim, a, 'call', 'someone jumped me'); },
 
   // The captain thinks in rooms: who has looked where, and where next.
-  command(sim, a) { a.still = 'radio'; if (sim.alarm.phase < 2 && sim.tick - a.since > secs(6)) { sim.say(a, 'stand_down'); return calmDown(sim, a, 'back to the screens'); } if (sim.tick % 90 < THINK) sim.order(a); if (a.sees && Math.hypot(sim.player.x - a.x, sim.player.y - a.y) < 80) enter(sim, a, 'pursue', 'I will do it myself'); },
+  command(sim, a) { a.still = 'radio'; if (sim.alarm.phase < 2 && sim.tick - a.since > secs(6)) { sim.say(a, 'stand_down'); return calmDown(sim, a, 'back to the screens'); } if (sim.tick % 90 < THINK) sim.order(a); if (a.sees && a.awareness >= 1 && Math.hypot(sim.player.x - a.x, sim.player.y - a.y) < 190) enter(sim, a, 'pursue', 'I will do it myself'); },
   // The dog asks one thing: where does this smell go?
   sniff(sim, a) {
     if (sim.tick < a.until) { a.still = 'look'; faceTo(sim, a, a.fx, a.fy, 12, 0.2); return; } if (a.step === 0) { a.step = 1; a.trail = -1; go(sim, a, a.fx, a.fy, 92, false); a.at0 = sim.tick; }
@@ -309,10 +317,9 @@ const MODES = {
     const p = sim.player, d = Math.hypot(p.x - a.x, p.y - a.y), since = sim.tick - a.seenT; if (a.sees) { sim.seenAt = sim.tick; sim.alarm.quiet = 0; }
     if (p.hidden && d < 40) { a.walking = false; a.still = 'point'; if (sim.tick > a.until) bark(sim, a); if (sim.tick - a.since > secs(9)) calmDown(sim, a, 'nobody listens'); return; }
     if (since > secs(2.2)) { enter(sim, a, 'sniff', 'where did you go'); return; }
-    if (d < 24 && p.safe === 0 && !p.dash) { enter(sim, a, 'bite', 'got your sleeve'); p.stagger = Math.max(p.stagger, 16); p.safe = Math.max(p.safe, 30); p.vx = p.vy = 0; bark(sim, a); a.until = sim.tick + secs(2.6); return; }
-    chase(sim, a, p.x, p.y, 124 + 5 * sim.T.d); if (sim.tick > a.until && d < 170) bark(sim, a);
+    if (a.sees && d < 88 && sim.tick > a.coolAt && p.safe < 12 && crowding(sim) < 3) return blow(sim, a, 'leap', 'got you');
+    chase(sim, a, p.x, p.y, sim.tick < a.coolAt ? 96 : 128 + 6 * sim.T.d); if (sim.tick > a.until && d < 170) bark(sim, a);
   },
-  bite(sim, a) { a.still = 'look'; faceTo(sim, a, sim.player.x, sim.player.y, 12, 0.2); if (sim.tick > a.until) { enter(sim, a, 'chase', 'again!'); } },
   sweep(sim, a) { if (a.walking) { a.glance = 0.5 * Math.sin(sim.tick / 25); return; } if (sim.alarm.phase < 2) { a.still = 'idle'; if (sim.tick % 600 < THINK) { a.gone = true; a.x = a.y = -999; } return; } const r = sim.likelyRoom(a), h = sim.somewhere(r); a.thought = `SCANNING ${sim.roomName(r).toUpperCase()}`; go(sim, a, h.x, h.y, 88, false); },
 };
 function bark(sim, a) { a.until = sim.tick + secs(1.1); sim.emit('bark', a.x, a.y, a.id, 1); sim.say(a, 'bark', null, true); sim.noise(a.x, a.y, NOISE.bark, 'bark', a.id); }
@@ -330,14 +337,75 @@ function giveUp(sim, a) {
   sim.emit('give_up', a.x, a.y, a.id, 0.2); a.nerves = Math.max(a.nerves, a.quietly ? 0.4 : 1); sim.say(a, a.quietly ? 'found_nothing' : 'give_up'); afterwards(sim, a, a.quietly ? 'nobody there' : 'still not happy about it');
 }
 
+// ------------------------------------------------------------------- blows
+// Five ways to hurt somebody, each with its own tell. Swing: up close, on the
+// move, so walking away does not help. Lunge: across a gap, all or nothing. Aim:
+// a stun dart down a straight line. Leap: the dog. Fetch from a locker: things.js.
+const BLOWS = {
+  swing: { n: 8, v: 5.2, reach: 30, arc: 1.2, lock: 4, turn: 0.1 }, lunge: { n: 16, v: 6.8, reach: 24, arc: 1.4, lock: 5, turn: 0.09 }, leap: { n: 15, v: 6.8, reach: 22, arc: 1.4, lock: 4, turn: 0.13 }, aim: { n: 1, v: 0, reach: 0, arc: 0, lock: 8, turn: 0.12 },
+};
+export const DART = 430; // units a second
+const ready = (sim, a) => a.armed && sim.tick > a.shotAt && sim.player.slow === 0 && sim.player.safe === 0 && crowding(sim) < 2;
+function crowding(sim) { let n = 0; for (const b of sim.actors) if (b.mode === 'strike' && b.step < 2 && !b.down) n++; return n; }
+const haste = (sim) => (sim.alarm.phase >= 2 && sim.tick - sim.seenAt < 900 ? PACE.walk * sim.T.run * 0.96 : PACE.hurry);
+export function blow(sim, a, kind, thought) {
+  const T = sim.T, n = secs(kind === 'aim' ? T.aim * (a.kind === 'drone' ? 0.85 : 1) : kind === 'lunge' ? 0.08 + T.windup : kind === 'leap' ? 0.06 + T.windup * 0.7 : T.windup);
+  enter(sim, a, 'strike', thought); a.blow = kind; a.again = false; a.until = sim.tick + n; a.hard = kind === 'aim' ? 'point' : 'windup'; a.hardT = a.until; a.frozen = n; a.faceT = 0;
+  if (kind === 'aim') { a.shotAt = sim.tick + secs(T.reload * sim.range(0.85, 1.25)); sim.say(a, 'aim', null, true); } else if (kind === 'lunge') a.coolAt = sim.tick + secs(sim.range(3, 5.5)); else if (kind === 'leap') { a.coolAt = sim.tick + secs(2.4); bark(sim, a); a.until = sim.tick + n; }
+  sim.emit('windup', a.x, a.y, a.id, kind === 'aim' ? 0.5 : 0.4, kind); sim.stats.blows++;
+}
+// Is there something to do from here? One hand at a time on easy nights, more later.
+function attack(sim, a, d) {
+  const p = sim.player, T = sim.T; if (!a.sees || p.hidden) return false; const hands = crowding(sim); if (hands && (hands > 1 || sim.rand() > T.gang)) return false;
+  if (d < 42 && p.safe < secs(T.windup) - 2) { blow(sim, a, 'swing', 'got you'); return true; }
+  if (p.safe > 14) return false;
+  if (d > 52 && d < 118 && sim.tick > a.coolAt && a.puffed < sim.tick && sim.rand() < T.lunge && sim.world.strideClear(sim.nav, a.x, a.y, p.x, p.y)) { blow(sim, a, 'lunge', 'got you'); return true; }
+  if (d > 80 && d < 210 && ready(sim, a) && sim.tick - a.since > 30 && sim.rand() < 0.35) { blow(sim, a, 'aim', 'stop or I fire'); return true; }
+  return false;
+}
+// The first one comes straight at you, a little ahead of where you are. The
+// others look for your other side, and nobody stands in anybody's way.
+const AT = { x: 0, y: 0 };
+function flank(sim, a, d) {
+  const p = sim.player, lead = Math.min(0.4, d / 380) * Math.min(1, 0.4 + sim.T.guess); AT.x = p.x + p.vx * lead; AT.y = p.y + p.vy * lead;
+  let first = null, fd = d, rank = 0; for (const b of sim.actors) if (b !== a && !b.down && (b.mode === 'pursue' || b.mode === 'strike')) { const e = Math.hypot(b.x - p.x, b.y - p.y); if (e < d || (e === d && b.id < a.id)) { rank++; if (e < fd || !first) { fd = e; first = b; } } }
+  if (p.safe > 20 && d < 60) { const h = Math.atan2(a.y - p.y, a.x - p.x) + (a.id % 2 ? 0.7 : -0.7); return aside(sim, p, h, 46); } // round you, not into you, while you get your breath
+  if (!rank || d > 260 || d < 44) return AT;
+  const h = Math.atan2(first.y - p.y, first.x - p.x) + (rank === 1 ? Math.PI * 0.85 : rank === 2 ? -Math.PI * 0.6 : Math.PI * 0.5) * (a.id % 2 ? 1 : -1); return aside(sim, p, h, 40 + p.safe * 0.3);
+}
+function aside(sim, p, h, r) { const x = p.x + p.vx * 0.3 + Math.cos(h) * r, y = p.y + p.vy * 0.3 + Math.sin(h) * r, c = sim.world.cellOf(x, y); if (c >= 0 && sim.nav[c] && sim.world.clear(p.x, p.y, x, y, sim.shut)) { AT.x = x; AT.y = y; } return AT; }
+
+// What is coming, in plain numbers, for the eyes of whoever is playing: the kind
+// of blow ('' for none), the seconds until it lets go and how many that was to
+// begin with, how far it carries, and how wide to either side.
+export function tell(sim, a) {
+  if (a.mode !== 'strike' || a.step > 1 || a.down) { if (a.attack) { a.attack = ''; a.attackIn = a.attackFor = a.attackReach = a.attackArc = 0; } return; }
+  const B = BLOWS[a.blow]; a.attack = a.blow; a.attackIn = a.step === 0 ? Math.max(0, a.until - sim.tick) / 60 : 0; a.attackFor = Math.max(a.attackFor, a.attackIn); a.attackArc = B.arc; a.attackReach = a.blow === 'aim' ? 300 : Math.round(B.n * B.v * (a.blow === 'swing' ? 1 : 0.85) + B.reach);
+}
 // The parts of a blow that cannot wait for the next thought.
 export function reflex(sim, a) {
-  if (a.mode !== 'strike' || a.down) return; const p = sim.player;
-  if (a.step === 0) { a.facing = turnTo(a.facing, Math.atan2(p.y - a.y, p.x - a.x), 0.045); a.faceT = 0; if (sim.tick >= a.until) { a.step = 1; a.until = sim.tick + 9; a.frozen = 0; hold(sim, a, 'strike', 16); a.frozen = 0; a.dodged = p.dash > 0 || p.safe > 0; sim.emit('strike', a.x, a.y, a.id, 0.5); } return; }
-  if (a.step === 1) {
-    const w = sim.world; w.resolve(a.x + Math.cos(a.facing) * 4.4, a.y + Math.sin(a.facing) * 4.4, a.size, sim.shut, sim.pane); a.x = w.px; a.y = w.py; const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
-    if (d < 25 && Math.abs(wrap(Math.atan2(dy, dx) - a.facing)) < 1.1) { if (p.dash > 3) a.dodged = true; else if (hurt(sim, a)) { a.step = 3; a.until = sim.tick + secs(1.5); hold(sim, a, 'strike', 20); a.thought = 'got you'; sim.say(a, 'hit', null, true); return; } }
-    if (sim.tick >= a.until) { a.step = 3; a.until = sim.tick + secs(sim.T.recover); hold(sim, a, 'stunned', secs(sim.T.recover)); a.thought = 'off balance'; sim.say(a, 'strike_miss'); if (d < 90) { sim.stats.dodges++; sim.nearMiss(a, 'dodge'); } }
+  if (a.mode !== 'strike' || a.down || a.step === 3) return; const p = sim.player, B = BLOWS[a.blow], w = sim.world, left = a.until - sim.tick;
+  if (a.step === 0) {
+    const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
+    if (left > B.lock) { const t = a.blow === 'aim' ? d / DART * 0.8 : a.blow === 'swing' ? 0.06 : d / (B.v * 60) * 0.8; a.facing = turnTo(a.facing, Math.atan2(dy + p.vy * t, dx + p.vx * t), B.turn); }
+    a.faceT = 0;
+    if (a.blow === 'swing' && d > 24) { const v = PACE.walk * sim.T.run * (d > 40 ? 1 : 0.85) / 60; w.resolve(a.x + dx / d * v, a.y + dy / d * v, a.size, sim.shut, sim.pane); a.x = w.px; a.y = w.py; } // still coming
+    if (left > 0) return;
+    if (a.blow === 'aim') { fire(sim, a); a.step = 3; a.until = sim.tick + secs(0.3 + sim.T.recover * 0.3); return; }
+    a.step = 1; a.until = sim.tick + B.n; a.hard = 'strike'; a.hardT = sim.tick + B.n + 7; a.frozen = 0; a.dodged = p.safe > 0; sim.emit('strike', a.x, a.y, a.id, 0.5, a.blow); return;
   }
+  const v = B.v * (a.blow === 'swing' ? 1 : 0.55 + 0.45 * Math.min(1, left / 8)); w.resolve(a.x + Math.cos(a.facing) * v, a.y + Math.sin(a.facing) * v, a.size, sim.shut, sim.pane); const bonk = a.blow !== 'swing' && Math.hypot(w.px - a.x, w.py - a.y) < v * 0.3; a.x = w.px; a.y = w.py;
+  const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
+  if (d < B.reach && !p.hidden && (d < 13 || Math.abs(wrap(Math.atan2(dy, dx) - a.facing)) < B.arc)) {
+    if (p.ghost > 0) { if (!a.dodged && a.step === 1) { sim.slip(a); a.slipped = true; } a.dodged = true; }
+    else if (hurt(sim, a)) { a.step = 3; a.until = sim.tick + secs(a.kind === 'hound' ? 1.3 : 0.5); hold(sim, a, 'strike', 16); a.thought = 'got you'; if (a.kind === 'hound') a.coolAt = sim.tick + secs(3.2); else sim.say(a, 'hit', null, true); return; }
+  }
+  if (left > 0 && !bonk) return;
+  if (a.blow === 'swing' && !a.again && !a.slipped && d < 70 && a.sees && sim.rand() < sim.T.combo) { a.again = true; a.step = 0; a.until = sim.tick + Math.max(11, Math.round(secs(sim.T.windup) * 0.7)); a.hard = 'windup'; a.hardT = a.until; a.frozen = a.until - sim.tick; sim.emit('windup', a.x, a.y, a.id, 0.4, 'swing'); if (d < 90) { sim.stats.dodges++; sim.nearMiss(a, 'dodge'); } return; } // and back the other way
+  const off = secs(sim.T.recover * (a.blow === 'lunge' ? 1.25 : a.blow === 'leap' ? 0.8 : 1) * (bonk ? 1.2 : 1) * (a.slipped ? 1.6 : 1)); a.step = 3; a.slipped = false; a.until = sim.tick + off; hold(sim, a, 'stunned', off); a.thought = 'off balance'; if (bonk) sim.emit('bump', a.x, a.y, a.id, 0.5); if (a.kind !== 'hound') sim.say(a, 'strike_miss'); if (d < 90) { sim.stats.dodges++; sim.nearMiss(a, 'dodge'); }
+}
+function fire(sim, a) {
+  const c = Math.cos(a.facing), s = Math.sin(a.facing); sim.shots.push({ id: sim.nextShot++, by: a.id, x: a.x + c * 14, y: a.y + s * 14, vx: c * DART, vy: s * DART, t: 0, near: false, z: 16, kind: 'dart' });
+  hold(sim, a, 'point', 14); sim.emit('strike', a.x, a.y, a.id, 0.6, 'aim'); sim.noise(a.x, a.y, 150, 'shout', a.id);
 }
 export { believe, comeTo };

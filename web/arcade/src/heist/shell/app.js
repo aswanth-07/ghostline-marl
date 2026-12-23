@@ -167,7 +167,7 @@ export class App {
     const h = (this.hud = readHud(this.run.sim)); this.news.read(events, h); this.threat.read(events); this.renderer.ingest(events, this.run.sim); this.audio.ingest(events, this.followed || this.run.sim.player);
     for (const e of events) {
       if (e.type === 'spot' && !this.ui.still) this.stop = Math.max(this.stop, 0.07);
-      if (e.type === 'hit') { this.hurt = 1; if (!this.ui.still) this.stop = Math.max(this.stop, 0.09); this.host.buzz(60); }
+      if (e.type === 'hit') { this.zapped = e.text === 'dart'; this.hurt = this.zapped ? 0.6 : 1; if (!this.ui.still) this.stop = Math.max(this.stop, 0.09); this.host.buzz(60); }
     }
     const key = `${h.keys}${h.prize}`; if (key !== this.goalKey) { if (this.goalKey) this.goalT = 0; this.goalKey = key; }
   }
@@ -205,12 +205,12 @@ export class App {
     const who = this.playing ? this.followed : null; if (who) { opts.focus = { x: who.x, y: who.y - 14, zoom: 1 }; opts.sight = opts.title = true; opts.prompt = false; opts.senses = null; }
     this.show(run); const up = this.ready; this.renderer.update(up ? world : dt, run.shown, opts); this.renderer.draw(ctx, W, H, run.shown, opts);
     const i = opts.insets, place = (x, y) => { const c = this.renderer.camera, z = c.zoom; return { x: (W + i.left - i.right) / 2 + (x - c.x) * z, y: (H + i.top - i.bottom) / 2 + (y - c.y) * z }; }; place.zoom = this.renderer.camera?.zoom || 1;
-    const danger = this.playing && up && !this.ending; if (danger && !opts.senses) this.threat.world(ctx, run.shown, place, world);
+    this.threat.update(world);
     if (this.playing && up) this.audio.update(dt, who ? Object.create(run.sim, { player: { value: { ...run.sim.player, x: who.x, y: who.y } } }) : run.sim); // you hear from where you look
     ui.begin(ctx, W, H, scale);
     if (!up && !onTitle) this.loading(ui, run.level);
     else if (this.playing) {
-      const h = (this.hud = readHud(run.sim)), o = { tool: this.tool, goalT: this.goalT, hurt: this.hurt, coaching: Boolean(this.coach.now), watch: this.watching, px: 1 / scale };
+      const h = (this.hud = readHud(run.sim)), o = { tool: this.tool, goalT: this.goalT, hurt: this.hurt, zapped: this.zapped, coaching: Boolean(this.coach.now), watch: this.watching, px: 1 / scale };
       this.news.update(dt);
       if (!this.ending) {
         const base = ui.h; if (this.watching) ui.h -= 25; drawHud(ui, h, o); ui.h = base;

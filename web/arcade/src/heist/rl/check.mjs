@@ -2,8 +2,8 @@
 // node web/arcade/src/heist/rl/check.mjs [heist|sample] [test ...]
 import { DT, HZ, rng } from '../contract.js';
 import { HeistBatch } from './batch.js';
-import { ACTION_SIZES, HeistEnv, MASK_SIZE, OBS_SIZE } from './env.js';
-import { LAYOUT, MOVES, slot } from './observe.js';
+import { ACTION_SIZES, HeistEnv, MASK_SIZE } from './env.js';
+import { LAYOUT, MOVES, OBS_SIZE, slot } from './observe.js';
 import { BOTS } from './bots.js';
 import { Pilot, nightOf } from './pilot.js';
 import { loadReplay, saveReplay } from './replay.js';

@@ -11,8 +11,8 @@
 import { readSync, writeSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { HeistBatch } from './batch.js';
-import { ACTION_SIZES, ACTS, DEFAULTS, HeistEnv, MASK_SIZE, OBS_SIZE, PACES } from './env.js';
-import { LAYOUT, MOVES, describe } from './observe.js';
+import { ACTION_SIZES, ACTS, DEFAULTS, HeistEnv, MASK_SIZE, PACES } from './env.js';
+import { LAYOUT, MOVES, OBS_SIZE, describe } from './observe.js';
 import { loadGame } from './source.js';
 import { loadReplay, saveReplay, replayActions } from './replay.js';
 import { DIAL_START, LADDER_TOP, plan } from './tasks.js';

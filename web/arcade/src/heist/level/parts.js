@@ -3,7 +3,8 @@ import { Path, block, bounds, centroid, offset, polar } from './geom.js';
 import { perimeterRooms } from './plan.js';
 
 export const H = 84; // a corridor, wall centre to wall centre
-export const LOBBY = { use: 'lobby', access: 0 }, VAULT = { use: 'vault', access: 2 };
+export const LOBBY = { use: 'lobby', access: 0 };
+export const VAULT = { use: 'vault', access: 2 };
 
 export const middle = (loop) => { const [x0, y0, x1, y1] = bounds(loop); return [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0]; };
 // Everything on one side of a line through c, seen in direction a.

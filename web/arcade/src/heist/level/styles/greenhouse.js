@@ -37,7 +37,7 @@ function palmhouse(p) {
 // Glass domes of different size round a planted-in service core.
 function biomes(p) {
   const { r, t } = p, n = p.opt('domes', [4, 3, 5]), inside = p.opt('heart', ['vault', 'lifts', 'court']), core = inside === 'vault' ? r.range(105, 125) : r.range(90, 120), ring = core + H, a0 = r() * TAU, next = climates(p), front = 0, deep = Math.floor(n / 2), step = TAU / n;
-  const size = n === 5 ? [150, 200] : n === 4 ? [170, 235] : [200, 260], R = Array.from({ length: n }, () => lerp(size[0], size[1], t * 0.6 + r() * 0.4)), dir = (i) => a0 + i * step + step / 2;
+  const size = n === 5 ? [150, 200] : n === 4 ? [170, 235] : [200, 260], giant = p.opt('giant', [0, 1, 0]) * (1 + r.int(n - 2)), R = Array.from({ length: n }, (_, i) => lerp(size[0], size[1], t * 0.6 + r() * 0.4) * (giant ? (i === giant ? 1.42 : 0.94) : 1)), dir = (i) => a0 + i * step + step / 2;
   const dome = R.map((q, i) => { const c = polar([0, 0], ring + q - 34, dir(i)); return [c, ellipse(...c, q, q * r.range(0.9, 1), dir(i))]; }), pods = [];
   for (let i = 0; i < n; i++) { const a = a0 + i * step, d = i === front ? r.range(255, 300) : r.range(200, 260), w = step * 0.52; pods.push(sector([0, 0], 0, ring + d, a - w, a + w)); }
   const lob = [polar([0, 0], ring + 235, a0 + front * step), r.range(120, 145)];
@@ -74,6 +74,7 @@ function petals(p) {
   });
   const hall = p.hall(ellipse(0, 0, ring), { access: 1 }), a1 = a0 + deep * step, dl = inside === 'vault' ? 1.8 : step * 0.9; p.hall(sector([0, 0], 0, ring, a1 - dl, a1 + dl), { access: 2 });
   const h = heart(p, ellipse(0, 0, core), inside, hall); if (inside === 'vault') p.vault = h;
+  p.stretch(a0 + p.opt('axis', [0, Math.PI / 2, 0.8]), p.opt('long', [1, 1.26, 1.12]));
 }
 
 // An old kitchen garden: crooked walls, lean-to houses along them, hedges, and
@@ -85,14 +86,14 @@ function walled(p) {
   // some corners swell into a round pavilion
   const swell = loop0.map((q, i) => [q, i]).filter(() => r() < 0.45).slice(0, 2).map(([q]) => ellipse(...polar(q, 90, Math.atan2(-q[1], -q[0])), r.range(120, 145)));
   p.outline(...swell); swell.forEach((q) => p.room(q, { use: 'orchid', access: 0 }));
-  const hall = p.hall(offset(loop, o), { access: 1, name: 'Cloister' }), inner = offset(loop, o + H), c = [r.range(-40, 40), r.range(-30, 30)], a = r.range(-0.4, 0.4), split = p.opt('gardens', [2, 3, 1]);
+  const hall = p.hall(offset(loop, o), { access: 1, name: 'Cloister' }), inner = offset(loop, o + H), c = [r.range(-22, 22), r.range(-18, 18)], a = r.range(-0.4, 0.4), split = p.opt('gardens', [2, 3, 1]);
   const hedges = [0, 1].map((k) => offset(inner, 74 + k * 86)).filter((q) => q.length > 2), beds = [];
   for (let k = 0; k < split; k++) beds.push(k ? p.paintIn(inner, p.room(null, { use: 'garden', access: k === 2 ? 1 : 0 }), beyond(c, a + (k * TAU) / split + 0.3), ...(split === 3 ? [sector(c, 0, 3000, a + (k * TAU) / 3, a + ((k + 1) * TAU) / 3)] : [])) : p.room(inner, { use: 'garden', access: 0 }));
   beds.forEach((b) => { b.rows = hedges.map((h) => [...h, h[0]]); });
   const face = Math.PI + r.range(-0.3, 0.3), ring = new Path([...loop, loop[0]]);
   void ring;
   if (where === 'folly') {
-    const kind = p.opt('folly', ['round', 'eight', 'square']), vr = r.range(104, 122), sh = (R) => (kind === 'round' ? ellipse(...c, R) : ngon(...c, R * (kind === 'eight' ? 1.04 : 1.22), kind === 'eight' ? 8 : 4, a));
+    const kind = p.opt('folly', ['round', 'eight', 'square']), fit = Math.min(...inner.map((q, i) => { const w = inner[(i + 1) % inner.length], l = Math.hypot(w[0] - q[0], w[1] - q[1]) || 1; return Math.abs((w[0] - q[0]) * (q[1] - c[1]) - (q[0] - c[0]) * (w[1] - q[1])) / l; })), vr = Math.min(r.range(104, 122), Math.max(96, fit - H - 70)), sh = (R) => (kind === 'round' ? ellipse(...c, R) : ngon(...c, R * (kind === 'eight' ? 1.04 : 1.22), kind === 'eight' ? 8 : 4, a));
     p.hall(block(...polar(c, 1000, a), 2000, H, a), { access: 1 }).lane = true; // the covered way out to it
     p.paint(hall, ...[]); const lane = p.zones.at(-1).cell; p.zones.at(-1).mask = inner; p.paintIn(inner, lane, block(...polar(c, -1000, a), 2000, H, a));
     p.hall(sh(vr + H), { access: 2, name: 'Rotunda walk' }); p.vault = p.room(sh(vr), VAULT);

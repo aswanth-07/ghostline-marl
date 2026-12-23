@@ -64,6 +64,8 @@ function coldstore(p) {
   const nose = p.opt('nose', ['round', 'square']) === 'round' ? ellipse(...path.at(lob * 0.4), lob * 0.75, v0 * 0.95, path.angle(0)) : soften(path.band(-v0 - 40, v0 + 40, -1, lob * 0.75), 50);
   p.outline(path.band(-v0, v0, 0, len), ...teeth, nose);
   teeth.forEach((q) => p.room(q));
+  // some end in a cross block, like a hammer
+  if (p.opt('head', [0, 1, 0])) { const far = path.extend(0, 190), over = r.range(70, 130), b = far.band(-v0 - over, v0 + over, len + 1, far.length); p.outline(b); const m = 3; for (let i = 0; i < m; i++) p.room(far.band(lerp(-v0 - over, v0 + over, i / m), lerp(-v0 - over, v0 + over, (i + 1) / m), len, far.length)); }
   const mid = lerp(lob, last, r.range(0.45, 0.6)), x1 = len - H * 0.98, near = p.hall(path.band(-v0, v0, lob - 30, mid), { access: 1 }), deep = p.hall(path.band(-v0, v0, mid, len), { access: 2 });
   p.front = p.room(path.band(-v0, v0, 0, lob), LOBBY); p.paint(p.front, offset(nose, -10)); p.paint(near, path.band(-v0, v0, lob, mid)); p.door = polar(path.at(0), -120, path.angle(0));
   // the middle row: long freezers, lanes between them, the vault among them

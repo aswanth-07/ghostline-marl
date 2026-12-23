@@ -164,4 +164,3 @@ export class HeistEnv {
     return (h >>> 0).toString(16);
   }
 }
-export { OBS_SIZE };

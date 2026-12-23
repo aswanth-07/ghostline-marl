@@ -67,12 +67,13 @@ export class Marks {
   ask(r, p, opts, X, Y) {
     const q = p.prompt, hold = p.hold || 0; const slow = (p.vx || 0) ** 2 + (p.vy || 0) ** 2 < 500; if (!q || opts.prompt === false || (!slow && (q.kind === 'door' || q.kind === 'switch' || q.kind === 'drop')) || p.pose === 'caught' || p.pose === 'stunned' || p.pose === 'cheer') { this.shown = null; return null; } const id = `${q.kind}${q.id}`; if (!this.shown || this.shown.id !== id) this.shown = { id, t: r.time }; const age = r.time - this.shown.t, label = opts.promptLabel ?? 'E', word = q.kind === 'door' && r.last?.doors?.[q.id]?.open > 0.5 ? 'Shut the door' : WORDS[q.kind] || q.kind, cap = max(13, widthOf(label) + 8);
     let x = round(q.x) - X, y = round(q.y) - Y - (q.kind === 'door' || q.kind === 'pick' ? 56 : q.kind === 'takedown' ? 64 : 40) + (age < 0.06 ? 4 : age < 0.12 ? 1 : 0); const px = round(p.x) - X, py = round(p.y) - Y; if (abs(x - px) < 30 && y > py - 64 && y < py - 4) y = min(y, py - 62); const wide = widthOf(word), W = cap + wide + 9, bar = q.need > 0 || hold > 0;
+    if (r.blows?.closing) return hold > 0.01 ? { x: px - 24, y: py - 10, w: 48, h: 22, hold, bar: 1 } : null; // a blow is coming: nothing may cover it
     return { x: x - floor(W / 2), y: y - 1, w: W, h: bar ? 22 : 16, label, word, cap, wide, hold, bar };
   }
   prompt(g, { x: left, y: top, label, word, cap, wide, hold, bar, w: W }) {
     const y = top + 1, press = hold > 0.01 ? 1 : 0;
-    g.fillStyle = '#120e2a'; g.globalAlpha = 0.82; g.fillRect(left + cap + 1, y + 1, wide + 8, 12); g.globalAlpha = 1; g.fillStyle = '#f6f0e2'; write(g, word, left + cap + 5, y + 4);
-    g.fillStyle = '#120e2a'; g.fillRect(left + 1, y - 1, cap - 2, 16); g.fillRect(left, y, cap, 14); g.fillStyle = '#8a84b0'; g.fillRect(left + 1, y + 2, cap - 2, 12 - 1); g.fillStyle = '#fbf7ee'; g.fillRect(left + 1, y + press * 2, cap - 2, 11); g.fillStyle = '#231c44'; if (label) write(g, label, left + round((cap - widthOf(label)) / 2), y + 2 + press * 2); else g.fillRect(left + (cap >> 1) - 2, y + 3 + press * 2, 5, 5);
+    if (word) { g.fillStyle = '#120e2a'; g.globalAlpha = 0.82; g.fillRect(left + cap + 1, y + 1, wide + 8, 12); g.globalAlpha = 1; g.fillStyle = '#f6f0e2'; write(g, word, left + cap + 5, y + 4);
+    g.fillStyle = '#120e2a'; g.fillRect(left + 1, y - 1, cap - 2, 16); g.fillRect(left, y, cap, 14); g.fillStyle = '#8a84b0'; g.fillRect(left + 1, y + 2, cap - 2, 12 - 1); g.fillStyle = '#fbf7ee'; g.fillRect(left + 1, y + press * 2, cap - 2, 11); g.fillStyle = '#231c44'; if (label) write(g, label, left + round((cap - widthOf(label)) / 2), y + 2 + press * 2); else g.fillRect(left + (cap >> 1) - 2, y + 3 + press * 2, 5, 5); }
     if (bar) { g.fillStyle = '#120e2a'; g.fillRect(left, y + 16, W, 5); g.fillStyle = '#4a4870'; g.fillRect(left + 1, y + 17, W - 2, 3); const n = round((W - 2) * min(1, hold)); g.fillStyle = MINT; g.fillRect(left + 1, y + 17, n, 3); g.fillStyle = '#d8fff0'; g.fillRect(left + 1, y + 17, n, 1); if (n > 0 && n < W - 2) g.fillRect(left + n, y + 17, 1, 3); }
   }
 

@@ -5,62 +5,74 @@ import { clampDifficulty, dial } from '../contract.js';
 
 export const PACE = Object.freeze({
   sneak: 58, walk: 112, dash: 322, dashTicks: 15, dashRecover: 9, drag: 58,
-  stroll: 48, brisk: 72, hurry: 98, flee: 120,
+  stroll: 48, brisk: 78, hurry: 104, flee: 120,
 });
 // How far each thing carries, in units, to a rested pair of ears in the open.
 export const NOISE = Object.freeze({
   sneak: 0, walk: 74, dash: 205, land: 120, bump: 60, door: 84, doorSlam: 230, doorSneak: 0, coin: 215, ringer: 270, takedown: 58,
-  vault: 175, vaultSoft: 46, pick: 34, glass: 330, shout: 300, talk: 120, bark: 420, vent: 40, thump: 95,
+  vault: 270, vaultSoft: 46, pick: 34, glass: 330, shout: 300, talk: 120, bark: 420, vent: 40, thump: 95,
 });
 
 //              1     2     3     4     5     6
 const TABLE = {
   // eyes and ears
-  range:      [182, 195, 208, 220, 231, 242],  // how far someone sees in full light
+  range:      [196, 203, 211, 220, 231, 242],  // how far someone sees in full light
   cone:       [0.62, 0.68, 0.74, 0.80, 0.86, 0.92], // half angle of sharp sight, radians
-  notice:     [0.78, 0.83, 0.88, 0.94, 1, 1.07],  // how fast a clear look turns into certainty, per second
+  notice:     [1.9, 2.05, 2.2, 2.35, 2.5, 2.65],  // how fast a clear look turns into certainty, per second
   forget:     [0.55, 0.45, 0.37, 0.30, 0.25, 0.20], // how fast it fades
   hearing:    [0.85, 0.92, 0.99, 1.06, 1.14, 1.22],
-  react:      [0.62, 0.57, 0.52, 0.46, 0.41, 0.36], // seconds before anyone does anything
+  react:      [0.36, 0.34, 0.32, 0.29, 0.26, 0.22], // seconds before anyone does anything
   tired:      [0.55, 0.46, 0.37, 0.28, 0.20, 0.12],
-  diligence:  [0.35, 0.47, 0.58, 0.68, 0.78, 0.88], // chance to notice and act on something wrong
+  diligence:  [0.38, 0.52, 0.62, 0.7, 0.78, 0.85], // chance to notice and act on something wrong
   // the chase
-  challenge:  [1.05, 0.92, 0.8, 0.7, 0.62, 0.55], // the "hey, you!" beat before anyone moves
-  run:        [0.99, 1, 1, 1.005, 1.01, 1.02], // of your walking pace
-  stamina:    [3.2, 3.5, 3.8, 4.1, 4.4, 4.7],   // seconds of running before they flag
-  chasers:    [1, 1.1, 1.2, 1.3, 1.45, 1.6],
-  windup:     [0.58, 0.54, 0.5, 0.47, 0.44, 0.41],
-  recover:    [2.0, 1.85, 1.7, 1.55, 1.4, 1.3],
-  guess:      [0.2,  0.4,  0.65, 0.9,  1.15, 1.4],  // seconds they think ahead of where they lost you
+  challenge:  [0.55, 0.46, 0.38, 0.31, 0.26, 0.21], // the "hey, you!" beat before anyone moves
+  run:        [1.08, 1.11, 1.135, 1.155, 1.175, 1.195], // of your walking pace
+  stamina:    [5, 5.4, 5.8, 6.2, 6.6, 7],   // seconds of running before they flag
+  chasers:    [1.3, 1.55, 1.75, 1.9, 2.05, 2.2],
+  windup:     [0.52, 0.48, 0.45, 0.43, 0.41, 0.39],  // the tell before a blow: long enough to read, too short to stroll away from
+  recover:    [1.35, 1.24, 1.15, 1.08, 1.03, 0.98],  // off balance after a miss
+  lunge:      [0.06, 0.08, 0.095, 0.11, 0.125, 0.14], // chance, each thought, to throw themselves at you across a gap
+  combo:      [0, 0.07, 0.14, 0.2, 0.26, 0.32],   // chance a miss is followed straight away by another
+  gang:       [0, 0, 0.02, 0.05, 0.1, 0.17], // chance, each thought, to strike while somebody else already is
+  armed:      [0.15, 0.25, 0.35, 0.45, 0.55, 0.65], // share of guards who carry a stun gun
+  aim:        [0.95, 0.86, 0.77, 0.69, 0.62, 0.56], // seconds of taking aim
+  reload:     [11, 10, 9, 8, 7, 6],
+  mend:       [13, 16, 19, 22, 26, 30],   // seconds in a locker that win a heart back; out in the open, unseen, it takes longer
+  mercy:      [2, 1.88, 1.78, 1.7, 1.64, 1.58],  // seconds after a hit before the next can land
+  track:      [18, 21, 23, 25, 27, 29],  // ticks they still know where you are once you are round the corner
+  guess:      [0.2, 0.4, 0.6, 0.78, 0.94, 1.1],  // seconds they think ahead of where they lost you
   // working together
-  radio:      [2.3, 1.95, 1.6, 1.35, 1.1, 0.9],  // seconds to get the words out
-  responders: [1.2, 1.3, 1.4, 1.5, 1.65, 1.85],
+  radio:      [1.7, 1.5, 1.3, 1.15, 1.02, 0.9],  // seconds to get the words out
+  responders: [1.3, 1.5, 1.6, 1.7, 1.8, 1.9],
   watch:      [0.4, 0.6, 0.8, 0.9, 1, 1],    // chance someone goes to stand by the vault once the alarm is up
-  watchKeys:  [0, 0.05, 0.15, 0.28, 0.42, 0.55], // and by each key still in its place
+  watchKeys:  [0.05, 0.16, 0.26, 0.34, 0.42, 0.5], // and by each key still in its place
   places:     [1.8, 2, 2.3, 2.6, 2.9, 3.3],  // hiding places a searcher tries
-  jumpy:      [14, 18, 23, 28, 34, 40],   // seconds of staying wary afterwards
-  calmAfter:  [10, 10.5, 11, 11, 11.5, 12],   // seconds of nothing before the building stands down a step
+  jumpy:      [14, 18, 24, 29, 32, 36],   // seconds of staying wary afterwards
+  calmAfter:  [10, 11, 12, 13, 14, 15],   // seconds of nothing before the building stands down a step
+  stint:      [36, 41, 46, 52, 58, 64],  // seconds a sentry stands it before a break
+  relief:     [0, 0.08, 0.2, 0.32, 0.45, 0.55], // chance they get someone to mind the door meanwhile
   rollCall:   [0,    0,    80,   62,   48,   38],   // seconds between check-ins; 0 = nobody thinks to
-  cutoff:     [0, 0.12, 0.3, 0.45, 0.6, 0.75],  // chance a second guard goes round instead of after you
-  checkHide:  [0.2, 0.27, 0.34, 0.41, 0.48, 0.55], // chance a searcher opens the locker he is standing at
+  cutoff:     [0.15, 0.25, 0.35, 0.43, 0.51, 0.6],  // chance a second guard goes round instead of after you
+  checkHide:  [0.2, 0.28, 0.36, 0.42, 0.46, 0.5], // chance a searcher opens the locker he is standing at
   // the building
-  camera:     [1.55, 1.3,  1.08, 0.9,  0.76, 0.64], // seconds in view before a camera is sure
+  camera:     [1.5, 1.25, 1.05, 0.92, 0.83, 0.75], // seconds in view before a camera is sure
   cameraCall: [3.4,  2.7,  2.1,  1.6,  1.2,  0.9],
   grace:      [16,   13.5, 11,   9,    7,    5.5],  // quiet seconds after the vault if nobody ever saw you
   backup:     [70,   58,   48,   40,   33,   27],
-  crack:      [8, 8.5, 9, 9.5, 10, 10.5],  // seconds of work on the vault
+  wayOut:     [420, 560, 700, 820, 920, 1000], // a door nearer the vault than this locks itself behind you
+  crack:      [8, 8.5, 9, 9.4, 9.7, 10],  // seconds of work on the vault
   pick:       [1, 1.1, 1.2, 1.3, 1.4, 1.5],
   downFor:    [58,   50,   43,   36,   30,   25],
-  shift:      [540, 530, 520, 510, 500, 490],  // seconds until morning
+  shift:      [540, 535, 530, 525, 520, 520],  // seconds until morning
   // who turns up, for a building of ordinary size
-  guards:     [2.9, 3, 3.05, 3.1, 3.15, 3.2],
-  sentries:   [0.6, 0.75, 0.85, 1, 1.15, 1.3],
+  guards:     [2.9, 3, 3.1, 3.12, 3.12, 3.12],
+  sentries:   [0.6, 0.8, 0.95, 1.05, 1.12, 1.2],
   captains:   [0.1, 0.35, 0.7, 1, 1, 1],
   hounds:     [0, 0.25, 0.45, 0.6, 0.75, 0.9],
-  drones:     [0, 0, 0, 0.35, 0.7, 1],
+  drones:     [0, 0, 0.1, 0.4, 0.65, 0.9],
   workers:    [3.6, 3.4, 3.2, 3, 2.8, 2.6],
   cleaners:   [1,    1,    1,    1,    1,    1],
-  cameras:    [0.8, 1.3, 1.8, 2.3, 2.75, 3.2],
+  cameras:    [0.9, 1.4, 1.9, 2.25, 2.5, 2.75],
   // what you carry
   coins:      [4,    4,    3.6,  3.2,  3,    3],
   ringers:    [2,    2,    1.7,  1.4,  1.2,  1],

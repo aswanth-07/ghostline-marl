@@ -49,6 +49,19 @@ export class Field {
     }
     return best;
   }
+  // Is a room one place, with a comfortable way through all of it? A throat that
+  // two people cannot pass in is a leftover of the drawing, not a corridor.
+  roomy(p, least = 15, big = 36) {
+    const { mark, wall, room } = this, seen = ++this.stamp;
+    let parts = 0;
+    for (const s of p.cells) if (mark[s] !== seen && wall[s] >= least) {
+      const queue = [s];
+      mark[s] = seen;
+      for (let k = 0; k < queue.length; k++) { const i = queue[k]; for (const n of [i + 1, i - 1, i + this.w, i - this.w]) if (mark[n] !== seen && room[n] === p.id && wall[n] >= least) { mark[n] = seen; queue.push(n); } }
+      if (queue.length >= big && ++parts > 1) return false;
+    }
+    return true;
+  }
   // Places spread evenly down the middle of a room.
   spread(p, gap, least = 0) {
     const cells = p.cells.filter((i) => this.wall[i] >= least);

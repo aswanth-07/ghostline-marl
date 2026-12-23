@@ -28,8 +28,8 @@ export class Run {
     if (sim.alarm.phase > stats.alarm) stats.alarm = sim.alarm.phase;
     if (++this.n % 12 === 0 && Math.hypot(p.x - this.path.at(-2), p.y - this.path.at(-1)) > 6) this.path.push(p.x, p.y);
     for (const e of sim.events) {
-      if (e.type === 'spot') stats.spotted++; if (e.type === 'hit') { stats.hits++; this.by = sim.actors[e.id] || null; }
-      const icon = MARK[e.type];
+      if (e.type === 'spot') stats.spotted++; if (e.type === 'hit' && e.text !== 'dart') { stats.hits++; this.by = sim.actors[e.id] || null; }
+      const icon = e.text === 'dart' ? null : MARK[e.type];
       if (icon && this.marks.length < 24) { const mine = icon === 'eye' || icon === 'heart', mx = mine ? p.x : e.x, my = mine ? p.y : e.y; if (!this.marks.some((m) => m.icon === icon && Math.hypot(m.x - mx, m.y - my) < 90)) this.marks.push({ icon, x: mx, y: my, k: this.path.length / 2 }); }
     }
     if (sim.done) { this.path.push(p.x, p.y); for (const m of this.marks) m.at = m.k / (this.path.length / 2); }

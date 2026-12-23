@@ -4,9 +4,10 @@ import { faceTo } from './body.js';
 import { blockDoor, secs, setLamp } from './building.js';
 import { comeTo, enter, hold } from './mind.js';
 import { release } from './people.js';
+import { zap } from './runner.js';
 
 export function makeThings(sim) {
-  const { level, world } = sim; sim.things = []; sim.nextThing = 0; sim.evidence = []; sim.nextEvidence = 0; sim.scent = []; sim.scentAt = 0;
+  const { level, world } = sim; sim.things = []; sim.nextThing = 0; sim.evidence = []; sim.nextEvidence = 0; sim.scent = []; sim.scentAt = 0; sim.shots = []; sim.nextShot = 0;
   sim.hides = level.props.filter((p) => p.hide).map((p, id) => {
     // Where you stand to open it.
     const c = Math.cos(p.angle), s = Math.sin(p.angle); let best = null, bd = Infinity;
@@ -27,8 +28,17 @@ export function addEvidence(sim, kind, ref, x, y, w, by = -1) {
 export function clearEvidence(sim, kind, ref) { const i = sim.evidence.findIndex((e) => e.kind === kind && e.ref === ref); if (i >= 0) sim.evidence.splice(i, 1); }
 export function moveEvidence(sim, kind, ref, x, y) { const e = sim.evidence.find((q) => q.kind === kind && q.ref === ref); if (e) { e.x = x; e.y = y; } }
 
+// Darts fly straight and stop at walls. A dash goes clean through one.
+function stepShots(sim) {
+  const p = sim.player; for (let i = sim.shots.length - 1; i >= 0; i--) {
+    const s = sim.shots[i]; let gone = ++s.t > 42; for (let k = 0; k < 2 && !gone; k++) {
+      const x = s.x + s.vx / 120, y = s.y + s.vy / 120; if (!sim.world.clear(s.x, s.y, x, y, sim.shut)) { gone = true; sim.emit('clink', s.x, s.y, -1, 0.15); break; } s.x = x; s.y = y;
+      const d = Math.hypot(p.x - x, p.y - y); if (d < 13 && !p.hidden) { if (p.ghost > 0 || !zap(sim, s.by)) { if (!s.near) { if (p.ghost > 0) sim.slip(s); s.near = true; sim.stats.dodges++; sim.nearMiss(s, 'dodge'); } } else gone = true; } else if (d < 26 && !s.near && !p.hidden) { s.near = true; sim.nearMiss(s, 'dodge'); }
+    } if (gone) sim.shots.splice(i, 1);
+  }
+}
 export function stepThings(sim) {
-  const p = sim.player;
+  if (sim.shots.length) stepShots(sim); const p = sim.player;
   for (let i = sim.things.length - 1; i >= 0; i--) {
     const t = sim.things[i];
     if (t.state === 'air') {
@@ -57,7 +67,10 @@ export function take(sim, id) {
   else if (o.kind === 'loot') { p.loot++; sim.emit('loot', o.x, o.y, id, 0.2); sim.tally('loot', 250); addEvidence(sim, 'gone', id, o.x, o.y, 0.3); }
   else {
     G.vault = true; G.exit = true; sim.emit('hack_done', o.x, o.y, id, 0.4); sim.emit('vault_open', o.x, o.y, id, 0.6); sim.tally('vault', 1000); addEvidence(sim, 'vault', id, o.x, o.y, 1);
-    for (const e of sim.exits) { e.open = true; sim.emit('exit_open', e.x, e.y, e.id, 0.5); }
+    // The way out by the vault shuts itself. The rest of the building is between you and the others.
+    const w = sim.world, all = Uint8Array.from(sim.nav); for (const c of w.doorCells) for (const k of c) all[k] = 1;
+    const f = w.field(all, o.x, o.y), far = sim.exits.map((e) => { const c = w.nearOpen(all, e.x, e.y, 8); return c < 0 || f[c] === 65535 ? 0 : f[c]; }), least = Math.min(sim.T.wayOut, Math.max(...far));
+    for (const e of sim.exits) { e.open = far[e.id] >= least; if (e.open) sim.emit('exit_open', e.x, e.y, e.id, 0.5); }
     sim.lockdown(sim.alarm.phase >= 2 || sim.stats.spotted + sim.stats.screams > 0 ? Math.min(3, sim.T.grace) : sim.T.grace);
   }
 }
@@ -71,7 +84,7 @@ export function knockOut(sim, id) {
 }
 export function stash(sim, a, hide) { if (!a) return; a.hide = hide; a.x = sim.hides[hide].x; a.y = sim.hides[hide].y; sim.hides[hide].actor = a.id; clearEvidence(sim, 'body', a.id); a.upAt += secs(12); sim.emit('hide', a.x, a.y, hide, 0.2); }
 export function wakeUp(sim, a) { if (a.hide >= 0) { const h = sim.hides[a.hide]; h.actor = -1; a.x = h.sx; a.y = h.sy; a.hide = -1; } a.hardT = 0; comeTo(sim, a, null); }
-export function found(sim, a) { a.seenT = sim.tick; a.awareness = 1; sim.hurtBy(a); enter(sim, a, 'strike', 'found you'); a.step = 3; a.until = sim.tick + secs(1.4); hold(sim, a, 'point', 50); sim.say(a, 'spot', null, true); sim.stats.spotted++; sim.seenAt = sim.tick; sim.emit('spot', a.x, a.y, a.id, 0.8); }
+export function found(sim, a) { a.seenT = sim.tick; a.awareness = 1; sim.hurtBy(a); enter(sim, a, 'strike', 'found you'); a.step = 3; a.until = sim.tick + secs(0.9); hold(sim, a, 'point', 40); sim.say(a, 'spot', null, true); sim.stats.spotted++; sim.seenAt = sim.tick; sim.emit('spot', a.x, a.y, a.id, 0.8); }
 export function shoved(sim) { // out of the locker, straight through whoever opened it
   const p = sim.player; for (const a of sim.actors) if (a.mode === 'search' && a.step === 3 && Math.hypot(a.x - p.x, a.y - p.y) < 60) { a.awareness = 1; a.seenT = sim.tick; a.fx = p.x; a.fy = p.y; enter(sim, a, 'strike', 'whoa!'); a.step = 3; a.until = sim.tick + secs(sim.T.recover * 1.2); hold(sim, a, 'stunned', secs(sim.T.recover * 1.2)); sim.emit('bump', a.x, a.y, a.id, 0.6); sim.say(a, 'strike_miss', null, true); sim.stats.bursts++; sim.seenAt = sim.tick; sim.nearMiss(a, 'burst'); return; }
 }
@@ -84,5 +97,5 @@ export function pulse(sim, x, y) {
   for (const l of sim.lights) if (l.on && Math.hypot(l.x - x, l.y - y) < R + 40) { setLamp(sim, l, false); l.until = off; }
   for (const c of sim.cameras) if (Math.hypot(c.x - x, c.y - y) < R + 40) c.off = Math.max(c.off, off);
   for (const d of sim.doors) if (d.locked && d.lock === 'alarm' && Math.hypot(d.x - x, d.y - y) < R) { d.locked = false; d.broken = true; blockDoor(sim, d.id, false); }
-  for (const a of sim.actors) { if (a.gone || a.down || Math.hypot(a.x - x, a.y - y) > R) continue; if (a.kind === 'drone') { a.down = true; a.upAt = off; a.awareness = 0; a.walking = false; a.vx = a.vy = 0; } else { a.awareness *= 0.6; a.callAt = 0; if (a.mode === 'routine' || a.mode === 'chat') { a.nerves = Math.min(1, a.nerves + 0.2); sim.startle(a, x, y); } } }
+  for (const a of sim.actors) { if (a.gone || a.down || Math.hypot(a.x - x, a.y - y) > R) continue; if (a.kind === 'drone') { a.down = true; a.upAt = off; a.awareness = 0; a.walking = false; a.vx = a.vy = 0; } else { a.awareness *= 0.6; a.callAt = 0; if ((a.mode === 'pursue' || a.mode === 'strike' || a.mode === 'chase' || a.mode === 'challenge') && Math.hypot(a.x - x, a.y - y) < 125) { enter(sim, a, 'strike', 'my eyes!'); a.step = 3; a.until = sim.tick + secs(1.7); hold(sim, a, 'stunned', secs(1.7)); sim.say(a, 'strike_miss', null, true); } if (a.mode === 'routine' || a.mode === 'chat') { a.nerves = Math.min(1, a.nerves + 0.2); sim.startle(a, x, y); } } }
 }

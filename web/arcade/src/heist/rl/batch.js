@@ -1,6 +1,7 @@
 // Many games stepped together into packed arrays. The Node worker wraps this for
 // Python; a browser page can use it directly to show a wall of games.
-import { DEFAULTS, HeistEnv, MASK_SIZE, OBS_SIZE } from './env.js';
+import { DEFAULTS, HeistEnv, MASK_SIZE } from './env.js';
+import { OBS_SIZE } from './observe.js';
 import { rng } from '../contract.js';
 import { LADDER_TOP, plan } from './tasks.js';
 

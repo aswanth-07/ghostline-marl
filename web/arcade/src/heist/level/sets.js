@@ -3,7 +3,8 @@
 import { dial } from '../contract.js';
 import { PROPS } from './catalog.js';
 
-export const PI = Math.PI, Q = PI / 2;
+export const PI = Math.PI;
+export const Q = PI / 2;
 export const chair = (u, v, turn, spot = 'desk') => ['chair', u, v, turn, spot];
 export const DESK = [chair(0, 26, PI)];
 

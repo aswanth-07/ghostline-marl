@@ -40,3 +40,16 @@ test('the runner and the guards are drawn on the built page', { skip: make ? fal
   assert.ok(drawn(runner, none, x, y) > 0.2, `only ${drawn(runner, none, x, y).toFixed(2)} of the runner is there`);
   for (const kind of new Set(sim.actors.map((a) => a.kind))) { const a = sim.actors.find((q) => q.kind === kind); r.walk.get(a.id).show = 1; a.mode = 'sleep'; put(a, x + 24, y); const seen = shot(); put(a, far.x, far.y); assert.ok(drawn(seen, runner, x + 24, y) > 0.1, `only ${drawn(seen, runner, x + 24, y).toFixed(2)} of the ${kind} is there`); }
 });
+
+test('on the built page a guard who sees you comes, swings and hits, and darts can be seen', { skip: make ? false : 'no canvas for Node here' }, () => {
+  const W = 1280, H = 720, b = browser({ search: '?b=3.0-000005', w: W, h: H, canvas: make }); script.runInContext(b.g); b.run(0.2); b.control('Play').fire('click'); b.run(0.2); b.settle(); b.run(3);
+  const app = b.g.ghostline, sim = app.run.sim, p = sim.player, w = sim.world, r = app.renderer, seen = [], times = {}, react = app.react.bind(app); app.react = (events) => { for (const e of events) { seen.push(e.type); times[e.type] ??= sim.time; } react(events); };
+  // Stand the runner in the open where a calm guard is already looking, `far` units ahead.
+  const face = (far) => { for (const a of sim.actors) if (a.kind === 'guard' && !a.down && !a.gone && a.mode !== 'chat') for (const off of [0, 0.25, -0.25]) { const t = a.facing + off, x = a.x + Math.cos(t) * far, y = a.y + Math.sin(t) * far, c = w.cellOf(x, y); if (c >= 0 && sim.nav[c] && w.clear(a.x, a.y, x, y, sim.shut) && w.strideClear(sim.nav, a.x, a.y, x, y)) { p.x = x; p.y = y; return a; } } return null; };
+  let who = null; for (let i = 0; i < 400 && !who; i++) { b.run(0.1); who = face(130); } assert.ok(who, 'no guard with room in front'); seen.length = 0; const t0 = sim.time, hearts = p.health; while (!seen.includes('hit') && sim.time - t0 < 9) b.run(0.1);
+  for (const e of ['spot', 'windup', 'strike', 'hit']) assert.ok(seen.includes(e), `no ${e} in nine seconds of standing in front of a guard`); assert.ok(p.health < hearts); assert.ok(times.spot <= times.windup && times.windup < times.strike);
+  // And from further off, with a stun gun: the dart itself must be on the picture.
+  let shot = null; for (let i = 0; i < 60 && !shot && !sim.done; i++) { p.health = 3; p.safe = p.slow = 0; const a = face(170); if (a) { a.armed = true; a.shotAt = 0; } for (let k = 0; k < 80 && !shot && !sim.done; k++) { b.run(1 / 60); shot = sim.shots.find((s) => s.t > 3) || null; } }
+  assert.ok(shot, 'nobody ever fired'); const ctx = b.ids.screen.getContext('2d'), look = () => { r.draw(ctx, W, H, sim, {}); return ctx.getImageData(0, 0, W, H).data; }, one = look(); sim.shots.length = 0; const two = look(), c = r.camera, X = (shot.x - c.x) * c.zoom + W / 2, Y = (shot.y - shot.z - c.y) * c.zoom + H / 2; let n = 0;
+  for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const k = (Math.round(Y + j) * W + Math.round(X + i)) * 4; if (one[k] - two[k] + one[k + 1] - two[k + 1] + one[k + 2] - two[k + 2] > 60) n++; } assert.ok(n > 12, `the dart changes only ${n} dots`);
+});

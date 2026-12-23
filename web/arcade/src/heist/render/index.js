@@ -10,6 +10,7 @@ import { themeOf } from '../art/themes.js';
 import { THINGS, cameraModel, doorModel, leafModel, paneModel } from '../art/things.js';
 import { inLoop, segDistance, segments } from '../contract.js';
 import { Building } from './bake.js';
+import { Blows, SHOTS, blowOf } from './blows.js';
 import { Camera } from './camera.js';
 import { Effects } from './fx.js';
 import { Lights } from './light.js';
@@ -31,7 +32,7 @@ export class HeistRenderer {
   constructor({ createCanvas, now, live } = {}) {
     this.live = live ?? typeof requestAnimationFrame === 'function'; this.job = null; this.iris = Infinity; // live: work is spread over frames, behind a dark that opens
     this.make = createCanvas || ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
-    this.now = now || (() => performance.now()); this.actors = new Actors(this.make); this.lights = new Lights(this.make); this.marks = new Marks(this.make); this.senses = new Senses(this.make); this.fx = new Effects(this.lights); this.cam = new Camera(); this.weather = new Weather(this.make); this.sprites = new Map(); this.time = 0; this.camera = { x: 0, y: 0, zoom: 2 };
+    this.now = now || (() => performance.now()); this.actors = new Actors(this.make); this.lights = new Lights(this.make); this.marks = new Marks(this.make); this.senses = new Senses(this.make); this.fx = new Effects(this.lights); this.blows = new Blows(this.make); this.cam = new Camera(); this.weather = new Weather(this.make); this.sprites = new Map(); this.time = 0; this.camera = { x: 0, y: 0, zoom: 2 };
   }
   // -------------------------------------------------------------- one building
   // Live, this returns at once and the building is worked out over the next frames; `ready` says when.
@@ -39,7 +40,7 @@ export class HeistRenderer {
   pump(ms) { const end = this.now() + ms; do if (this.job.next().done) { this.job = null; this.ready = true; this.iris = 0; this.warmed = null; return; } while (this.now() < end); }
   // One building in small steps.
   *load(level) {
-    const T = this.T = themeOf(level.theme); this.time = 0; this.cam.reset(); this.marks.reset(); this.fx.reset(T); this.walk = new Map(); this.scarf = new Ribbon(); this.scarfT = 0; this.ghosts = []; this.alert = 0; this.opts = {};
+    const T = this.T = themeOf(level.theme); this.time = 0; this.cam.reset(); this.marks.reset(); this.fx.reset(T); this.blows.reset(); this.walk = new Map(); this.scarf = new Ribbon(); this.scarfT = 0; this.ghosts = []; this.alert = 0; this.opts = {};
     if (level === this.level) { for (const q of this.doors) q.open = q.d.open ? 1 : 0; for (const q of this.lamps) q.on = 1; this.blocks = null; this.syncDoors(null, 1); return; } // the same building again
     this.level = null; this.sprites.clear(); yield* this.weather.prepare(T);
     const edges = segments(level), casts = [], raw = !level.outline; this.props = []; this.flat = []; this.byProp = new Map();
@@ -70,7 +71,7 @@ export class HeistRenderer {
     for (const l of list(this.lamps)) l.want = this.lampKey(l);
   }
   // Everything that happened in one tick, before the next one overwrites it.
-  ingest(events, sim) { this.fx.ingest(events, sim || this.last); if (this.fx.kick) { this.cam.kick(this.fx.kick); this.fx.kick = 0; } if (this.fx.push) { this.cam.push(...this.fx.push); this.fx.push = null; } }
+  ingest(events, sim) { this.fx.ingest(events, sim || this.last); for (const e of events) if (e.type === 'strike') { const a = list((sim || this.last)?.actors).find((q) => q.id === e.id); if (a && (this.walk?.get(a.id)?.show ?? 1) > 0.3) this.blows.strike(a, e.text); } if (this.fx.kick) { this.cam.kick(this.fx.kick); this.fx.kick = 0; } if (this.fx.push) { this.cam.push(...this.fx.push); this.fx.push = null; } }
 
   update(dt, sim, opts = {}) {
     dt = min(dt, 0.1); this.dt = dt; this.time += dt; this.opts = opts; this.last = sim; if (this.job) this.pump(12); else if (this.cast) this.shining(opts.budget ?? 2.5); if (!this.ready) { this.cam.update(dt, sim, opts, null); return; } this.syncDoors(sim, dt); const p = sim.player, all = opts.reveal || opts.sight || opts.title, t = this.time, wise = (sim.intel || 0) > (sim.tick || 0);
@@ -79,7 +80,7 @@ export class HeistRenderer {
       const seen = a === p || all || (hypot(a.x - p.x, a.y - p.y) < 470 && this.sight.sees(p.x, p.y, a.x, a.y)); w.show += max(-dt * 4, min(dt * 9, (seen ? 1 : 0) - w.show)); w.ghost = !seen && wise; this.walk.set(id, w);
       if (w.show > 0.5 && (a.pose === 'run' || a.pose === 'dash')) this.fx.trail(a.x, a.y, a.vx || 0, a.vy || 0, dt * (a.pose === 'dash' ? 60 : 16));
     }
-    const to = sim.alarm?.phase >= 3 ? 1 : sim.alarm?.phase === 2 ? 0.62 : 0; this.alert += max(-dt * 0.8, min(dt * 1.6, to - this.alert)); this.fx.update(dt, p); this.cam.update(dt, sim, opts, this.fx.focus);
+    const to = sim.alarm?.phase >= 3 ? 1 : sim.alarm?.phase === 2 ? 0.62 : 0; this.alert += max(-dt * 0.8, min(dt * 1.6, to - this.alert)); this.fx.follow(list(sim.shots)); this.fx.update(dt, p); this.blows.tick = sim.tick || 0; this.blows.shots = list(sim.shots); this.blows.update(dt); this.cam.update(dt, sim, opts, this.fx.focus);
     if (this.ghosts.length) this.ghosts = this.ghosts.filter((g) => t - g.t < 0.34); this.warm(this.live && this.iris < Infinity ? 9 : opts.budget ?? 2.5);
   }
   // A lamp's picture depends on which doors near it are open. It is worked out a
@@ -105,7 +106,7 @@ export class HeistRenderer {
     this.base.each(X, Y, w, h, (q) => { if (!q.ground) return; g.drawImage(q.ground, q.x - X, q.y - Y); L.drawImage(q.amb, q.x - X, q.y - Y); if (q.lit) K.drawImage(q.lit, q.x - X, q.y - Y); if (q.beat) { q.beat.forEach((c, i) => { if (!c) return; const v = 0.5 + 0.5 * sin(t * 5.6 - i * 1.5708); K.globalAlpha = still ? 0.6 : 0.2 + 0.8 * v * v; K.drawImage(c, q.x - X, q.y - Y); }); K.globalAlpha = 1; } }, force);
     for (const q of this.flat) if (on(q.x, q.y, 120)) { const dx = round(q.x) - q.sprite.ox - X, dy = round(q.y) - q.sprite.oy - Y; g.drawImage(q.sprite.c, dx, dy); K.globalCompositeOperation = 'destination-out'; K.drawImage(q.sprite.m, dx, dy); K.globalCompositeOperation = 'source-over'; if (q.sprite.lit) K.drawImage(q.sprite.lit, dx, dy); }
     for (const q of level(sim, this.level, 'exits')) this.exit(g, L, q, X, Y, on);
-    const items = this.stage(sim, on, t); g.fillStyle = '#0c0a24';
+    const items = this.stage(sim, on, t); if (!opts.senses && opts.blows !== false) this.blows.floor(g, K, items, this.walk, this.base, p, X, Y, t, still); g.fillStyle = '#0c0a24';
     for (const it of items) if (it.actor) { const r = it.r, bx = round(it.x) - X, by = round(it.y) - Y; g.globalAlpha = (it.air ? 0.2 : 0.34) * it.show; for (let i = -3; i <= 3; i++) { const q = round(r * Math.sqrt(1 - (i * i) / 14)); g.fillRect(bx - q + 2, by + i, q * 2, 1); } g.globalAlpha = 1; } else if (it.glint) { g.globalAlpha = 0.3; g.fillRect(round(it.x) - 4 - X, round(it.base.y) - 1 - Y, 9, 3); g.globalAlpha = 1; }
     for (const e of this.ghosts) { const c = this.lights.once(e.m, () => this.tinted(e.m, SCARF.hidden[2])); g.globalAlpha = [0.55, 0.38, 0.2][min(2, floor((t - e.t) / 0.114))]; g.drawImage(c, e.x - X, e.y - Y); g.globalAlpha = 1; }
     for (const it of items) {
@@ -127,7 +128,7 @@ export class HeistRenderer {
     for (const q of near) if (q.on > 0.05 && on(q.l.x, q.l.y, 80)) { const c = this.lights.disc(64, q.l.color, 6, 2.2); g.globalAlpha = 0.1 * q.on; g.drawImage(c, round(q.l.x) - 64 - X, round(q.l.y) - 64 - Y); g.drawImage(q.pic.c, q.pic.x - X, q.pic.y - Y); }
     this.fx.glory(g, X, Y, still, 0.45); for (const it of beams) this.beam(g, it.beam, X, Y, it.show * 0.3, HAZE); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     for (const it of items) if (it.actor && this.fx.flash.has(it.id)) { g.globalAlpha = 0.85; g.drawImage(it.s.m, it.dx, it.dy); g.globalAlpha = 1; }
-    this.behind(g, items, X, Y); this.shade(g, sim, p, X, Y, w, h, all ? (opts.sight ? 0.4 : 0) : 1); this.weather.fall(g, this.base, X, Y, w, h, t, still); this.peers(g, sim, X, Y, all); this.fx.over(g, X, Y, w, h, still);
+    this.behind(g, items, X, Y); this.shade(g, sim, p, X, Y, w, h, all ? (opts.sight ? 0.4 : 0) : 1); this.weather.fall(g, this.base, X, Y, w, h, t, still); this.peers(g, sim, X, Y, all); this.fx.over(g, X, Y, w, h, still); if (!opts.senses && opts.blows !== false) this.blows.over(g, items, p, X, Y, t, still);
     this.senses.update(opts.senses, this.dt || 0, still); this.senses.draw(g, this.marks, sim, items, X, Y, w, h, still);
     if (!opts.senses) this.marks.draw(g, this, sim, opts, items.filter((it) => it.actor), X, Y, w, h, Z); if (!opts.senses) this.fx.say(g, X, Y, (q, v, x, y) => this.marks.stamp(q, v, x, y), still, (q, mem) => this.marks.place(q, mem, 20, 4)); if (this.iris < Infinity) this.opening(g, opts.title ? cam.x : p.x, opts.title ? cam.y : p.y - 16, X, Y, w, h, still);
     ctx.imageSmoothingEnabled = false; ctx.drawImage(this.S, -round((cx - X) * Z), -round((cy - Y) * Z), w * Z, h * Z); this.view = { X: cx, Y: cy, Z };
@@ -180,7 +181,13 @@ export class HeistRenderer {
   }
   // Coins and phones, in the air or on the floor.
   tossed(g, K, sim, X, Y, on, t) {
-    for (const q of list(sim.things)) { if (q.state === 'spent' && q.kind !== 'coin' || !on(q.x, q.y, 20)) continue; const x = round(q.x) - X, y = round(q.y - (q.z || 0)) - Y, ringing = q.state === 'ring', j = ringing && floor(t * 30) % 2 ? 1 : 0; g.fillStyle = '#0c0a24'; g.globalAlpha = 0.3; g.fillRect(x - 2, round(q.y) - Y, 5, 2); g.globalAlpha = 1; g.fillStyle = '#1c1024'; if (q.kind === 'coin') { const f = q.state === 'air' ? floor(t * 18) % 4 : 0, k = [2, 1, 0, 1][f]; g.fillRect(x - k - 1, y - 5, k * 2 + 3, 5); g.fillStyle = '#ffc84c'; g.fillRect(x - k, y - 4, k * 2 + 1, 3); g.fillStyle = '#fff4c8'; g.fillRect(x - k, y - 4, 1, 1); K.fillStyle = '#ffffff'; K.globalAlpha = 0.7; K.fillRect(x - k, y - 4, k * 2 + 1, 3); K.globalAlpha = 1; } else { g.fillRect(x - 3 + j, y - 9, 6, 9); g.fillStyle = ringing ? '#9cf0ff' : '#3c74a4'; g.fillRect(x - 2 + j, y - 8, 4, 6); if (ringing) { K.fillStyle = '#ffffff'; K.fillRect(x - 2 + j, y - 8, 4, 6); } } }
+    for (const q of [...list(sim.things), ...list(sim.darts), ...list(sim.shots)]) { if (q.state === 'spent' && q.kind !== 'coin' || !on(q.x, q.y, 20)) continue; if (SHOTS.test(q.kind)) { this.dart(g, K, q, X, Y); continue; } const x = round(q.x) - X, y = round(q.y - (q.z || 0)) - Y, ringing = q.state === 'ring', j = ringing && floor(t * 30) % 2 ? 1 : 0; g.fillStyle = '#0c0a24'; g.globalAlpha = 0.3; g.fillRect(x - 2, round(q.y) - Y, 5, 2); g.globalAlpha = 1; g.fillStyle = '#1c1024'; if (q.kind === 'coin') { const f = q.state === 'air' ? floor(t * 18) % 4 : 0, k = [2, 1, 0, 1][f]; g.fillRect(x - k - 1, y - 5, k * 2 + 3, 5); g.fillStyle = '#ffc84c'; g.fillRect(x - k, y - 4, k * 2 + 1, 3); g.fillStyle = '#fff4c8'; g.fillRect(x - k, y - 4, 1, 1); K.fillStyle = '#ffffff'; K.globalAlpha = 0.7; K.fillRect(x - k, y - 4, k * 2 + 1, 3); K.globalAlpha = 1; } else { g.fillRect(x - 3 + j, y - 9, 6, 9); g.fillStyle = ringing ? '#9cf0ff' : '#3c74a4'; g.fillRect(x - 2 + j, y - 8, 4, 6); if (ringing) { K.fillStyle = '#ffffff'; K.fillRect(x - 2 + j, y - 8, 4, 6); } } }
+  }
+  // A stun dart: a bright bolt with a long blue tail, a glow round it and its shadow on the floor.
+  dart(g, K, q, X, Y) {
+    const v = hypot(q.vx, q.vy) || 1, a = q.vx / v, b = q.vy / v, z = (q.z ?? 16) + 6 * max(0, 1 - (q.t ?? 9) / 8), n = min(44, 6 + (q.t ?? 9) * v / 60), px = (G, i, o, w) => G.fillRect(round(q.x - a * i - b * o) - X - (w >> 1), round(q.y - b * i + a * o - z) - Y - (w >> 1), w, w);
+    g.fillStyle = '#0c0a24'; g.globalAlpha = 0.4; for (let i = 0; i < 12; i++) g.fillRect(round(q.x - a * i) - 1 - X, round(q.y - b * i) - Y, 3, 2);
+    for (const G of [g, K]) { G.globalAlpha = 0.5; G.fillStyle = '#4aa8ff'; for (let i = -2; i < 10; i += 2) px(G, i, 0, 7); for (let i = n; i > 0; i--) { const u = i / n; G.globalAlpha = u > 0.7 ? 0.45 : u > 0.4 ? 0.75 : 1; G.fillStyle = u < 0.3 ? '#a8ecff' : '#4aa8ff'; px(G, i, 0, u < 0.35 ? 3 : u < 0.7 ? 2 : 1); if (i % 7 < 2 && u > 0.2) px(G, i, sin(i * 0.9 + this.time * 40) * 3, 1); } G.globalAlpha = 1; G.fillStyle = '#ffffff'; for (let i = -4; i < 7; i++) px(G, i, 0, i < -1 ? 1 : 2); }
   }
   door(items, q, sim, on) {
     const { d, wide } = q, x = (d.a[0] + d.b[0]) / 2, y = (d.a[1] + d.b[1]) / 2; if (!on(x, y, 80)) return; const live = list(sim.doors)[d.id] || d, step = round(q.open * 10), locked = (live.locked ?? !!d.lock) && q.open < 0.1, lamp = locked ? (d.lock === 'key' ? 'amber' : 'red') : 'green', T = this.T;
@@ -196,7 +203,7 @@ export class HeistRenderer {
   peek(sim, p) { const h = list(sim.hides)[p.hide], q = h && (this.byProp.get(h.prop) || h); if (!q) return null; const it = this.byProp.get(h.prop), y = it ? south(it, it.x) : q.y + 8, shut = this.time % 3.4 < 0.12, z = it ? round(it.tallness * 0.62) : 14; return { x: q.x, y: y + 0.6, at: y - z, s: this.model(`eyes${shut}`, () => ({ render: () => { const px = new Uint32Array(77), gl = new Uint32Array(77); for (let y = 0; y < 7; y++) for (let x = 0; x < 11; x++) if ((y > 0 && y < 6) || (x > 0 && x < 10)) px[y * 11 + x] = 0xff2a0e12; for (const x of [2, 3, 7, 8]) for (let y = shut ? 4 : 2; y < 5; y++) px[y * 11 + x] = gl[y * 11 + x] = 0xffd0fa93; return { w: 11, h: 7, ox: -5, oy: -3, px, glow: gl.map((v) => (v ? 0xffffffff : 0)) }; } })) }; }
   actor(a, me, sim) {
     const id = me ? 'player' : a.id, w = this.walk.get(id) || { d: 0, since: 0, show: 1 }, kind = me ? 'runner' : a.kind, t = this.time; if (a.gone || a.hide >= 0) return me ? this.peek(sim, a) : null; if (!me && w.show < 0.02) return null;
-    const D = this.actors.design(kind, id), pose = a.pose || 'idle', f = this.actors.tick(pose, t - w.since, w.d), look = pose === 'walk' || pose === 'run' ? a.facing : a.facing + (a.glance || 0), dir = dirOf(look), s = this.actors.frame(D, pose, dir, f, me ? 'calm' : bearingOf(a.mood), me ? null : this.actors.held(kind, pose));
+    const D = this.actors.design(kind, id), blow = me ? null : blowOf(a, t - w.since, sim.tick), pose = me ? a.pose || 'idle' : this.blows.pose(a), f = blow && blow.left > 0 ? min(5, floor(blow.k * 6)) : this.actors.tick(pose, t - w.since, w.d), look = pose === 'walk' || pose === 'run' ? a.facing : a.facing + (a.glance || 0), dir = dirOf(look), s = this.actors.frame(D, pose, dir, f, me ? 'calm' : bearingOf(a.mood), me ? null : this.actors.held(kind, pose, a.mood === 'hunting'));
     const it = { actor: a, id, x: a.x, y: a.y, s, show: me ? 1 : w.show, r: (D.shoulder || 5) + 3.4, air: kind === 'drone' && !a.down };
     if (me) { const n = s.anchors.neck || [0, -26]; if (this.scarfT !== t) { this.scarf.update(this.scarfT ? min(0.05, t - this.scarfT) : 0.016, a.x + n[0], a.y, -n[1], a.vx || 0, a.vy || 0); this.scarfT = t; } it.scarf = list(sim.actors).some((q) => q.mood === 'hunting' && !q.gone && !q.down) ? SCARF.hunted : (a.heat ?? 0) > 0.12 || a.seen ? SCARF.seen : SCARF.hidden; if (pose === 'dash' && (!this.ghosts.length || t - this.ghosts.at(-1).t > 0.045)) this.ghosts.push({ m: s.m, x: round(a.x) - s.ox, y: round(a.y) - s.oy, t }); }
     else if (!a.down && a.mode !== 'sleep') { const hot = a.mood === 'hunting', warm = a.awareness > 0.05, eyes = a.facing + (a.glance || 0); if (LENS[kind] || warm) it.beam = { x: a.x + cos(eyes) * 7, y: a.y + sin(eyes) * 7, facing: eyes, half: a.fov || 0.62, R: round((a.range || 190) / 8) * 8, color: hot ? '#ff8a70' : warm ? '#ffd884' : kind === 'drone' ? '#8cf0ff' : '#fff0cc', power: LENS[kind] ? 1 : 0.4 }; }

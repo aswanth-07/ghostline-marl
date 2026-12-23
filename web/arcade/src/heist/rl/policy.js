@@ -1,6 +1,7 @@
 // A trained agent in the browser or Node: the small network that
 // src/ghostline/heist/net.py exports, run on the same observation.
-import { HeistEnv, MASK_SIZE, OBS_SIZE } from './env.js';
+import { MASK_SIZE } from './env.js';
+import { OBS_SIZE } from './observe.js';
 
 const half = (h) => { const e = (h >> 10) & 31, f = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? f * 2 ** -24 : (1024 + f) * 2 ** (e - 25)); };
 function decode(text, size) { const b = typeof Buffer !== 'undefined' ? Buffer.from(text, 'base64') : Uint8Array.from(atob(text), (c) => c.charCodeAt(0)), out = new Float32Array(size); for (let i = 0; i < size; i++) out[i] = half(b[2 * i] | (b[2 * i + 1] << 8)); return out; }
@@ -23,4 +24,3 @@ export class Policy {
     return this.forward(this.obs, this.mask).map((p) => { if (!random) { let b = 0; for (let k = 1; k < p.length; k++) if (p[k] > p[b]) b = k; return b; } let u = random(); for (let k = 0; k < p.length; k++) { u -= p[k]; if (u < 0) return k; } return p.length - 1; });
   }
 }
-export { HeistEnv };

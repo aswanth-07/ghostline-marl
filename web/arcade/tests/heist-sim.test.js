@@ -8,12 +8,15 @@ import { HeistSim, PACE, tuningFor } from '../src/heist/sim/index.js';
 import { makeBot } from '../src/heist/sim/bots.js';
 import { setRoomLight } from '../src/heist/sim/building.js';
 import { addPerson } from '../src/heist/sim/people.js';
+import { blow as strikeWith } from '../src/heist/sim/mind.js';
 import { sight } from '../src/heist/sim/senses.js';
 import { TUNING_KEYS } from '../src/heist/sim/tuning.js';
 
 const IDLE = { moveX: 0, moveY: 0, sneak: false, dash: false, interact: false, tool: null, aimX: 0, aimY: 0 };
 const press = (o) => ({ ...IDLE, ...o });
-const night = (d = 3, seed = 5, options = {}) => new HeistSim(sampleLevel(seed, d), { difficulty: d, seed, ...options });
+// Drawing the sample building takes far longer than playing in it, so each is drawn once.
+const PLANS = new Map(), plan = (seed, d) => { const k = `${seed}/${d}`; if (!PLANS.has(k)) PLANS.set(k, sampleLevel(seed, d)); return structuredClone(PLANS.get(k)); };
+const night = (d = 3, seed = 5, options = {}) => new HeistSim(options.plan || plan(seed, d), { difficulty: d, seed, ...options });
 const empty = (d = 3, seed = 5) => night(d, seed, { people: 0, cameras: 0 });
 const put = (sim, x, y, facing = 0) => { Object.assign(sim.player, { x, y, vx: 0, vy: 0, facing }); sim.player.room = sim.world.roomAt(x, y); };
 function run(sim, input, ticks, seen = []) { for (let i = 0; i < ticks && !sim.done; i++) { sim.step(typeof input === 'function' ? input(i) : input); for (const e of sim.events) seen.push({ ...e }); } return seen; }
@@ -77,11 +80,51 @@ test('people see what is in front of them, in the light, and not through walls',
   put(sim, 670, 690); a.x = 400; a.y = 700; assert.equal(sight(sim, a), 0, 'a wall is a wall');
   put(sim, 300, 800); a.x = 200; a.y = 800; sim.player.hidden = true; assert.equal(sight(sim, a), 0, 'nobody sees into a locker');
 });
-test('being seen takes a moment, and starts with a word, not a sprint', () => {
-  const sim = empty(3); lamps(sim); put(sim, 290, 760); const a = person(sim, 'guard', 200, 760, 0); let first = -1, sure = -1, ran = -1;
-  for (let i = 0; i < 400 && ran < 0; i++) { sim.step(IDLE); if (a.mode === 'routine') watch(a, 200, 760); if (first < 0 && a.awareness > 0.05) first = i; if (sure < 0 && a.awareness >= 1) sure = i; if (sure >= 0 && ran < 0 && a.mode === 'pursue') ran = i; }
-  assert.ok(sure - first > 0.35 * HZ, `sure after ${(sure - first) / HZ} s`);
-  assert.ok(ran < 0 || ran - sure > 0.4 * HZ, `ran after ${(ran - sure) / HZ} s`);
+test('being seen takes a moment, and starts with a word, then a sprint', () => {
+  const sim = empty(3); lamps(sim); put(sim, 330, 760); const a = person(sim, 'guard', 200, 760, 0); a.armed = false; let first = -1, sure = -1, ran = -1, word = false;
+  for (let i = 0; i < 400 && ran < 0; i++) { sim.step(IDLE); if (sim.events.some((e) => e.type === 'spot')) word = true; if (first < 0 && a.awareness > 0.05) first = i; if (sure < 0 && a.awareness >= 1) sure = i; if (sure >= 0 && ran < 0 && a.mode === 'pursue') ran = i; }
+  assert.ok(sure - first > 0.25 * HZ, `sure after ${(sure - first) / HZ} s`); assert.ok(word, 'they shout');
+  assert.ok(ran - sure > 0.2 * HZ && ran - sure < 0.8 * HZ, `ran ${(ran - sure) / HZ} s after being sure`);
+});
+
+// ---------------------------------------------------------------- blows
+// Somebody stands in plain view of a guard at the same distance every time.
+const meeting = (d, gap, seed, kind = 'guard') => {
+  const sim = night(d, seed, { people: 0, cameras: 0, plan: plan(5, 3) }); lamps(sim); put(sim, 180 + gap, 760); const a = person(sim, kind, 180, 760, 0); a.armed = false; a.careful = a.curious = 0.5; const o = { react: NaN, sure: NaN, tries: NaN, lands: NaN, warned: Infinity };
+  for (let i = 0; i < HZ * 12 && !(o.lands >= 0); i++) { if (a.mode === 'routine') watch(a, 180, 760); sim.step(IDLE); const t = i / HZ; if (!(o.react >= 0) && a.mode !== 'routine') o.react = t; if (!(o.sure >= 0) && a.awareness >= 1) o.sure = t; for (const e of sim.events) { if (e.type === 'windup') o.from = t; if (e.type === 'strike' && !(o.tries >= 0)) o.tries = t; if (e.type === 'hit') { o.lands = t; o.warned = t - o.from; } } }
+  return o;
+};
+test('turning the dial up never makes anybody slower to see you, reach you or hit you', () => {
+  for (const gap of [95, 130]) {
+    let last = null; for (const d of [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6]) {
+      const sum = { react: 0, sure: 0, tries: 0, lands: 0 }, n = 12; for (let s = 1; s <= n; s++) { const o = meeting(d, gap, s); for (const k in sum) sum[k] += o[k] / n; assert.ok(o.warned >= 0.28, `only ${o.warned} s of warning at ${d}`); }
+      for (const k in sum) assert.ok(sum[k] >= 0, `${k} never happened at ${d}, ${gap} away`);
+      if (process.env.SHOW) console.log(gap, d, ...Object.values(sum).map((v) => v.toFixed(2)));
+      if (last) for (const k in sum) assert.ok(sum[k] <= last[k] + 0.06, `${k}: ${sum[k].toFixed(2)} s at ${d}, ${last[k].toFixed(2)} s below it, ${gap} away`); last = sum;
+    }
+    assert.ok(last.lands < 2.4, `hit after ${last.lands} s at the top`);
+  }
+});
+test('walking away does not save you, at any setting', () => {
+  for (const d of [1, 3, 6]) { let hits = 0; for (let s = 1; s <= 6; s++) { const sim = night(d, s, { people: 0, cameras: 0, plan: plan(5, 3) }); lamps(sim); put(sim, 330, 760); const a = person(sim, 'guard', 210, 760, 0); a.armed = false; for (let i = 0; i < HZ * 14 && !sim.stats.hits; i++) { if (a.mode === 'routine') watch(a, 210, 760); const h = Math.floor(i / 150) % 2 ? -1 : 1; sim.step(press(a.awareness >= 1 ? { moveX: h, moveY: Math.sin(i / 60) } : {})); } hits += sim.stats.hits; } assert.ok(hits >= 4, `${hits} of 6 at ${d}`); }
+});
+const faceOff = (blow, gap = 34, d = 3) => { const sim = empty(d); lamps(sim); put(sim, 200 + gap, 760); const a = person(sim, 'guard', 200, 760, 0); Object.assign(a, { awareness: 1, sees: true, seenT: 0, fx: 200 + gap, fy: 760 }); strikeWith(sim, a, blow, 'got you'); return { sim, a }; };
+test('a blow says what it is and when, and a dash at the right moment goes through it', () => {
+  const { sim, a } = faceOff('swing'); sim.step(IDLE); assert.equal(a.attack, 'swing'); assert.ok(a.attackIn > 0.3 && a.attackFor >= a.attackIn && a.attackReach > 40 && a.attackArc > 0.5);
+  while (a.attackIn > 0.04) sim.step(IDLE); sim.player.energy = 0.5; const seen = run(sim, (i) => press({ moveY: 1, dash: i === 0 }), 30);
+  assert.equal(sim.player.health, 3); assert.ok(seen.some((e) => e.type === 'near_miss' && e.text === 'slip')); assert.ok(sim.player.energy > 0.45, 'and you have your breath back'); assert.equal(a.pose, 'stunned'); assert.equal(a.attack, '');
+  const b = faceOff('swing'); run(b.sim, IDLE, 60); assert.equal(b.sim.player.health, 2, 'standing still costs a heart');
+});
+test('a stun dart takes your legs, not a heart, and a wall stops it', () => {
+  const { sim } = faceOff('aim', 130); const seen = run(sim, IDLE, 90); assert.ok(seen.some((e) => e.type === 'hit' && e.text === 'dart')); assert.equal(sim.player.health, 3); assert.ok(sim.player.slow > 0 || sim.player.stagger > 0); assert.equal(sim.shots.length, 0);
+  const w = faceOff('aim', 130); while (!w.sim.shots.length) w.sim.step(IDLE); put(w.sim, 1000, 820); run(w.sim, IDLE, 60); assert.equal(w.sim.shots.length, 0, 'it is gone'); assert.equal(w.sim.stats.zaps, 0);
+});
+test('nobody stands on top of you', () => {
+  const sim = empty(3); put(sim, 300, 760); const a = person(sim, 'guard', 302, 761, 0); sim.step(IDLE); run(sim, IDLE, 12); assert.ok(Math.hypot(a.x - sim.player.x, a.y - sim.player.y) >= 15);
+});
+test('out of sight a heart comes back, being hunted it does not', () => {
+  const sim = empty(1); sim.player.health = 1; run(sim, IDLE, HZ * 50); assert.ok(sim.player.health > 1);
+  const { sim: s2 } = faceOff('swing', 34, 1); s2.player.health = 2; s2.player.mend = 0.99; run(s2, IDLE, 20); assert.ok(s2.player.health <= 2);
 });
 test('out of sight, nobody knows where you are any more', () => {
   const sim = empty(4); lamps(sim); put(sim, 290, 760); const a = person(sim, 'guard', 200, 760, 0); for (let i = 0; i < 300 && a.awareness < 1; i++) { if (a.mode === 'routine') watch(a, 200, 760); sim.step(IDLE); }
@@ -112,13 +155,15 @@ test('one missing key is odd, not proof, and the building calms down again', () 
 });
 
 // ---------------------------------------------------------------- the job
-test('keys in any order, then the vault, then any way out', () => {
+test('keys in any order, then the vault, then a way out across the building', () => {
   for (const order of [[0, 1], [1, 0]]) {
     const sim = empty(3), keys = sim.objectives.filter((o) => o.kind === 'key'); const take = (o) => { put(sim, o.x, o.y + 4); return run(sim, press({ interact: true }), HZ * 14); };
     const v = sim.vault; take(v); assert.equal(sim.goal.vault, false, 'the vault wants its keys first'); run(sim, IDLE, 2);
     for (const i of order) { const e = take(keys[i]); assert.ok(has(e, 'key')); run(sim, IDLE, 2); } assert.equal(sim.goal.keys, 2); assert.equal(sim.exits.some((e) => e.open), false);
-    const e = take(v); assert.ok(has(e, 'vault_open')); assert.ok(sim.exits.every((x) => x.open)); run(sim, IDLE, HZ * 12); assert.equal(sim.alarm.phase, 3, 'the building wakes up');
-    const out = sim.exits[order[0]]; put(sim, out.x, out.y); run(sim, IDLE, 2); assert.equal(sim.outcome, 'escaped'); assert.equal(sim.done, true); assert.ok(sim.score > 1000);
+    const e = take(v); assert.ok(has(e, 'vault_open')); const ways = sim.exits.filter((x) => x.open), gap = (x) => Math.hypot(x.x - v.x, x.y - v.y); assert.ok(ways.length > 0);
+    for (const x of sim.exits) if (!x.open) { assert.ok(ways.some((y) => gap(y) > gap(x)), 'only a nearer door may stay shut'); put(sim, x.x, x.y); run(sim, IDLE, 2); assert.equal(sim.done, false, 'a sealed door is no way out'); }
+    put(sim, v.x, v.y + 4); run(sim, IDLE, HZ * 12); assert.equal(sim.alarm.phase, 3, 'the building wakes up');
+    const out = ways[order[0] % ways.length]; put(sim, out.x, out.y); run(sim, IDLE, 2); assert.equal(sim.outcome, 'escaped'); assert.equal(sim.done, true); assert.ok(sim.score > 1000);
   }
 });
 test('letting go of the vault keeps the work you did', () => {
@@ -170,6 +215,19 @@ test('whole nights: known events only, everyone stands on the floor, and they en
     }
     assert.ok(['escaped', 'caught', 'timeout'].includes(sim.outcome)); assert.ok(sim.time <= sim.T.shift + 1); assert.ok(modes.has('routine'));
   }
+});
+test('a duct takes time, hides you, and comes out where it says', () => {
+  const sim = empty(3); if (!sim.vents.length) { const at = (i) => { const h = sim.world.heart[i]; return { x: h.x, y: h.y, outX: h.x, outY: h.y }; }; sim.vents.push({ id: 0, to: 1, ...at(0) }, { id: 1, to: 0, ...at(2) }); }
+  const v = sim.vents[0], out = sim.vents[v.to]; put(sim, v.outX, v.outY); for (let i = 0; i < 90 && !sim.player.duct; i++) sim.step(press({ interact: true })); assert.ok(sim.player.duct, 'in it'); assert.equal(sim.player.hidden, true);
+  let t = 0; while (sim.player.duct && t < HZ * 6) { sim.step(press({ interact: true })); t++; } assert.ok(t > HZ * 0.8 && t < HZ * 5, `${t} ticks inside`); assert.equal(sim.player.hidden, false); assert.ok(Math.hypot(sim.player.x - out.outX, sim.player.y - out.outY) < 24);
+});
+test('nobody stands at a door all night', () => {
+  let breaks = 0, posts = 0, back = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const sim = night(6, seed, { cameras: 0 }), at = sim.actors.filter((a) => a.kind === 'sentry').map((a) => ({ a, h: sim.level.spots[a.home], away: false })); posts += at.length;
+    for (let i = 0; i < HZ * 150; i++) { sim.player.hidden = true; sim.step(IDLE); if (i % 30 === 0) for (const q of at) { const far = Math.hypot(q.a.x - q.h.x, q.a.y - q.h.y); if (!q.away && far > 90) { q.away = true; breaks++; } else if (q.away && far < 20) { q.away = false; back++; } } }
+  }
+  assert.ok(posts > 0 && breaks > 0 && back > 0, `${posts} doors, ${breaks} breaks, ${back} returns`);
 });
 test('left alone, the night goes on without you', () => {
   const sim = night(3, 8, { cameras: 0 }); sim.player.hidden = true; const from = sim.actors.map((a) => [a.x, a.y]), events = []; let chats = 0;

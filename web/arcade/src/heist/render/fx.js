@@ -11,7 +11,7 @@ const BREAK = Array.from({ length: 64 }, (_, i) => hash2(i, 9, 31)); // where a 
 
 export class Effects {
   constructor(lights) { this.lights = lights; this.reset(null); }
-  reset(T) { this.bits = []; this.rings = []; this.rays = []; this.flares = []; this.words = []; this.flash = new Map(); this.kick = 0; this.push = this.shine = null; this.wave = null; this.t = 0; this.n = 0; this.T = T; this.focus = null; this.heard = []; if (T) { const F = T.floor.stone, P = ramp(T.prop.white), S = ramp(T.prop.screen); this.dust = [css(F[4]), css(F[3])]; this.glass = [css(P[4]), css(S[3]), css(P[3])]; } }
+  reset(T) { this.bits = []; this.rings = []; this.rays = []; this.flares = []; this.words = []; this.flash = new Map(); this.kick = 0; this.push = this.shine = null; this.wave = null; this.t = 0; this.n = 0; this.T = T; this.focus = null; this.heard = []; this.darts = new Map(); this.p = null; this.hp = undefined; if (T) { const F = T.floor.stone, P = ramp(T.prop.white), S = ramp(T.prop.screen); this.dust = [css(F[4]), css(F[3])]; this.glass = [css(P[4]), css(S[3]), css(P[3])]; } }
   rnd(a = 1, b) { const v = hash2(this.n++, 77, 5); return b === undefined ? v * a : a + v * (b - a); }
   bit(o) { if (this.bits.length > MOST) this.bits.shift(); this.bits.push({ z: 0, vx: 0, vy: 0, vz: 0, g: 0, t: 0, life: 0.5, drag: 2, ...o }); }
   puff(x, y, n, speed, dir, spread = PI) { for (let i = 0; i < n; i++) { const a = dir === undefined ? this.rnd(TAU) : dir + this.rnd(-spread, spread) / 2, v = speed * this.rnd(0.35, 1); this.bit({ k: 'puff', x: x + this.rnd(-3, 3), y: y + this.rnd(-2, 2), z: this.rnd(0, 3), vx: cos(a) * v, vy: sin(a) * v, vz: this.rnd(6, 20), drag: 5, life: this.rnd(0.28, 0.56), size: this.rnd(2, 4.4), c: this.dust[i & 1] }); } }
@@ -56,11 +56,21 @@ export class Effects {
         case 'escape': this.ring(x, y, 6, 150, 0.9, '#4ff0b8', { wide: 3 }); this.twinkles(x, y, 18, 22, 44, MINT); this.flare(x, y, 160, 1, '#4ff0b8', 1.2); this.coins(x, y, 30, 16, 120); this.papers(x, y, 14); this.shine = { x, y: y - 20, t: 0, life: 2.6 }; break;
         case 'spot': this.ring(x, y, 6, 42, 0.32, '#ff5a68', { wide: 2 }); this.burst(x, y - 46, 9, 9, 25, 0.3, '#ff8a80', { wide: 2, from: PI * 0.96, sweep: PI * 1.08, turn: 0 }); this.kick = max(this.kick, 0.2); break;
         case 'radio': this.ring(x, y - 42, 3, 13, 0.6, '#9cd8ff', { dash: 2, air: 1 }); this.ring(x, y - 42, 1, 9, 0.8, '#9cd8ff', { dash: 2, air: 1 }); break;
-        case 'windup': this.ring(x, y, 34, 8, 0.24, '#ff8a70', { dash: 2 }); break;
-        case 'strike': this.puff(x, y, 6, 70); this.arcs(x, y, sim, e.id); break;
-        case 'hit': { this.flash.set('player', 0.16); const a = sim?.actors?.find((q) => q.id === e.id), d = a ? hypot(x - a.x, y - a.y) || 1 : 1; if (a) this.push = [((x - a.x) / d) * 10, ((y - a.y) / d) * 10]; this.sparks(x, y, 22, 16, 170, ROSE); this.burst(x, y - 20, 10, 8, 32, 0.24, '#fff0e8', { wide: 2 }); this.flare(x, y, 60, 0.2, '#ff6070', 1.2); this.ring(x, y, 4, 46, 0.3, '#ff9c98', { wide: 2 }); this.kick = max(this.kick, 0.6); break; }
+        case 'windup': this.flare(x, y, 44, 0.3, e.text === 'aim' ? '#5ab4ff' : '#ff8a50', 0.8); break;
+        case 'strike': {
+          const a = sim?.actors?.find((q) => q.id === e.id), dir = a?.facing || 0; this.kick = max(this.kick, 0.12);
+          if (e.text === 'aim') { const c = cos(dir) * 17, s = sin(dir) * 10; this.flare(x + c, y + s, 76, 0.16, '#8cd8ff', 1.3); this.burst(x + c, y + s - 22, 7, 3, 24, 0.16, '#e8faff', { from: dir - 0.7, sweep: 1.4, turn: 0, wide: 2 }); this.sparks(x + c, y + s, 22, 9, 190, ICE, dir); this.puff(x + c, y + s, 4, 60, dir, 1); break; }
+          if (e.text === 'lunge' || e.text === 'leap') this.puff(x, y, 10, 150, dir + PI, 1.3); else this.puff(x, y, 8, 80); this.flare(x, y, 60, 0.16, '#ffd0a0'); break;
+        }
+        case 'hit': {
+          this.words = this.words.filter((q) => q.t > 0.3 || !/Dodged|Perfect/.test(q.text)); // it was not, after all
+          if (e.text === 'dart') { // no heart lost, but the legs go numb
+            let b = null, m = 90; for (const [id, q] of this.darts) { const d = hypot(q.x - x, q.y - y); if (d < m) { m = d; b = id; } } const q = this.darts.get(b), v = q ? hypot(q.vx, q.vy) || 1 : 1; if (q) { this.push = [q.vx / v * 6, q.vy / v * 6]; this.darts.delete(b); }
+            this.flash.set('player', 0.2); this.sparks(x, y, 20, 22, 190, ICE); this.burst(x, y - 18, 9, 7, 34, 0.22, '#e8faff', { wide: 2 }); this.ring(x, y, 4, 44, 0.34, '#7cd8ff', { wide: 2 }); this.flare(x, y, 80, 0.26, '#7cc8ff', 1.3); this.word(x, y - 48, 'Stunned', '#a8ecff', null); this.kick = max(this.kick, 0.34); break;
+          }
+          this.flash.set('player', 0.16); const a = sim?.actors?.find((q) => q.id === e.id), d = a ? hypot(x - a.x, y - a.y) || 1 : 1; if (a) this.push = [((x - a.x) / d) * 10, ((y - a.y) / d) * 10]; this.sparks(x, y, 22, 16, 170, ROSE); this.burst(x, y - 20, 10, 8, 32, 0.24, '#fff0e8', { wide: 2 }); this.flare(x, y, 60, 0.2, '#ff6070', 1.2); this.ring(x, y, 4, 46, 0.3, '#ff9c98', { wide: 2 }); this.kick = max(this.kick, 0.6); break; }
         case 'caught': this.kick = max(this.kick, 0.5); this.flash.set('player', 0.2); break;
-        case 'near_miss': { const w = { behind: 'Unseen', locker: 'Phew', dodge: 'Dodged', burst: 'Got away' }[e.text]; if (w) this.word(x, y - 48, w, '#b0ffe0', null); this.twinkles(x, y, 24, 6, 14, MINT); this.ring(x, y, 8, 34, 0.36, '#4ff0b8', { wide: 2 }); break; }
+        case 'near_miss': { const w = { behind: 'Unseen', locker: 'Phew', dodge: 'Dodged', burst: 'Got away', slip: 'Perfect' }[e.text]; if (this.words.some((q) => q.text === 'Perfect' && q.t < 0.5)) break; if (e.text === 'slip') { this.burst(x, y - 16, 12, 10, 38, 0.24, '#e8fff6', { wide: 2 }); this.ring(x, y, 6, 60, 0.4, '#ffffff', { dash: 3, wide: 2 }); this.flare(x, y, 80, 0.24, '#8cffd8', 1.2); this.kick = max(this.kick, 0.16); } if (w) this.word(x, y - 48, w, '#b0ffe0', null); this.twinkles(x, y, 24, 6, 14, MINT); this.ring(x, y, 8, 34, 0.36, '#4ff0b8', { wide: 2 }); break; }
         case 'camera_notice': this.ring(x, y - 38, 3, 16, 0.4, '#ffb43c', { air: 1 }); break;
         case 'camera_lock': this.ring(x, y - 38, 3, 26, 0.5, '#ff4a5c', { air: 1, wide: 2 }); this.flare(x, y, 60, 0.4, '#ff4a5c'); this.burst(x, y - 38, 8, 8, 22, 0.3, '#ff8a80'); break;
         case 'alarm_up': case 'lockdown': { const heavy = e.type === 'lockdown' || e.id >= 2; if (heavy) { this.wave = { x, y, t: 0 }; this.kick = max(this.kick, 0.45); } break; }
@@ -69,14 +79,19 @@ export class Effects {
       }
     }
   }
-  // the sweep of a baton, as a short bright crescent
-  arcs(x, y, sim, id) { const a = sim?.actors?.find((q) => q.id === id); this.rings.push({ x, y: y - 16, r0: 16, r1: 27, life: 0.17, t: 0, color: '#fff4e0', dash: 0, wide: 3, air: 1, from: (a?.facing || 0) - 1.1, to: (a?.facing || 0) + 1.1 }); }
   // small things that happen without an event: scuffs of someone running, steam, embers
   trail(x, y, vx, vy, fast) { if (this.rnd() < fast) this.bit({ k: 'puff', x: x - vx * 0.03 + this.rnd(-3, 3), y: y - vy * 0.03, z: 1, vx: -vx * 0.12, vy: -vy * 0.12, vz: this.rnd(4, 14), drag: 5, life: this.rnd(0.2, 0.42), size: this.rnd(1.6, 3), c: this.dust[1] }); }
   steam(x, y, z) { this.bit({ k: 'wisp', x: x + this.rnd(-1, 1), y, z, vx: this.rnd(-3, 5), vz: this.rnd(9, 15), drag: 0.4, life: this.rnd(0.7, 1.2), size: 1.5 }); }
 
+  // Nothing tells where a dart ends, so they are followed from picture to picture.
+  follow(shots) {
+    const now = new Map(); for (const s of shots) { const w = this.darts.get(s.id); now.set(s.id, { x: s.x, y: s.y, z: s.z ?? 16, vx: s.vx, vy: s.vy }); if (w && (w.x !== s.x || w.y !== s.y)) this.bit({ k: 'spark', x: s.x - s.vx * 0.03, y: s.y - s.vy * 0.03, z: (s.z ?? 16) + this.rnd(-2, 2), vx: s.vx * 0.06 + this.rnd(-26, 26), vy: s.vy * 0.06 + this.rnd(-26, 26), vz: this.rnd(-10, 30), g: 120, life: this.rnd(0.16, 0.4), colors: ICE }); }
+    for (const [id, q] of this.darts) if (!now.has(id)) { const back = Math.atan2(-q.vy, -q.vx); this.sparks(q.x, q.y, q.z, 8, 110, ICE, back); this.burst(q.x, q.y - q.z, 6, 2, 12, 0.18, '#c8f4ff', { from: back - 1.2, sweep: 2.4, turn: 0 }); this.flare(q.x, q.y, 34, 0.16, '#7cc8ff'); }
+    this.darts = now;
+  }
+
   update(dt, p) {
-    this.t += dt; if (this.shine && (this.shine.t += dt) > this.shine.life) this.shine = null; const keep = (q) => { q.t += dt; return q.t < q.life; };
+    this.t += dt; this.p = p; if (p) { if (p.health > this.hp) { this.twinkles(p.x, p.y, 18, 12, 18, MINT); this.ring(p.x, p.y, 4, 40, 0.5, '#4ff0b8', { wide: 2 }); this.word(p.x, p.y - 48, 'Heart back', '#b0ffe0', null); } this.hp = p.health; } if (this.shine && (this.shine.t += dt) > this.shine.life) this.shine = null; const keep = (q) => { q.t += dt; return q.t < q.life; };
     for (const b of this.bits) { if (b.t < 0) continue; if (b.k === 'home' && b.t > b.late && p) { const ex = p.x - b.x, ey = p.y - b.y, ez = 18 - b.z, d = hypot(ex, ey, ez), v = 160 + (b.t - b.late) * 1500; if (d < 9) { b.t = b.life; continue; } b.vx = ex / d * v; b.vy = ey / d * v; b.vz = ez / d * v; } const k = Math.exp(-b.drag * dt); b.vx *= k; b.vy *= k; b.vz -= b.g * dt; if (b.k === 'paper') { b.vx += cos(this.t * 5 + b.phase) * 90 * dt; if (b.vz < -16) b.vz = -16; } else if (!b.g) b.vz *= k; const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt; if (b.bounce && this.floor && this.floor(b.x, b.y) && !this.floor(nx, ny)) { b.vx *= -0.4; b.vy *= -0.4; } else { b.x = nx; b.y = ny; } b.z += b.vz * dt; if (b.z < 0) { b.z = 0; if (b.bounce && b.vz < -30) b.vz *= -b.bounce; else { b.vz = 0; b.g = 0; b.vx *= 0.2; b.vy *= 0.2; } } }
     this.bits = this.bits.filter(keep); this.rings = this.rings.filter(keep); this.rays = this.rays.filter(keep); this.flares = this.flares.filter(keep); this.words = this.words.filter(keep); this.heard = this.heard.filter((q) => (q.t += dt) < 0.5);
     for (const [id, v] of this.flash) if (v - dt <= 0) this.flash.delete(id); else this.flash.set(id, v - dt); if (this.wave && (this.wave.t += dt) > 1.6) this.wave = null; if (this.focus && (this.focus.t -= dt) <= 0) this.focus = null;
@@ -102,6 +117,9 @@ export class Effects {
   }
   // Bright bits, rings on the floor and words, drawn after it.
   over(g, X, Y, w, h, still) {
+    if (this.p?.slow > 0) { // little bolts run round legs that a dart has numbed
+      const step = still ? 3 : floor(this.t * 16); for (let i = 0; i < 4; i++) { let a = hash2(step, i, 4) * TAU, r = 7, z = 2 + hash2(i, step, 6) * 15; for (let j = 0; j < 5; j++) { const b = a + (hash2(step + j, i, 8) - 0.5) * 1.5, s = 10 + hash2(j, step + i, 9) * 3, x0 = this.p.x + cos(a) * r, y0 = this.p.y + sin(a) * r * 0.6 - z, z1 = z + (hash2(i, step + j, 5) - 0.4) * 7, x1 = this.p.x + cos(b) * s, y1 = this.p.y + sin(b) * s * 0.6 - z1; for (let k = 0; k < 6; k++) { g.fillStyle = k + j < 5 ? '#ffffff' : '#7cd8ff'; g.fillRect(round(x0 + (x1 - x0) * k / 6) - X, round(y0 + (y1 - y0) * k / 6) - Y, 1, 1); } a = b; r = s; z = z1; } }
+    }
     for (const q of this.rings) {
       const u = q.t / q.life, r = q.r0 + (q.r1 - q.r0) * (1 - (1 - u) ** 2.4), x = q.x - X, y = q.y - Y; if (x < -r - 4 || y < -r - 4 || x > w + r + 4 || y > h + r + 4) continue; g.globalAlpha = (u < 0.45 ? 1 : u < 0.72 ? 0.6 : 0.3) * (q.soft || 0.85); g.fillStyle = q.color;
       const from = q.from ?? 0, sweep = (q.to ?? TAU) - from, n = max(8, round(abs(sweep) * r * 1.1)), wide = max(1, round(q.wide * (1 - u * 0.7))); for (let i = 0; i < n; i++) { if (q.dash ? floor(i / q.dash) % 2 : u > 0.3 && BREAK[(i >> 2) & 63] < (u - 0.3) * 1.5) continue; const a = from + (i / n) * sweep; g.fillRect(round(x + cos(a) * r), round(y + sin(a) * r), wide, wide); }

@@ -44,6 +44,9 @@ export class Plan {
     return cells;
   }
 
+  // Pull the drawing out along one direction: circles become ovals. Only ever
+  // longer, so no corridor gets narrower.
+  stretch(a, k) { if (k !== 1) { const c = Math.cos(a), s = Math.sin(a), m = k - 1; this.transform(([x, y]) => { const d = (x * c + y * s) * m; return [x + c * d, y + s * d]; }); } }
   // Move, turn or mirror everything drawn so far.
   transform(f, flip = false) {
     const map = (loop) => { const l = loop.map(f); return flip ? l.reverse() : l; }, done = new Map();
@@ -107,7 +110,7 @@ export function heart(p) {
 
 // ------------------------------------------------------------------ openings
 export class Doors {
-  constructor(plan) { this.plan = plan; this.list = []; this.panes = []; this.r = plan.r.fork('doors'); }
+  constructor(plan) { this.plan = plan; this.list = []; this.panes = []; this.ways = []; this.r = plan.r.fork('doors'); }
   // Is there another opening of these two rooms right beside this one?
   crowded(a, b, p0, p, p1, gap) {
     for (const list of [this.list, this.panes]) for (const o of list) {
@@ -118,6 +121,17 @@ export class Doors {
       for (const q of [p0, p, p1]) for (const u of [o.p0, o.at, o.p1]) if (dist(q, u) < gap) return true;
     }
     return false;
+  }
+  // Cut an opening, unless in some tight corner it would run into another one.
+  cut(run, s0, s1, o) {
+    const cut = cutOpening(run, s0, s1, o);
+    if (!cut) return null;
+    const mine = stretches(cut);
+    for (const list of [this.list, this.panes, this.ways]) for (const q of list) {
+      if (q.a !== cut.a && q.b !== cut.a && (!cut.b || (q.a !== cut.b && q.b !== cut.b))) continue;
+      for (const u of mine) for (const v of stretches(q)) if (u.p === v.p && u.loop === v.loop && (within(u, v.from) || within(u, v.to) || within(v, u.from) || within(v, u.to))) return null;
+    }
+    return cut;
   }
   // Free places for a door of width w along the walls between a and b.
   places(a, b, w, { edge = WALL + 6, gap = 26, only = null } = {}) {
@@ -143,7 +157,7 @@ export class Doors {
     const score = (o) => this.r() * 30 + (far ? Math.min(600, dist(o.p, far)) * 0.4 : 0) - middle * Math.abs(o.s - o.run.length / 2) * 0.5;
     const ranked = spots.map((o) => [score(o), o]).sort((p, q) => q[0] - p[0]);
     for (const [, o] of ranked) {
-      const cut = cutOpening(o.run, o.s - w / 2, o.s + w / 2);
+      const cut = this.cut(o.run, o.s - w / 2, o.s + w / 2);
       if (cut) return this.keep({ ...cut, at: o.p, w, kind, lock, leaf, glass, gate });
     }
     return null;
@@ -154,11 +168,13 @@ export class Doors {
     for (const run of runs) {
       const slack = this.r() - 0.5;
       for (const [m0, m1] of [[WALL + 3, WALL + 3], [SHELL + 2, WALL + 2], [WALL + 2, SHELL + 2], [SHELL + 3, SHELL + 3]]) {
-        const room = run.length - m0 - m1, w = Math.min(room, most);
+        const room = run.length - m0 - m1;
+        let w = Math.min(room, most);
         if (w < DOOR_WIDTH) continue;
+        while (glass && w > 96 && bow(run, m0 + (room - w) / 2, m0 + (room + w) / 2) > 9) w *= 0.8; // a pane is flat, the wall may not be
         const mid = m0 + room / 2 + (room - w) * slack, at = onRun(run, mid);
         if (this.crowded(a, b, onRun(run, mid - w / 2), at, onRun(run, mid + w / 2), 20)) continue;
-        const cut = cutOpening(run, mid - w / 2, mid + w / 2);
+        const cut = this.cut(run, mid - w / 2, mid + w / 2);
         if (!cut) continue;
         const o = { ...cut, at, w, kind: glass ? 'glass' : 'open', lock: null, leaf: false };
         if (glass) { this.panes.push(o); return o; }
@@ -171,7 +187,7 @@ export class Doors {
   rail(a, b) {
     for (const run of a.links.get(b) || []) {
       const n = Math.max(1, Math.round((run.length - 20) / 96)), l = run.length / n;
-      for (let i = 0; i < n; i++) { const s0 = i * l + 12, s1 = (i + 1) * l - 12, cut = s1 - s0 > 30 && cutOpening(run, s0, s1); if (cut) this.panes.push({ ...cut, at: onRun(run, (s0 + s1) / 2), w: s1 - s0, kind: 'glass', lock: null, leaf: false }); }
+      for (let i = 0; i < n; i++) { const s0 = i * l + 12, s1 = (i + 1) * l - 12, cut = s1 - s0 > 30 && this.cut(run, s0, s1); if (cut) this.panes.push({ ...cut, at: onRun(run, (s0 + s1) / 2), w: s1 - s0, kind: 'glass', lock: null, leaf: false }); }
     }
   }
   // A doorway in the outer wall.
@@ -188,12 +204,18 @@ export class Doors {
       }
     }
     if (!best) return null;
-    const cut = cutOpening(best.run, best.s - 26, best.s + 26, { depth: 9 });
-    return cut && { ...cut, at: best.p, w: 52, kind, exit: true };
+    const cut = this.cut(best.run, best.s - 26, best.s + 26, { depth: 9 }), way = cut && { ...cut, at: best.p, w: 52, kind, exit: true };
+    if (way) this.ways.push(way);
+    return way;
   }
   keep(o) { this.list.push(o); o.a.doors.push(o); o.b.doors.push(o); return o; }
   drop(o) { for (const l of [this.list, o.a.doors, o.b.doors]) { const i = l.indexOf(o); if (i >= 0) l.splice(i, 1); } }
 }
+
+// Where along the outlines of its two rooms an opening lies.
+const place = (h) => h.edge * 1e6 + h.t;
+const stretches = (o) => [{ p: o.a, loop: o.a0.loop, from: place(o.a0), to: place(o.a1) }, ...(o.b ? [{ p: o.b, loop: o.b0.loop, from: place(o.b1), to: place(o.b0) }] : [])];
+const within = (u, x) => (u.from <= u.to ? x >= u.from && x <= u.to : x >= u.from || x <= u.to);
 
 // -------------------------------------------------------------------- routes
 // Rooms are nodes and doors are edges. How many ways are there from a to b
@@ -207,7 +229,7 @@ export function routes(doors, a, b, most = 3, shut = null, side = null) {
     for (let i = 0; i < q.length && !from.has(b); i++) for (const o of q[i].doors) {
       if (shut && shut(o)) continue;
       const v = o.a === q[i] ? o.b : o.a, dir = o.a === q[i] ? 1 : -1;
-      if (from.has(v) || flow.get(o) === dir) continue;
+      if (from.has(v) || (flow.get(o) || 0) * dir >= (o.kind === 'open' && o.w >= 100 ? 2 : 1)) continue; // a wide archway is no bottleneck
       from.set(v, [q[i], o, dir]); q.push(v);
     }
     if (!from.has(b)) { if (side) for (const v of from.keys()) side.add(v); break; }
@@ -244,7 +266,7 @@ export function spine(L, bend = 0, Path) {
 }
 // Rooms all the way round the inside of an outline. Corners fall in the middle
 // of a corner room, never on a party wall.
-export function perimeterRooms(plan, ring, depth, most, make, { corner = depth + 34, jitter = 0.3, from = 0 } = {}) {
+export function perimeterRooms(plan, ring, depth, most, make, { corner = depth + 34, jitter = 0.3, from = 0, over = 30 } = {}) {
   const { r } = plan, cuts = [], long = [];
   for (let i = 1; i < ring.s.length; i++) if (ring.s[i] - ring.s[i - 1] > 130) long.push([ring.s[i - 1], ring.s[i]]);
   if (long.length > 2) for (const [a, b] of long) {
@@ -259,6 +281,6 @@ export function perimeterRooms(plan, ring, depth, most, make, { corner = depth +
   cuts.sort((a, b) => a - b);
   return cuts.map((a, i) => {
     const b = i + 1 < cuts.length ? cuts[i + 1] : cuts[0] + ring.length;
-    return plan.room([...ring.line(-30, a, b), ring.at(b, depth), ring.at(a, depth)], make((a + b) / 2, i, cuts.length));
+    return plan.room([...ring.line(-over, a, b), ring.at(b, depth), ring.at(a, depth)], make((a + b) / 2, i, cuts.length));
   });
 }

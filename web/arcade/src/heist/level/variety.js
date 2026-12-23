@@ -1,45 +1,51 @@
-// Telling buildings apart. A signature is the building seen from far away:
-// what kind of space lies where, in 18 by 18 squares. Turned or mirrored copies
-// count as the same building, because that is how they feel to play.
-import { rng } from '../contract.js';
+// Telling buildings apart. A signature is the building seen from far away: what
+// kind of space lies where, on rings round its middle. Two are compared turned
+// every way, and mirrored, because a turned or mirrored copy plays the same.
+import { inLoop, rng } from '../contract.js';
 
-export const SIDE = 18;
+const RINGS = 12, SPOKES = 48;
 const KIND = { public: 1, staff: 2, secure: 3 };
 
 export function signature(level) {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const r of level.rooms) for (const [x, y] of r.polygon) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-  const cell = Math.max(x1 - x0, y1 - y0) / SIDE, ox = (x0 + x1) / 2 - (cell * SIDE) / 2, oy = (y0 + y1) / 2 - (cell * SIDE) / 2, out = new Uint8Array(SIDE * SIDE);
-  for (const r of level.rooms) {
-    const v = r.kind === 'void' ? 5 : r.kind === 'hall' || r.kind === 'street' ? 4 : KIND[r.access];
-    for (let j = 0; j < SIDE; j++) {
-      const y = oy + (j + 0.5) * cell, xs = [];
-      for (let i = 0, k = r.polygon.length - 1; i < r.polygon.length; k = i++) { const [ax, ay] = r.polygon[k], [bx, by] = r.polygon[i]; if ((ay > y) !== (by > y)) xs.push(ax + ((bx - ax) * (y - ay)) / (by - ay)); }
-      xs.sort((a, b) => a - b);
-      for (let i = 0; i + 1 < xs.length; i += 2) for (let u = Math.max(0, Math.ceil((xs[i] - ox) / cell - 0.5)); u < SIDE && ox + (u + 0.5) * cell < xs[i + 1]; u++) out[j * SIDE + u] = v;
-    }
+  let x = 0, y = 0, sum = 0, far = 0;
+  for (const r of level.rooms) { // the middle of the whole floor
+    let a = 0, u = 0, v = 0;
+    r.polygon.forEach(([x1, y1], i) => { const [x0, y0] = r.polygon[(i || r.polygon.length) - 1], c = x0 * y1 - x1 * y0; a += c; u += (x0 + x1) * c; v += (y0 + y1) * c; });
+    x += u * Math.sign(a) / 3; y += v * Math.sign(a) / 3; sum += Math.abs(a);
   }
-  return Array.from(out).join('');
+  x /= sum; y /= sum;
+  const rooms = level.rooms.map((r) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [u, v] of r.polygon) { x0 = Math.min(x0, u); y0 = Math.min(y0, v); x1 = Math.max(x1, u); y1 = Math.max(y1, v); far = Math.max(far, Math.hypot(u - x, v - y)); }
+    const vault = r.kind === 'vault', hall = r.kind === 'hall' || r.kind === 'street' || r.kind === 'cavern', open = ['void', 'court', 'terrace', 'garden', 'yard'].includes(r.kind);
+    return { polygon: r.polygon, x0, y0, x1, y1, v: vault ? 6 : open ? 5 : hall ? 4 : KIND[r.access] };
+  });
+  let out = '';
+  for (let i = 0; i < RINGS; i++) for (let k = 0; k < SPOKES; k++) {
+    const a = (k / SPOKES) * 2 * Math.PI, q = ((i + 0.5) / RINGS) * far, u = x + Math.cos(a) * q, v = y + Math.sin(a) * q;
+    out += rooms.find((r) => u > r.x0 && u < r.x1 && v > r.y0 && v < r.y1 && inLoop(r.polygon, u, v))?.v ?? 0;
+  }
+  return out;
 }
-
-const turns = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => Array.from({ length: SIDE * SIDE }, (_, i) => {
-  let x = i % SIDE, y = Math.floor(i / SIDE);
-  if (k & 4) x = SIDE - 1 - x;
-  for (let q = 0; q < (k & 3); q++) [x, y] = [SIDE - 1 - y, x];
-  return y * SIDE + x;
-}));
-// 0: nothing in common. 1: the same building.
+// 0: nothing in common. 1: the same building. Half of it is the shape you see
+// (rooms, halls, gardens, sky), half is what the rooms are (public to vault).
+const SHAPE = [0, 1, 1, 1, 2, 3, 1];
 export function likeness(a, b) {
+  const pull = (g) => Uint8Array.from(g, Number), A = pull(a), B = pull(b);
   let top = 0;
-  for (const t of turns) {
+  for (const way of [1, -1]) for (let turn = 0; turn < SPOKES; turn++) {
     let same = 0, all = 0;
-    for (let i = 0; i < t.length; i++) { const p = a[i], q = b[t[i]]; if (p === '0' && q === '0') continue; all++; if (p === q) same++; else if (p !== '0' && q !== '0') same += p === '4' || q === '4' ? 0.1 : 0.35; }
-    top = Math.max(top, all ? same / all : 0);
+    for (let i = 0; i < RINGS; i++) for (let k = 0; k < SPOKES; k++) {
+      const p = A[i * SPOKES + k], q = B[i * SPOKES + ((way * k + turn + SPOKES) % SPOKES)], w = i + 0.5; // outer rings stand for more floor
+      if (p || q) { all += w; same += w * ((SHAPE[p] === SHAPE[q] ? 0.5 : 0) + (p === q ? 0.5 : 0)); }
+    }
+    if (all && same / all > top) top = same / all;
   }
   return top;
 }
 
-// One item per turn, in a new order every round and never the same twice running.
+// One item per turn, in a new order every round. With three or more to choose
+// from, never the same one twice running.
 export function bag(items, turn, label) {
   const order = (k) => { const r = rng(k * 7919 + 17).fork(label), list = items.slice(); for (let i = list.length - 1; i > 0; i--) { const j = r.int(i + 1); [list[i], list[j]] = [list[j], list[i]]; } return list; };
   const n = items.length, k = Math.floor(turn / n), list = order(k);

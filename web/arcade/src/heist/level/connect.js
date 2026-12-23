@@ -2,7 +2,7 @@
 // level changes, rooms open onto their hall, partners share a door, and then
 // the routes are counted: anything worth stealing gets a second way in.
 import { ROOMS } from './catalog.js';
-import { dial, dialCount } from '../contract.js';
+import { DOOR_WIDTH, dial, dialCount } from '../contract.js';
 import { dist } from './geom.js';
 import { Doors, reached, routes, walk } from './plan.js';
 
@@ -42,6 +42,10 @@ export function connect(plan) {
     near.sort((a, b) => rank(b) - rank(a) || a.id - b.id);
     const big = p.area > 46000 || p === front ? 2 : 1, most = QUIET.has(p.use) ? 1 : big;
     let n = p.doors.length;
+    if (p === front && near.length && p.links.get(near[0]).length + near.length === 2) { // one wall for everybody: a way through on either side of the desk
+      const [run] = p.links.get(near[0]), w = Math.min(104, (run.length - 62) / 2), o = w >= DOOR_WIDTH && { w, kind: 'open', leaf: false, only: run, middle: -4 }, first = o && D.add(p, near[0], o);
+      if (first) { n++; if (D.add(p, near[0], { ...o, far: first.at })) n++; }
+    }
     for (const q of near) {
       if (n >= most) break;
       const flow = FLOW.has(p.use) && q.level <= 1;
@@ -76,7 +80,7 @@ export function connect(plan) {
     const around = [...vault.links.keys()].filter((q) => !QUIET.has(q.use) && want(vault, q)?.[2] !== 'none')
       .sort((a, b) => (b.use === 'anteroom') * 4 - (a.use === 'anteroom') * 4 + (b.role === 'hall') * 2 - (a.role === 'hall') * 2 + b.level - a.level || a.id - b.id);
     let first = null;
-    for (const q of around) { first = D.add(vault, q, { kind: 'vault', lock: 'key', middle: 1, w: 48 }); if (first) break; }
+    for (const q of around) { first = D.add(vault, q, { kind: 'vault', lock: 'key', middle: around.length > 1 ? 1 : -1, w: 48 }); if (first) break; }
     if (first) for (const q of [...around.filter((x) => x !== first.a && x !== first.b), ...around]) if (D.add(vault, q, { kind: 'slide', lock: 'key', far: first.at })) break;
   }
   // Loops. Side doors between neighbours give a quiet way past the halls.
@@ -144,7 +148,7 @@ export function connect(plan) {
     out.push(best); taken.push(best.at);
   }
   if (out.length < 2) return null;
-  plan.exits = out;
+  plan.exits = out; D.ways = out;
 
   // Glass walls: light and sight, but not feet. More of them, more to worry about.
   const glazed = dial(d, [0.35, 0.42, 0.5, 0.58, 0.66, 0.75]);

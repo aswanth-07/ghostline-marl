@@ -1,10 +1,12 @@
 // The renderer: it draws any building in any style, only ever reads the game,
 // loads without holding a frame up, and never puts one label over another.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { THEME_IDS as THEMES } from '../src/heist/art/themes.js';
 import { EVENTS } from '../src/heist/contract.js';
 import { generateLevel } from '../src/heist/level/index.js';
+import { Blows, KINDS, SHOTS, blowOf, due, inside } from '../src/heist/render/blows.js';
 import { HeistRenderer } from '../src/heist/render/index.js';
 import { HeistSim } from '../src/heist/sim/index.js';
 import { createCanvas, drawn } from './heist-art-canvas.js';
@@ -60,4 +62,32 @@ test('the agent’s view is drawn from its own numbers, and hides what is not in
   const frame = (o) => { for (let i = 0; i < 40; i++) { r.update(1 / 60, sim, o); r.draw(screen, 1280, 720, sim, o); } }; const veil = (x, y) => { const s = r.senses, w = s.c.width, X = Math.floor(r.view.X), Y = Math.floor(r.view.Y); return s.d[(Math.round(y) - Y) * w + Math.round(x) - X] >>> 24; };
   frame({ senses }); assert.ok(veil(p.x, p.y + 30) < 40, 'what it sees stays bright'); for (const [x, y] of [[0, -110], [110, 0], [-110, 20], [0, 120]]) assert.ok(veil(p.x + x, p.y + y) > 180, 'the rest is dark'); assert.equal(r.senses.known(sim).size, 0, 'nobody is marked who is not in the numbers');
   const k = layout[1].at; data.set([1, 1, 0, 60 / 440, 0, 0.5], k); frame({ senses }); assert.ok(r.senses.known(sim).has(other)); assert.equal(copy([sim.player, sim.actors]), keep, 'the game was changed'); frame({}); assert.equal(r.senses.k, 0, 'and it goes away again');
+});
+const guard = (o) => ({ kind: 'guard', pose: 'windup', facing: 0, attack: 'swing', attackIn: 0.2, attackFor: 0.5, attackReach: 72, attackArc: 1.2, ...o });
+test('a blow shows on the floor before it lands, and where', () => {
+  assert.equal(blowOf(guard({ attack: '', attackIn: 0 })), null); assert.equal(blowOf({ kind: 'guard', pose: 'run', facing: 0 }), null); const told = blowOf(guard({ attack: 'lunge', attackReach: 116, attackIn: 0.25 })); assert.deepEqual([told.shape, told.reach, told.k], ['lane', 116, 0.5]);
+  const swing = blowOf(guard()); for (const [x, y, hit] of [[50, 0, 1], [40, 24, 1], [-30, 0, 0], [95, 0, 0], [40, 44, 0]]) assert.equal(inside(swing, x, y), !!hit, `swing at ${x},${y}`); assert.ok(inside(told, 105, 10)); assert.ok(!inside(told, 60, 40)); assert.ok(due(told, 100, 0) > due(told, 30, 0), 'it takes a moment to get there');
+  const { level, sim } = start(3, 3), r = new HeistRenderer({ createCanvas }), p = sim.player, a = sim.actors[0]; r.setLevel(level, sim); a.x = p.x - 30; a.y = p.y; a.facing = 0; const step = (n) => { while (n-- > 0) { r.update(1 / 60, sim, {}); r.draw(screen, 1280, 720, sim, {}); } }; step(30);
+  for (const kind of Object.keys(KINDS)) {
+    Object.assign(a, guard({ kind: a.kind, attack: kind, pose: kind === 'aim' ? 'point' : 'windup' })); const before = copy([p, sim.actors]); step(2); assert.ok(r.blows.closing?.left > 0, `the runner stands in a ${kind}`); assert.equal(copy([p, sim.actors]), before, 'the game was changed');
+    a.attack = ''; r.ingest([{ type: 'strike', x: a.x, y: a.y, id: a.id, loud: 0.5, text: kind }], sim); step(1); assert.equal(r.blows.closing, null); assert.equal(r.blows.smears.length, kind === 'aim' ? 0 : 1, kind); step(30); assert.equal(r.blows.smears.length, 0);
+  }
+  assert.equal(r.actors.tick('windup', 0.6, 0), r.actors.tick('windup', 5, 0), 'a wind-up is held, not begun again');
+});
+test('every blow and every shot that the game knows has a drawing', () => {
+  const code = readFileSync(new URL('../src/heist/sim/mind.js', import.meta.url), 'utf8'), blows = new Set([...code.matchAll(/\bblow\(sim, a, '(\w+)'/g)].map((m) => m[1])), shots = new Set([...code.matchAll(/shots\.push\(\{[^}]*kind: '(\w+)'/g)].map((m) => m[1]));
+  for (const k of blows) assert.ok(KINDS[k], `no drawing for the blow "${k}"`); for (const k of shots) assert.ok(SHOTS.test(k), `no drawing for the shot "${k}"`);
+  const look = (o) => new Blows(createCanvas).pose(guard(o)), poses = ['swing', 'lunge', 'aim'].map((k) => look({ attack: k, pose: k === 'aim' ? 'point' : 'windup' })); assert.equal(new Set(poses).size, 3, 'each wind-up looks different'); assert.equal(look({ attack: '', mode: 'strike', blow: 'aim', pose: 'point' }), 'shoot'); assert.equal(look({ attack: '', pose: 'point' }), 'point');
+});
+test('a dart is followed to its end, and a numbed runner shows it', () => {
+  const { level, sim } = start(3, 3), r = new HeistRenderer({ createCanvas }), p = sim.player; r.setLevel(level, sim); const step = () => { r.update(1 / 60, sim, {}); r.draw(screen, 1280, 720, sim, {}); }, z = { id: 7, by: 1, x: p.x - 60, y: p.y, z: 16, vx: 430, vy: 0, t: 0, kind: 'dart' }; step(); sim.shots = [z];
+  for (let i = 0; i < 5; i++) { z.x += 7; z.t++; step(); } assert.ok(r.fx.darts.has(7)); assert.ok(r.fx.bits.length > 2, 'it leaves a trail'); assert.ok(r.blows.closing, 'and the runner is warned'); z.y += 60; step(); assert.equal(r.blows.closing, null, 'not of one that goes by');
+  const n = r.fx.rays.length; sim.shots = []; step(); assert.equal(r.fx.darts.size, 0); assert.equal(r.fx.rays.length, n + 1, 'it breaks on the wall'); sim.shots = [{ ...z, id: 8, x: p.x - 8, y: p.y }]; step(); sim.shots = []; p.slow = 60; r.ingest([{ type: 'hit', x: p.x, y: p.y, id: 1, loud: 0.5, text: 'dart' }], sim); assert.equal(r.fx.words.at(-1).text, 'Stunned'); assert.equal(r.fx.darts.size, 0); step();
+});
+
+test('the words over a thing step aside while a blow is coming, and the progress stays', () => {
+  const { level, sim } = start(3, 3, 'skyline'), r = new HeistRenderer({ createCanvas }); r.setLevel(level, sim);
+  const p = { x: 100, y: 100, vx: 0, vy: 0, hold: 0.4, prompt: { kind: 'vault', id: 1, x: 110, y: 90, need: 3 } }, calm = r.marks.ask(r, p, {}, 0, 0); assert.ok(calm.word);
+  r.blows.closing = blowOf(guard()); const tense = r.marks.ask(r, p, {}, 0, 0); assert.equal(tense.word, undefined); assert.equal(tense.hold, 0.4); assert.ok(tense.y > p.y - 20, 'under the feet');
+  r.update(1 / 60, sim, {}); assert.equal(r.blows.closing, null, 'forgotten once the blow has gone');
 });

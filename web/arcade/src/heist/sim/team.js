@@ -60,7 +60,7 @@ function doorstep(sim, o) {
   if (m) for (const side of [1, -1]) { const x = m.x + m.nx * 30 * side, y = m.y + m.ny * 30 * side, c = w.nearOpen(sim.nav, x, y, 3); if (c >= 0 && w.roomAt(x, y) !== o.room) return { x: (c % w.nw + 0.5) * 8, y: (((c / w.nw) | 0) + 0.5) * 8, face: Math.atan2(m.ny * side, m.nx * side) }; }
   const p = openNear(sim, o.x, o.y, 24, 60); return { x: p.x, y: p.y, face: Math.atan2(p.y - o.y, p.x - o.x) };
 }
-export function send(sim, a, x, y, thought, i = 0) { enter(sim, a, 'respond', thought); a.gx = x; a.gy = y; a.until = sim.tick + secs(0.35 + 0.25 * i + sim.T.react * 0.6); hold(sim, a, 'radio', a.until - sim.tick); if (i < 2) { a.sayAfter = 0; sim.say(a, 'copy'); } }
+export function send(sim, a, x, y, thought, i = 0) { enter(sim, a, 'respond', thought); a.gx = x; a.gy = y; a.until = sim.tick + secs(0.2 + 0.15 * i + sim.T.react * 0.5); hold(sim, a, 'radio', a.until - sim.tick); if (i < 2) { a.sayAfter = 0; sim.say(a, 'copy'); } }
 
 // ---------------------------------------------------- where could they be?
 export function roomOf(sim, x, y) {
@@ -85,8 +85,8 @@ export function likelyRoom(sim, a) {
 }
 export function nextDuty(sim, a) {
   if (a.kind === 'sentry') { enter(sim, a, 'routine', 'holding this door'); a.act = null; return; } if (a.kind === 'captain') { enter(sim, a, 'command', 'running the search'); return; }
-  const ways = sim.exits.length - 1, held = sim.actors.filter((b) => b.mode === 'hold' && b.role === 'exit' && !b.down).length;
-  if (sim.T.d > 2.4 && held < ways && sim.rand() < 0.18 + 0.05 * sim.T.d) { const e = sim.exits[(held + sim.int(sim.exits.length)) % sim.exits.length], p = openNear(sim, e.x, e.y, 26, 60); enter(sim, a, 'hold', 'covering the way out'); a.role = 'exit'; a.gx = p.x; a.gy = p.y; a.gf = Math.atan2(p.y - e.y, p.x - e.x); return; }
+  const doors = sim.goal.exit ? sim.exits.filter((e) => e.open) : sim.exits, ways = Math.max(1, doors.length - 1), held = sim.actors.filter((b) => b.mode === 'hold' && b.role === 'exit' && !b.down).length;
+  if (sim.T.d > 2.4 && held < ways && sim.rand() < 0.18 + 0.05 * sim.T.d) { const e = doors[(held + sim.int(doors.length)) % doors.length], p = openNear(sim, e.x, e.y, 26, 60); enter(sim, a, 'hold', 'covering the way out'); a.role = 'exit'; a.gx = p.x; a.gy = p.y; a.gf = Math.atan2(p.y - e.y, p.x - e.x); return; }
   a.role = null; const r = likelyRoom(sim, a), p = somewhere(sim, r); enter(sim, a, 'respond', `sweeping ${sim.roomName(r)}`); a.gx = p.x; a.gy = p.y; a.until = sim.tick + 20;
 }
 export function order(sim, a) { // the captain hands out rooms

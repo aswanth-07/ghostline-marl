@@ -9,9 +9,6 @@ export const makeLevel = (seed, difficulty) => generateLevel(seed, difficulty);
 // A building unlike the last few: another style, another plan, another kind of night.
 export const nextSeed = (recent) => freshSeed(Math.random, recent);
 export const makeSim = (level, options) => new HeistSim(level, options);
-// A lamp is slow to work out again (30 ms or so), and a swinging door asks for all
-// the lamps near it at every step. Here a lamp waits until its doors are at rest,
-// one lamp a frame, and remembers what it looked like with each door open or shut.
 export const makeRenderer = (options) => new HeistRenderer(options);
 export const makeAudio = () => new HeistAudio();
 
@@ -44,7 +41,7 @@ export function readHud(sim) {
   const still = p.vx * p.vx + p.vy * p.vy < 500;
   const words = q?.kind === 'door' && !(sim.doors[q.id].open > 0.5) ? 'open the door' : known ? known[0] : '';
   return {
-    energy: p.energy, health: p.health, maxHealth: p.maxHealth, hidden: p.hidden,
+    energy: p.energy, health: p.health, maxHealth: p.maxHealth, hidden: p.hidden, slow: p.slow > 0, mend: p.health < p.maxHealth ? p.mend || 0 : 0,
     tools: Object.keys(TOOL_INFO).map((name) => ({ name, count: p.tools[name] || 0, ...TOOL_INFO[name] })), patches: p.tools.patch || 0,
     keys: G.keys, keysNeeded: G.need, loot, lootAll, prize: G.vault,
     left: G.left, limit: sim.T.shift, hold: Math.min(1, p.hold || 0),

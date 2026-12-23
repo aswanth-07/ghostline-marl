@@ -98,6 +98,7 @@ function furnishPlan(plan, { seed, d, root, style, look, event, name }) {
   const [, , x1, y1] = bounds(plan.shell.flat()), width = Math.ceil(x1 + MARGIN), height = Math.ceil(y1 + MARGIN);
   const glass = plan.panes.map((o) => ({ a: o.p0.map(two), b: o.p1.map(two) }));
   const field = new Field(plan.floor, glass, plan.rooms, width, height), site = { plan, field, d, t: plan.t, theme: look, exits: plan.exits, r: root.fork('fit') };
+  if (!plan.rooms.every((p) => field.roomy(p))) return null;
   site.fits = plan.rooms.map((p) => new Fit(site, p));
   for (const f of site.fits) if (!furnish(f)) return null;
   const extra = finish(site);
@@ -109,7 +110,7 @@ function furnishPlan(plan, { seed, d, root, style, look, event, name }) {
     floor: plan.floor, glass,
     rooms: plan.rooms.map((p) => ({ id: p.id, name: p.name, kind: p.use, polygon: keyhole(p.loops).map((q) => [two(q[0]), two(q[1])]), floor: plan.floors[p.use] || ROOMS[p.use].floor, access: access[p.level], light: two(p.light), x: two(p.hub[0]), y: two(p.hub[1]) })),
     doors: doors.map((o) => ({ id: o.id, a: o.p0.map(two), b: o.p1.map(two), rooms: [o.a.id, o.b.id], kind: o.kind, lock: o.lock })),
-    links: plan.doors.map((o) => ({ rooms: [o.a.id, o.b.id], x: two(o.at[0]), y: two(o.at[1]), door: o.id ?? null })),
+    links: plan.doors.map((o) => ({ rooms: [o.a.id, o.b.id], x: two(o.at[0]), y: two(o.at[1]), w: two(o.w), door: o.id ?? null })),
     outline: plan.shell.map((l) => l.map((q) => [two(q[0]), two(q[1])])), holes: plan.outside.map((l) => l.map((q) => [two(q[0]), two(q[1])])),
     ...extra,
   };

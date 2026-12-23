@@ -27,7 +27,7 @@ export function finish(site) {
   if (!plan.exits.every((o) => can({ x: o.at[0], y: o.at[1] })) || !plan.rooms.every((p) => plan.lost.includes(p) || p.doors.every((o) => can({ x: o.inner.get(p)[0], y: o.inner.get(p)[1] })))) return null;
   for (const f of fits) f.spots = f.spots.filter((s) => {
     s.x = two(s.x); s.y = two(s.y);
-    const sat = s.of && !s.of.solid && (s.of.kind === 'chair' || s.of.kind === 'stool'), ok = can(s) && can.room(s.x, s.y, sat ? 12 : 16, f.id) > 0;
+    const sat = s.of && !s.of.solid && (s.of.kind === 'chair' || s.of.kind === 'stool'), ok = can(s) && can.room(s.x, s.y, sat ? 12 : 16, f.id) > (sat ? 0 : 2) && (sat || !f.props.some((q) => q.tall && !q.solid && Math.abs((s.x - q.x) * q.c + (s.y - q.y) * q.s) < q.w / 2 + 6 && Math.abs((s.y - q.y) * q.c - (s.x - q.x) * q.s) < q.h / 2 + 6)); // not in a slot beside a desk, not inside a curtain
     if (!ok && sat) f.props = f.props.filter((q) => q !== s.of); // a chair nobody could sit in
     return ok;
   });
@@ -56,7 +56,7 @@ export function finish(site) {
   const objectives = steal(site), { front } = plan;
   if (!objectives.every(can)) return null;
   return {
-    props, spots, lights, objectives, spawn, windows: windows(site), cameras: cameras(site, front),
+    props, spots, lights, objectives, spawn, windows: windows(site), cameras: cameras(site, front, spawn),
     exits: plan.exits.map((o, i) => ({ id: i, x: two(o.at[0]), y: two(o.at[1]), radius: 28, kind: o.kind, room: o.a.id, facing: two(Math.atan2(-o.n[1], -o.n[0])) })),
   };
 }
@@ -135,9 +135,24 @@ function deepest(f, can) {
   return { x: top[0], y: top[1], of: null };
 }
 
-// In a corner, looking down the longest stretch of what is worth watching.
-function cameras({ plan, field, fits, d, r }) {
+// Bare walls only: doors open, glass is clear and furniture moves.
+function inSight(loops, x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0;
+  for (const loop of loops) for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+    const [ax, ay] = loop[j], ex = loop[i][0] - ax, ey = loop[i][1] - ay, k = dx * ey - dy * ex;
+    if (!k) continue;
+    const t = ((ax - x0) * ey - (ay - y0) * ex) / k, u = ((ax - x0) * dy - (ay - y0) * dx) / k;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1) return false;
+  }
+  return true;
+}
+
+// In a corner, looking down the longest stretch of what is worth watching. The
+// place where the night starts, and a step around it, is on nobody's screen.
+const SWING = 0.85 + 0.42 + 0.08; // the widest sweep, half of what a lens takes in, and a little over
+function cameras({ plan, field, fits, d, r }, front, spawn) {
   const list = [], roll = r.fork('cameras'), range = dial(d, [210, 225, 240, 255, 270, 285]);
+  const first = [[spawn.x, spawn.y], ...Array.from({ length: 8 }, (_, i) => [spawn.x + 30 * Math.cos((i * Math.PI) / 4), spawn.y + 30 * Math.sin((i * Math.PI) / 4)]).filter(([x, y]) => inSight(plan.floor, spawn.x, spawn.y, x, y))];
   for (const f of fits) {
     const hall = f.p.role === 'hall';
     if (f.p.role === 'void' || f.p.dead || f.p.use === 'works') continue;
@@ -146,8 +161,10 @@ function cameras({ plan, field, fits, d, r }) {
       const [x0, y0, nx, ny] = w.normal(s), x = x0 + nx * 7, y = y0 + ny * 7;
       if (field.clear(x, y) < 3 || f.keep.some((q) => Math.hypot(q.x - x, q.y - y) < 34)) continue;
       const see = Array.from({ length: 24 }, (_, i) => Math.min(range, ray(field, x, y, (i * Math.PI) / 12, range)));
+      const shy = first.filter(([u, v]) => Math.hypot(u - x, v - y) < range + 6 && inSight(plan.floor, x, y, u, v)).map(([u, v]) => Math.atan2(v - y, u - x));
       let top = 0, face = 0;
-      for (let i = 0; i < 24; i++) { let v = 0; for (let k = -2; k <= 2; k++) v += see[(i + k + 24) % 24]; if (v > top) { top = v; face = i; } }
+      for (let i = 0; i < 24; i++) { if (shy.some((a) => Math.abs(wrapAngle(a - (i * Math.PI) / 12)) < SWING)) continue; let v = 0; for (let k = -2; k <= 2; k++) v += see[(i + k + 24) % 24]; if (v > top) { top = v; face = i; } }
+      if (shy.length && top < 450) continue; // nothing else worth watching from here
       const guard = f.keep.some((q) => q.door.gate || q.door.lock === 'key') ? 220 : 0;
       list.push({ x, y, facing: (face * Math.PI) / 12, room: f.id, v: top + guard + (hall ? 160 : 0) + f.p.level * 110 + roll() * 160 });
     }

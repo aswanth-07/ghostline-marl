@@ -10,6 +10,7 @@ import { POSE, STRIDE, poseAt } from './poses.js';
 const seedOf = (id) => { let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 // Which hand-held thing a pose shows by itself, by who is holding it.
 const HELD = { guard: 'torch', captain: null, sentry: null };
+const ONCE = new Set(['windup', 'strike', 'throw', 'coil', 'lunge', 'aim', 'shoot']); // these happen once and hold their last picture
 
 export class Actors {
   constructor(createCanvas) { this.make = createCanvas; this.frames = new Map(); this.designs = new Map(); this.out = new Uint32Array(BOX * BOX); }
@@ -25,7 +26,7 @@ export class Actors {
     return { c, m, anchors, ox: AX, oy: AY };
   }
   // The frame number for an actor: strides by ground covered, the rest by time.
-  tick(pose, seconds, travelled, offset = 0) { const [n, loop] = POSE[pose] || POSE.idle, s = STRIDE[pose], u = s ? travelled / s : seconds / loop + offset; return ((Math.floor(u * n) % n) + n) % n; }
-  held(kind, pose) { return kind in HELD && (pose === 'walk' || pose === 'idle' || pose === 'look' || pose === 'run') ? HELD[kind] : null; }
+  tick(pose, seconds, travelled, offset = 0) { const [n, loop] = POSE[pose] || POSE.idle, s = STRIDE[pose]; if (ONCE.has(pose)) return Math.min(n - 1, Math.floor(seconds / loop * n)); const u = s ? travelled / s : seconds / loop + offset; return ((Math.floor(u * n) % n) + n) % n; }
+  held(kind, pose, hunting) { if (hunting && pose === 'run' && (kind === 'guard' || kind === 'captain')) return 'baton'; return kind in HELD && (pose === 'walk' || pose === 'idle' || pose === 'look' || pose === 'run') ? HELD[kind] : null; }
 }
 export const dirOf = (angle) => ((Math.round((angle * 8) / Math.PI) % 16) + 16) % 16;

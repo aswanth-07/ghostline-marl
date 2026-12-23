@@ -75,7 +75,8 @@ const grass = (c, F) => { // mown in broad bands that follow the walls, with clo
 };
 const discs = (c, F) => { // a dance floor: tiles in rings about the middle, lit from below in waves that run outward
   if (c.e < 10) return c.e > 8.6 ? [F.glow, 4, 1] : c.e > 4 ? [F.metal, 0] : [F.metal, 1]; const q = rings(c, 24, 26), e = min(q.edge, 24 - q.fv), k = hash2(q.i, q.j, 81); if (e < 1.6) return [F.metal, 0];
-  return [k > 0.55 ? F.glow : k > 0.34 ? F.glow2 : F.cloth, e < 2.8 ? 1 : e > 8 && bayer(c.x, c.y) < 0.5 ? 3 : 2, 2 + (q.j & 3)];
+  const lit = k > 0.62, r = k > 0.8 ? F.glow2 : k > 0.3 ? F.glow : F.cloth, t = e < 2.8 ? 0 : lit ? (e < 4.4 ? 1 : e > 8.5 && bayer(c.x, c.y) < 0.3 ? 2 : 1) : e > 8.5 && bayer(c.x, c.y) < 0.3 ? 1 : 0; // most tiles rest dark, so that people stand out
+  return lit ? [r, min(4, t + (e < 2.8 ? 0 : 1)), 2 + (q.j & 3)] : [r, r === F.cloth ? min(2, t + 1) : t];
 };
 const gloss = (c, F) => { // black lacquer: a line of light along the walls, and what it throws back
   if (on(c.e, 11, 1.4)) return [F.glow, 2, 1]; if (on(c.e, 9.6, 1.4) || on(c.e, 12.4, 1.4)) return 0; const q = hexes(c, 26), g = noise(c.x * 0.075, c.y * 0.008, 91), near = max(0, 1 - abs(c.e - 11.6) / 14);

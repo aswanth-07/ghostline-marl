@@ -91,10 +91,8 @@ test('aim reaches the game as a spot on the floor', () => {
 });
 test('words wrap inside the width they were given', () => { for (const w of [40, 80, 160]) for (const [, a, b] of FEEL) for (const line of wrap(`${a}. ${b}`, w)) assert.ok(textWidth(line) <= w || !line.includes(' '), line); });
 
-test('a raised baton shows the ground it will cover, filling until it falls', () => {
-  const full = [], rects = []; let alpha = 1; const ctx = { save() {}, restore() {}, setTransform() {}, set globalAlpha(v) { alpha = v; }, get globalAlpha() { return alpha; }, fillRect: (x, y, w, h) => { assert.ok([x, y, w, h].every(Number.isFinite)); rects.push([x, y]); if (alpha === 0.5) full.push(x); } };
-  const place = Object.assign((x, y) => ({ x, y }), { zoom: 1 }), a = { id: 4, x: 100, y: 100, facing: 0, pose: 'windup', until: 30 }, sim = { tick: 0, actors: [a], player: { x: 130, y: 100 } }, t = new Threat(), news = new News();
-  const events = [{ type: 'spot', id: 4 }, { type: 'windup', id: 4 }]; t.read(events); news.read(events, {}); assert.match(news.now.text, /^Seen!/);
-  t.world(ctx, sim, place, 0.05); const early = full.length; assert.ok(rects.length > 100 && rects.every(([x]) => x > 100)); full.length = 0; t.world(ctx, sim, place, 0.4); assert.ok(early > 0 && full.length > early * 1.5, `${early} then ${full.length}`);
-  a.pose = 'strike'; for (let i = 0; i < 20; i++) t.world(ctx, sim, place, 1 / 60); rects.length = 0; t.world(ctx, sim, place, 1 / 60); assert.equal(rects.length, 0);
+test('being seen turns the frame red for a moment, and says who', () => {
+  const rects = [], ui = { w: 480, h: 270, scale: 2, still: false, rect: (...r) => rects.push(r) }, place = (x, y) => ({ x, y }), sim = { actors: [{ id: 4, x: 100, y: 100 }], player: { x: 130, y: 100 } }, t = new Threat(), news = new News();
+  t.draw(ui, sim, place); assert.equal(rects.length, 0); const events = [{ type: 'spot', id: 4 }]; t.read(events); news.read(events, {}); assert.match(news.now.text, /^Seen!/);
+  t.update(0.2); t.draw(ui, sim, place); assert.ok(rects.length > 28); assert.ok(rects.every((r) => r.slice(0, 4).every(Number.isFinite))); rects.length = 0; t.update(1); t.draw(ui, sim, place); assert.equal(rects.length, 0);
 });

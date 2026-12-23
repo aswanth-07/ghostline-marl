@@ -8,9 +8,9 @@ export const RADIO = { guard: true, sentry: true, captain: true, drone: true, ho
 // How wrong it looks that you are here at all.
 export function odd(sim) {
   const p = sim.player, r = p.room, access = r < 0 ? 'hall' : sim.level.rooms[r].access;
-  let v = access === 'public' ? 0.45 : access === 'staff' ? 0.8 : access === 'hall' ? 0.7 : 1.15;
+  let v = access === 'public' ? 0.6 : access === 'staff' ? 0.9 : access === 'hall' ? 0.85 : 1.2;
   if (p.dash || p.carrying !== null) v = Math.max(v, 1.4); else if (p.holdKind) v = Math.max(v, 1.2);
-  const phase = sim.alarm.phase; if (phase >= 2) v = Math.max(v, 1.35); else if (phase === 1) v = Math.max(v, 0.95);
+  const phase = sim.alarm.phase; if (phase >= 2) v = Math.max(v, 1.4); else if (phase === 1) v = Math.max(v, 1.05);
   return v;
 }
 
@@ -30,7 +30,7 @@ export function sight(sim, a) {
   if (d > far) return 0;
   const w = sim.world; if (!w.clear(a.x, a.y, p.x, p.y, sim.shut)) return 0;
   if (p.sneaking && a.kind !== 'drone' && w.covered(a.x, a.y, p.x, p.y)) return 0;
-  const near = 1 - d / far; let s = side * (0.3 + 0.7 * Math.min(1, near * 1.5));
+  const near = 1 - d / far; let s = side * (0.45 + 0.55 * Math.min(1, near * 1.8));
   if (d < 60) s = Math.max(s, side * 0.95);
   if (p.crowd >= 2 && !p.sneaking && !p.dash && p.carrying === null && d > 48 && a.awareness < 1) s *= 0.34; // one more face
   return s;

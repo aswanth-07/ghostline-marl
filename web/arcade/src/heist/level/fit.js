@@ -76,6 +76,9 @@ export class Fit {
       const g = gapOf(o, q);
       if (q.solid ? g < -0.3 || (g > SHUT || !wall && !(mates && mates.has(o))) && g < aisle : g < (wall ? 3 : q.kind === 'rug' ? 9 : -1)) return false;
     }
+    if (q.tall && !q.solid && !wall) { // curtains and screens: never through one another, nor over a place somebody uses
+      if (this.props.some((o) => o.tall && !o.solid && gapOf(o, q) < 4) || this.spots.some((s) => Math.abs((s.x - q.x) * q.c + (s.y - q.y) * q.s) < hw + 8 && Math.abs((s.y - q.y) * q.c - (s.x - q.x) * q.s) < hh + 8)) return false;
+    }
     if (!q.solid && wall) for (const o of this.props) if (!o.solid && !o.under && gapOf(o, q) < 6) return false;
     return true;
   }

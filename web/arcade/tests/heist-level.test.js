@@ -11,12 +11,13 @@ const LEVELS = PAIRS.map((q) => ({ ...q, tag: `${q.theme} ${q.seed} at ${q.d}`, 
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 
 // How many ways lead from one room to another without using the same doorway twice (up to three).
+// An archway two people can pass in side by side, nobody can block, so it counts as two.
 function ways(level, from, to) {
-  const used = new Map();
+  const used = new Map(), links = level.links.flatMap((l) => (l.door === null && l.w >= 100 ? [l, l] : [l]));
   let n = 0;
   for (; n < 3; n++) {
     const back = new Map([[from, null]]), queue = [from];
-    for (const at of queue) level.links.forEach((l, i) => {
+    for (const at of queue) links.forEach((l, i) => {
       const next = l.rooms[0] === at ? l.rooms[1] : l.rooms[1] === at ? l.rooms[0] : -1;
       if (next < 0 || back.has(next) || used.get(i) === at) return;
       back.set(next, [at, i]); queue.push(next);
@@ -93,6 +94,20 @@ test('furniture keeps to its catalogue and never overlaps', () => {
   }
 });
 
+test('no camera takes in the start, wherever it swings and whatever door is open', () => {
+  const side = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  const wall = (level, p, q) => level.floor.some((l) => l.some((a, i) => { const b = l[(i + 1) % l.length]; return side(p, q, a) * side(p, q, b) < 0 && side(a, b, p) * side(a, b, q) < 0; }));
+  for (const { tag, level } of LEVELS) {
+    const { spawn } = level, near = [[spawn.x, spawn.y]];
+    for (let i = 0; i < 8; i++) { const p = [spawn.x + 24 * Math.cos(i * Math.PI / 4), spawn.y + 24 * Math.sin(i * Math.PI / 4)]; if (!wall(level, near[0], p)) near.push(p); }
+    assert.ok(level.cameras.length >= 4, `${tag}: ${level.cameras.length} cameras`);
+    for (const c of level.cameras) for (const [x, y] of near) {
+      const turn = Math.atan2(y - c.y, x - c.x) - c.facing, off = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+      assert.ok(Math.hypot(x - c.x, y - c.y) >= c.range || off >= c.sweep + 0.42 || wall(level, [c.x, c.y], [x, y]), `${tag}: camera ${c.id} sees the start`);
+    }
+  }
+});
+
 test('air ducts come in pairs between different rooms', () => {
   for (const { tag, level } of LEVELS) {
     const ends = new Map();
@@ -136,12 +151,20 @@ test('seeds in a row differ in plan, and names never repeat soon', () => {
   assert.equal(new Set(Array.from({ length: 6 }, (_, i) => identity(i).theme)).size, 6);
 });
 
-test('two buildings of one plan type are not the same building', () => {
-  for (const theme of THEMES) {
-    const types = Object.keys(STYLES[theme].plans).length, first = identity(0, theme).plan;
-    const twins = Array.from({ length: types * 3 }, (_, i) => i).filter((i) => identity(i, theme).plan === first).map((i) => signature(generateLevel(i, 3, theme)));
-    for (let i = 1; i < twins.length; i++) assert.ok(likeness(twins[0], twins[i]) < 0.9, `${theme} ${first}`);
+test('three nights in a row in one kind of building show three different buildings', () => {
+  for (const theme of THEMES) for (const plan of Object.keys(STYLES[theme].plans)) {
+    const run = Array.from({ length: 40 }, (_, i) => i + 1).filter((i) => identity(i, theme).plan === plan).slice(0, 3).map((i) => signature(generateLevel(i, 3, theme)));
+    for (let i = 1; i < run.length; i++) for (let j = 0; j < i; j++) assert.ok(likeness(run[j], run[i]) < 0.86, `${theme} ${plan} ${j} and ${i}: ${likeness(run[j], run[i]).toFixed(2)}`);
   }
+});
+
+test('a turned or mirrored copy counts as the same building', () => {
+  const { level } = LEVELS[1], seen = signature(level), other = signature(LEVELS[9].level);
+  for (const [turn, flip] of [[0, -1], [0.7, 1], [2.1, -1], [Math.PI / 2, 1]]) {
+    const c = Math.cos(turn), s = Math.sin(turn), copy = { rooms: level.rooms.map((q) => ({ ...q, polygon: q.polygon.map(([x, y]) => [(x * c - y * s) * flip + 5000, x * s + y * c + 5000]) })) };
+    assert.ok(likeness(seen, signature(copy)) > 0.88, `turned ${turn}, mirrored ${flip < 0}: ${likeness(seen, signature(copy)).toFixed(2)}`);
+  }
+  assert.ok(likeness(seen, other) < 0.7);
 });
 
 test('the next seed steers away from the last nights', () => {
