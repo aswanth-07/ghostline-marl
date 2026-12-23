@@ -43,11 +43,11 @@ export class Teacher {
       }
     };
     const cameras = Object.create(sim.cameras); cameras[Symbol.iterator] = () => eyes.camSeen.values(); // only those it has seen
-    // A locker it was found in is no good for a while, and none is with somebody at its heels: they would only open it again.
-    const self = this, hides = Object.create(sim.hides); hides[Symbol.iterator] = function* () { if (!self.heels()) for (const h of sim.hides) if (!(self.burnt.get(h) > sim.tick)) yield h; };
+    // No locker is any good with somebody at its heels: they would only open it again.
+    const self = this, hides = Object.create(sim.hides); hides[Symbol.iterator] = function* () { if (!self.heels()) yield* sim.hides; };
     const knows = { actors: { value: people }, cameras: { value: cameras } }, sane = { hides: { value: hides } };
     this.view = Object.create(sim, fair ? { ...aims, ...sane, ...knows } : { ...aims, ...sane });
-    this.burnt = new Map(); this.dash = 0; this.tool = null; this.press = 0; this.calm = 0; this.aside = false; this.inside = 0; this.idle = 0; this.look();
+    this.dash = 0; this.tool = null; this.press = 0; this.calm = 0; this.aside = false; this.inside = 0; this.look();
   }
   // Having just stepped aside for somebody, it does not jump at the next one who walks by for a while, unless they start to notice it.
   steady() {
@@ -58,19 +58,10 @@ export class Teacher {
   }
   // Somebody after it close by, as far as it knows?
   heels() { const { eyes, sim } = this.env, p = sim.player; for (const m of eyes.seen.values()) if (m.m === 2 && V.isThreat(m.a) && eyes.time - m.t < 1.5 && Math.hypot(m.x - p.x, m.y - p.y) < HEELS) return true; return false; }
-  // Three things the scripted player gets wrong: it leaves a locker while the one who chased it there is still about, it cannot
-  // put down somebody it has picked up, and it stands still in a room that only a duct leads out of.
+  // Left to itself the scripted player leaves a locker while the one who chased it there is still about. This one waits, though not for ever.
   sense(i) {
-    const { env, bot } = this, { sim, eyes } = env, p = sim.player, M = bot.memory, tap = sim.tick % 8 < 4;
-    if (p.hide >= 0) {
-      this.idle = 0; this.inside++; if (p.burst > 0) this.burnt.set(sim.hides[p.hide], sim.tick + 60 * 45);
-      if (i.interact && p.burst <= 0 && this.inside < 60 * WAIT) for (const m of eyes.seen.values()) if (m.m && V.isThreat(m.a) && eyes.time - m.t < 6 && Math.hypot(m.x - p.x, m.y - p.y) < 420) { i.interact = false; break; }
-      return;
-    }
-    if (this.inside) { this.inside = 0; for (const h of sim.hides) if (Math.hypot(h.sx - p.x, h.sy - p.y) < 40) this.burnt.set(h, Math.max(this.burnt.get(h) || 0, sim.tick + 60 * 6)); }
-    const q = p.prompt?.kind; if (q === 'drop') { i.interact = tap; return; }
-    const lost = !i.moveX && !i.moveY && !i.interact && !p.duct && !(p.hold > 0) && M.plan.length < 2; this.idle = lost ? this.idle + 1 : 0;
-    if (this.idle > 90) { if (q === 'vent') i.interact = tap; else { let v = null, b = 160; for (const w of sim.vents) { const d = Math.hypot(w.outX - p.x, w.outY - p.y); if (d < b) { b = d; v = w; } } if (v) { i.moveX = (v.outX - p.x) / (b || 1); i.moveY = (v.outY - p.y) / (b || 1); } } }
+    const { sim, eyes } = this.env, p = sim.player; if (p.hide < 0) { this.inside = 0; return; }
+    if (++this.inside < 60 * WAIT && i.interact && p.burst <= 0) for (const m of eyes.seen.values()) if (m.m && V.isThreat(m.a) && eyes.time - m.t < 6 && Math.hypot(m.x - p.x, m.y - p.y) < 420) { i.interact = false; break; }
   }
   // Every tick: it watches all the time, and remembers a button it wanted in between.
   look() {

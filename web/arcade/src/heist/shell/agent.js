@@ -4,7 +4,7 @@
 import { NO_INPUT } from '../contract.js';
 
 export const AGENTS = [
-  { id: 'expert', name: 'Expert', about: 'Reads the room, hides, takes the ducts, runs when it must.' },
+  { id: 'skilled', name: 'Expert', about: 'Reads the room, hides, takes the ducts, saves its breath for the blow.' },
   { id: 'careful', name: 'Careful', about: 'Waits, sneaks and steps around people.' },
   { id: 'rusher', name: 'Bold', about: 'Runs for it and trusts its luck.' },
 ];
@@ -18,7 +18,7 @@ export function loadMind() {
 }
 
 export class Agent {
-  constructor(id = 'expert') { this.id = id; this.pilot = null; loadMind(); }
+  constructor(id = 'skilled') { this.id = id; this.pilot = null; loadMind(); }
   get ready() { return Boolean(mind()); }
   get lost() { return lost && !this.ready; }
   get doing() { return this.pilot?.doing || ''; }

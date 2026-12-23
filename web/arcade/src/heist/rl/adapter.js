@@ -59,6 +59,8 @@ export const eyeX = (sim) => (sim.player.hide >= 0 ? sim.player.outX : sim.playe
 export const eyeY = (sim) => (sim.player.hide >= 0 ? sim.player.outY : sim.player.y);
 export const canDash = (sim) => { const p = sim.player; return p.hide >= 0 ? p.hidden : p.dash === 0 && p.recover === 0 && p.stagger === 0 && p.energy >= DASH_COST && p.carrying === null; };
 export const canThrow = (sim) => { const p = sim.player; return p.hide < 0 && p.stagger === 0 && p.dash === 0; };
+// Seconds a hiding place stays no use, after they found the runner in it or just looked inside.
+export const spoilt = (sim, id) => Math.max(0, (sim.hides[id].blown || 0) - sim.tick) / 60;
 export const suspicion = (sim) => sim.player.heat;
 export const watched = (sim) => sim.player.seen > 0;
 export const showsEveryone = (sim) => sim.intel > sim.tick; // a console is feeding the map
