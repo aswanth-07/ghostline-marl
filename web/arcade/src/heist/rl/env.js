@@ -70,7 +70,7 @@ export class HeistEnv {
     return this._open();
   }
   _open() {
-    const { sim, plan: p } = this; this.eyes.reset(sim, this.geo);
+    const { sim, plan: p } = this; this.eyes.reset(sim, this.geo, this.routes);
     this.startTime = sim.time; this.decisions = 0; this.done = this.truncated = false; this.outcome = null;
     this.left = this.mission.remaining(); this.tour = this.left;
     const limit = V.timeLeft(sim); this.limit = p.task === 'heist' ? limit : Math.min(limit, p.clock ?? 8 + this.tour / 40);

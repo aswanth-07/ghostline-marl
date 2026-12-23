@@ -9,7 +9,7 @@ python scripts/heist_quickstart.py                                   # look, act
 python scripts/heist_train.py --minutes 20 --out runs/heist          # the lessons rise by themselves
 python scripts/heist_eval.py random walker careful runs/heist/policy.npz
 python scripts/heist_benchmark.py                                    # speed on your machine
-node web/arcade/src/heist/rl/check.mjs                               # fourteen promises, tested on the real rules
+node web/arcade/src/heist/rl/check.mjs                               # sixteen promises, tested on the real rules
 ```
 
 It needs Python with NumPy and Node 18 or newer. PyTorch is not needed: the learner here is plain NumPy.
@@ -20,7 +20,7 @@ It needs Python with NumPy and Node 18 or newer. PyTorch is not needed: the lear
 from ghostline.heist import HeistBatch
 
 with HeistBatch(64, difficulty=3.4) as games:      # or rung=0 to 9, see the ladder
-    obs = games.reset(seed=1)                       # (64, 693) float32
+    obs = games.reset(seed=1)                       # (64, 744) float32
     games.step(actions)                             # (64, 3) small integers
     games.obs, games.reward, games.terminated, games.truncated, games.mask, games.cost
     for end in games.ends:                          # finished games restart in the same step
@@ -51,7 +51,7 @@ Interact is held for as long as it is chosen, so a lock or a key takes several d
 press. Tools go the way the agent moves, or ahead if it stands still. `mask` (17 numbers) says which choices can do
 something now; a masked choice is allowed and does nothing.
 
-## Observation: 693 numbers
+## Observation: 744 numbers
 
 The rule is simple: only what a player could know. People and cameras appear only in a clear line of sight within 440
 units, or while a hacked console shows them. Someone who slips out of sight stays where they were last seen and fades
@@ -64,28 +64,34 @@ it comes and how far it reaches, as their pose shows a player. `darts` holds the
 of the nine steps lie in the way of anything coming. A dash protects for its first 0.2 seconds, so the answer is timing: a check
 meets 24 blows, and standing still is hit 23 times while a dash as the blow lands is hit once.
 
+`ways` is the glance a player takes before running: for each of the eight directions, how far it goes, whether it leads out
+of sight or to a hiding place, who is that way, and how much of a head start it gives on whoever is hunting. `hands` tells
+how shaken the vault is while it is being worked (sneaking hands take longer and keep it calm) and whether a pocket is
+within reach, and `people` says who has lost their radio to the agent and cannot call it in.
+
 Everything is in the world's frame (+x right, +y down), because the moves are. Offsets are divided by 440, speeds by 220,
 closeness is exp(-distance / 120), and every number lies within -2 and 2.
 
 | Part | Starts at | Rows x numbers | Each row |
 |---|---|---|---|
 | `self` | 0 | 1 x 22 | velocity x, velocity y, facing cos, facing sin, energy, health, can dash, light on me, noise I make, hidden, my locker is being opened, reeling from a hit, cannot be hit yet, blending in with staff, dragging someone, coin left /3, ringer left /3, pulse left /3, takedowns left /3, blows pass through me, legs slow from a dart, next heart growing back |
-| `hands` | 22 | 1 x 14 | hold progress, button still down, seconds left to hold, t / (t + 6), interact would: take, interact would: vault, interact would: hide, interact would: leave hiding, interact would: door, interact would: pick lock, interact would: switch, interact would: console, interact would: vent, interact would: takedown, interact would: body |
-| `mission` | 36 | 1 x 14 | time left, time left, last 20 s, keys still needed /3, prize taken, loot carried /4, alarm 0, alarm 1, alarm 2, alarm 3, strongest suspicion of me, watched now, standing in a room that is public, standing in a room that is staff, standing in a room that is secure |
-| `goals` | 50 | 4 x 11 | present, required, is marker, is key, is vault, is exit, is loot, direction cos, direction sin, straight distance, available now |
-| `route` | 94 | 1 x 5 | on, next turn cos, next turn sin, next turn distance, walking distance to goal |
-| `walls` | 99 | 32 x 5 | free distance to walk, closed door, hiding place, glass, low furniture |
-| `sight` | 259 | 16 x 1 | clear distance to look |
-| `people` | 275 | 8 x 28 | present, in view now, seconds since seen, dx, dy, closeness, velocity x, velocity y, looking cos, looking sin, awareness of me, sees me, about to strike, seconds until the blow, how far it reaches, blow is a swing, blow is a lunge, blow is a leap, blow is a dart, is guard, is sentry, is hound, is drone, is staff, mood calm, mood suspicious, mood hunting, mood out |
-| `cameras` | 499 | 4 x 9 | present, dx, dy, closeness, looking cos, looking sin, awareness of me, sees me, switched off |
-| `sounds` | 535 | 4 x 10 | present, direction cos, direction sin, loudness here, seconds ago, is steps, is voice, is door, is alarm, is other |
-| `doors` | 575 | 4 x 6 | present, dx, dy, closeness, shut, locked |
-| `hides` | 599 | 3 x 4 | present, dx, dy, closeness |
-| `gadgets` | 611 | 4 x 9 | present, dx, dy, closeness, on or ready, is switch, is console, is vent, is body |
-| `darts` | 647 | 2 x 6 | present, dx, dy, flying cos, flying sin, seconds until it passes me |
-| `danger` | 659 | 9 x 1 | in a visible watcher's cone if I step there (stay, then the 8 moves) |
-| `blows` | 668 | 9 x 1 | in the way of a blow or dart I can see coming if I walk there (stay, then the 8 moves) |
-| `trail` | 677 | 16 x 1 | how recently I was there (8 moves at 50 units, then at 130) |
+| `hands` | 22 | 1 x 17 | hold progress, button still down, seconds left to hold, t / (t + 6), how shaken the vault is, the vault has called for help, interact would: take, interact would: vault, interact would: hide, interact would: leave hiding, interact would: door, interact would: pick lock, interact would: switch, interact would: console, interact would: vent, interact would: takedown, interact would: body, interact would: pocket |
+| `mission` | 39 | 1 x 14 | time left, time left, last 20 s, keys still needed /3, prize taken, loot carried /4, alarm 0, alarm 1, alarm 2, alarm 3, strongest suspicion of me, watched now, standing in a room that is public, standing in a room that is staff, standing in a room that is secure |
+| `goals` | 53 | 4 x 11 | present, required, is marker, is key, is vault, is exit, is loot, direction cos, direction sin, straight distance, available now |
+| `route` | 97 | 1 x 5 | on, next turn cos, next turn sin, next turn distance, walking distance to goal |
+| `walls` | 102 | 32 x 5 | free distance to walk, closed door, hiding place, glass, low furniture |
+| `sight` | 262 | 16 x 1 | clear distance to look |
+| `people` | 278 | 8 x 29 | present, in view now, seconds since seen, dx, dy, closeness, velocity x, velocity y, looking cos, looking sin, awareness of me, sees me, about to strike, seconds until the blow, how far it reaches, blow is a swing, blow is a lunge, blow is a leap, blow is a dart, is guard, is sentry, is hound, is drone, is staff, mood calm, mood suspicious, mood hunting, mood out, lost their radio to me |
+| `cameras` | 510 | 4 x 9 | present, dx, dy, closeness, looking cos, looking sin, awareness of me, sees me, switched off |
+| `sounds` | 546 | 4 x 10 | present, direction cos, direction sin, loudness here, seconds ago, is steps, is voice, is door, is alarm, is other |
+| `doors` | 586 | 4 x 6 | present, dx, dy, closeness, shut, locked |
+| `hides` | 610 | 3 x 4 | present, dx, dy, closeness |
+| `gadgets` | 622 | 4 x 9 | present, dx, dy, closeness, on or ready, is switch, is console, is vent, is body |
+| `darts` | 658 | 2 x 6 | present, dx, dy, flying cos, flying sin, seconds until it passes me |
+| `danger` | 670 | 9 x 1 | in a visible watcher's cone if I step there (stay, then the 8 moves) |
+| `blows` | 679 | 9 x 1 | in the way of a blow or dart I can see coming if I walk there (stay, then the 8 moves) |
+| `ways` | 688 | 8 x 5 | how far that way goes, a place out of sight that way, a hiding place that way, someone that way, head start on whoever is after me |
+| `trail` | 728 | 16 x 1 | how recently I was there (8 moves at 50 units, then at 130) |
 
 `games.unpack("people")` gives one part as an array, `games.describe()` one game's numbers with their names. In
 JavaScript `slot("people", "awareness of me")` gives the index.
@@ -151,6 +157,27 @@ Seven and a half minutes of `heist_train.py` on four cores (3.0 million decision
 8% at 5 and 4% at 6 on 80 validation buildings each. The careful scripted player wins 94, 56, 39, 9 and 1%. It learned from
 nothing, by the ladder alone. The final agent and its learning curve follow with the final rules.
 
+## Learning from a player first
+
+Learning from nothing stalls near difficulty 2: one mistake ends a night, and a night is three hundred decisions or more
+away from its reward. So the agent on the page began by copying.
+
+```bash
+python scripts/heist_imitate.py --minutes 25 --out runs/lessons      # a scripted player sits beside it and says what it would do
+python scripts/heist_train.py --resume runs/lessons/policy.npz --spread 3 9 --warm 20 --lr 1e-4 --gamma 0.998 --out runs/heist
+python scripts/heist_curve.py runs/heist                             # its learning curve, as a picture
+```
+
+The agent plays more and more of the night by itself while the teacher keeps advising (DAgger), then goes on alone with
+PPO at every difficulty at once. `--teacher` picks who teaches:
+
+* `skilled` (default) decides from the 744 numbers alone and keeps almost nothing in mind, so what it does can be learned.
+* `expert` is the game's own scripted player, told only about people the agent has seen or heard. It plays far better, but
+  it follows a route it worked out earlier and keeps to itself, and an agent without that plan can copy only 36% of its
+  moves when hunted, against 76% of the skilled one's. Use it to study agents with memory.
+
+`HeistBatch(..., teacher="skilled")` gives the same advice, `games.advice`, to a learner of your own.
+
 ## Speed
 
 Four cores, random actions, everything included: rules, observation, reward, new episodes and the trip to Python.
@@ -181,7 +208,9 @@ a learner is busy with its update, which is how `heist_train.py` never waits.
   policy, and the policy as it was at each whole lesson.
 * `node web/arcade/src/heist/rl/clip.mjs out.mp4 --players a.json,careful --rung 6 --seed 100002 --look game` films players
   side by side. Players are scripted ones, exported policies or saved runs.
-* In the browser, `rl/pilot.js` lets any of them play the page's own game and draws what it knows and what it is weighing up.
+* In the browser, `rl/pilot.js` lets any of them play the page's own game. `new Pilot("expert")` is the one to watch, a script
+  and labelled as one: it holds the pad itself, sixty times a second, and a check puts everyone it has neither seen nor heard
+  somewhere else and demands that it never moves differently.
 
 ## Files
 
@@ -197,8 +226,9 @@ a learner is busy with its update, which is how `heist_train.py` never waits.
 |---|---|
 | `env.js`, `batch.js`, `worker.mjs` | one game, many games, the far side of the bridge |
 | `observe.js` | the observation, and the names of its numbers |
-| `mission.js`, `geom.js`, `tasks.js` | goals and distances, rays and routes, the ladder |
+| `mission.js`, `geom.js`, `ways.js`, `tasks.js` | goals and distances, rays and routes, ways to run, the ladder |
 | `adapter.js` | the only file that knows the names the rules use |
-| `bots.js`, `policy.js`, `pilot.js` | scripted players, a trained network, watch mode |
+| `bots.js`, `teacher.js` | scripted players that see what an agent sees, and the one that sits beside a learner |
+| `policy.js`, `pilot.js` | a trained network, watch mode |
 | `replay.js`, `clip.mjs`, `overlay.js` | recordings, films, what the agent sees |
-| `check.mjs` | the fourteen promises |
+| `check.mjs` | the sixteen promises |

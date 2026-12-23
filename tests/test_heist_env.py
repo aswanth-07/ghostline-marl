@@ -191,6 +191,32 @@ def test_policy_gradient_matches_finite_differences():
             assert abs((up - down) / 2e-5 - g[index]) < 1e-5
 
 
+@pytest.mark.parametrize("teacher", ["skilled", "expert"])
+def test_a_teacher_advises_and_its_moves_can_be_learned(teacher):
+    from ghostline.heist.imitate import Lessons, allowed, fit, imitate
+    from ghostline.heist.net import Adam
+
+    seen, masks, told = [], [], []
+    with HeistBatch(8, workers=2, rung=3.5, seed=3, teacher=teacher) as batch:
+        batch.reset(3)
+        policy = Policy(batch.obs_size, batch.action_sizes, (32,), 1)
+        for _ in range(60):
+            advice = batch.advice.copy()
+            assert (advice < batch.action_sizes).all()
+            allowed(advice, batch.mask, policy.cuts)
+            seen.append(batch.obs.copy()), masks.append(batch.mask.copy()), told.append(advice)
+            batch.step(advice)
+    seen, masks, told = (np.concatenate(a) for a in (seen, masks, told))
+    adam = Adam(policy.actor.params, 1e-2)
+    first = fit(policy, adam, seen, masks, told)
+    for _ in range(60):
+        last = fit(policy, adam, seen, masks, told)
+    assert last[0] < first[0] * 0.6 and last[1] > 0.6
+    if teacher == "skilled":  # the whole loop, briefly
+        policy = imitate(Lessons(max_steps=1200, minutes=1, envs=8, workers=1, hidden=(16,), size=32, buffer=600, teacher=teacher))
+        assert all(np.isfinite(p).all() for p in policy.actor.params)
+
+
 def test_exported_policy_agrees_with_python(tmp_path):
     with HeistBatch(1, workers=1, rung=4) as batch:
         obs, mask = batch.reset(4).copy(), batch.mask.copy()

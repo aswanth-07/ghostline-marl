@@ -34,6 +34,9 @@ def main() -> None:
     parser.add_argument("--promote", type=float, default=Config.promote, help="share of wins that moves the lesson up")
     parser.add_argument("--keep-every", type=int, default=0, help="also keep the agent every so many decisions, for a learning curve")
     parser.add_argument("--start", type=float, default=0.0)
+    parser.add_argument("--spread", type=float, nargs=2, metavar=("LOW", "HIGH"), help="deal every rung between these evenly instead, for an agent that already plays")
+    parser.add_argument("--warm", type=int, default=0, help="first teach only the critic for this many updates, after heist_imitate.py")
+    parser.add_argument("--entropy", type=float, default=Config.entropy, help="how much to value variety")
     parser.add_argument("--reward", choices=("sparse", "milestones"), default="sparse")
     parser.add_argument("--shaping", choices=("none", "potential", "progress"), default="progress")
     parser.add_argument("--seen-cost", type=float, default=0.0, help="taken off for each second in someone's view")
@@ -49,7 +52,7 @@ def main() -> None:
             print(f"{row['step']:>10,} steps  {row['seconds']:>6.0f} s  lesson {row['frontier']:.2f}  wins {(row['success'] or 0):>4.0%}  caught {(row['caught'] or 0):>4.0%}  {row['steps_per_second']:,} steps/s", flush=True)
 
     options = {"reward": args.reward, "shaping": args.shaping, "seenCost": args.seen_cost, "hitCost": args.hit_cost, "guide": args.guide}
-    train(Config(out=args.out, minutes=args.minutes, max_steps=args.steps, gamma=args.gamma, epochs=args.epochs, lr=args.lr, promote=args.promote, keep_every=args.keep_every, resume=args.resume, seed=args.seed, envs=args.envs, workers=args.workers, rung=args.rung, start=args.start, game=args.game, options=options), report)
+    train(Config(out=args.out, minutes=args.minutes, max_steps=args.steps, gamma=args.gamma, epochs=args.epochs, lr=args.lr, promote=args.promote, keep_every=args.keep_every, resume=args.resume, seed=args.seed, envs=args.envs, workers=args.workers, rung=args.rung, start=args.start, spread=args.spread, warm=args.warm, entropy=args.entropy, entropy_end=min(args.entropy, Config.entropy_end), game=args.game, options=options), report)
 
 
 if __name__ == "__main__":

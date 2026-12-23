@@ -49,6 +49,8 @@ class Config:
     hidden: tuple[int, ...] = (256, 128)
     seed: int = 1
     rung: float | None = None  # None = automatic curriculum
+    spread: tuple[float, float] | None = None  # or deal every rung between two evenly, for an agent that already plays
+    warm: int = 0  # updates in which only the critic learns: an agent that learned by copying arrives without one
     start: float = 0.0
     top: float = 9.0
     promote: float = 0.75  # share of wins near the frontier that moves it up
@@ -84,7 +86,8 @@ def train(config: Config, report: Callable[[dict[str, Any]], None] | None = None
         act = np.empty((T, N, len(batch.action_sizes)), np.uint8)
         mask = np.empty((T, N, batch.mask_size), np.uint8)
         logp, value, reward, stop, boot = (np.zeros((T, N), np.float32) for _ in range(5))
-        batch.set_rung(c.rung if c.rung is not None else ladder.deal(N))
+        deal = (lambda n: np.full(n, c.rung, np.float32)) if c.rung is not None else (lambda n: rng.uniform(*c.spread, n).astype(np.float32)) if c.spread else ladder.deal
+        batch.set_rung(deal(N))
         batch.reset(c.seed + steps)
         recent: list[dict[str, Any]] = []
         began, update, mark, first = time.time(), 0, int(ladder.frontier), steps
@@ -111,12 +114,11 @@ def train(config: Config, report: Callable[[dict[str, Any]], None] | None = None
                         recent.append(e)
                         if out:
                             episodes.write(json.dumps({"step": steps + t * N, **{k: v for k, v in e.items() if k not in ("last_obs", "env")}}) + "\n")
-                    if c.rung is None:
-                        batch.set_rung(ladder.deal(N))
+                    batch.set_rung(deal(N))
             steps += T * N
             gather = time.time() - tick
             if c.new_buildings:
-                batch.stock(np.full(c.new_buildings * c.workers, c.rung) if c.rung is not None else ladder.deal(c.new_buildings * c.workers))
+                batch.stock(deal(c.new_buildings * c.workers))
             following, last = policy.value(batch.obs), np.zeros(N, np.float32)
             advantage = np.empty_like(reward)
             for t in reversed(range(T)):
@@ -128,7 +130,7 @@ def train(config: Config, report: Callable[[dict[str, Any]], None] | None = None
             flat = lambda x: x.reshape(T * N, *x.shape[2:])  # noqa: E731
             b_obs, b_act, b_mask, b_logp, b_adv, b_target = map(flat, (obs, act, mask, logp, advantage, target))
             entropy_weight = c.entropy + (c.entropy_end - c.entropy) * progress
-            stats = _update(policy, actor_opt, critic_opt, c, rng, entropy_weight, b_obs, b_act, b_mask, b_logp, b_adv, b_target)
+            stats = _update(policy, actor_opt if update > c.warm else None, critic_opt, c, rng, entropy_weight, b_obs, b_act, b_mask, b_logp, b_adv, b_target)
             row = {
                 "step": steps,
                 "seconds": round(spent + time.time() - began, 1),
@@ -167,7 +169,7 @@ def train(config: Config, report: Callable[[dict[str, Any]], None] | None = None
     return policy
 
 
-def _update(policy: Policy, actor_opt: Adam, critic_opt: Adam, c: Config, rng: np.random.Generator, entropy_weight: float, obs, act, mask, old, adv, target) -> dict[str, float]:
+def _update(policy: Policy, actor_opt: Adam | None, critic_opt: Adam, c: Config, rng: np.random.Generator, entropy_weight: float, obs, act, mask, old, adv, target) -> dict[str, float]:
     """One PPO update. The two networks share nothing, so they learn side by side on two cores."""
 
     size = len(obs) // c.batches
@@ -206,7 +208,7 @@ def _update(policy: Policy, actor_opt: Adam, critic_opt: Adam, c: Config, rng: n
         kls.append(kl)
         entropies.append(float(entropy.mean()))
         clips.append(float((np.abs(ratio - 1) > c.clip).mean()))
-        if kl > c.target_kl:
+        if actor_opt is None or kl > c.target_kl:
             break
         active = ~(((ratio > 1 + c.clip) & (g > 0)) | ((ratio < 1 - c.clip) & (g < 0)))
         weight = -(g * ratio * active)[:, None]

@@ -2,7 +2,7 @@
 // training environment's own code, so an agent sees and does here exactly what
 // it saw and did in training.
 //
-//   const pilot = new Pilot('careful');            // or new Pilot(new Policy(file))
+//   const pilot = new Pilot('expert');             // or new Pilot(new Policy(file))
 //   pilot.reset(sim, level);
 //   each tick:  sim.step(pilot.act(sim)); pilot.after();
 //
@@ -17,12 +17,14 @@
 import { HeistEnv } from './env.js';
 import { OBS_SIZE } from './observe.js';
 import { BOTS } from './bots.js';
+import { Teacher } from './teacher.js';
 import { Policy } from './policy.js';
 import { replayActions } from './replay.js';
 import { plan } from './tasks.js';
 import * as V from './adapter.js';
 
 const GOAL = { key: 'going for a key', vault: 'going for the vault', exit: 'heading for the way out', loot: 'after some loot', marker: 'on the move' };
+const HANDS = { key: ['taking the key', 'taking the key'], vault: ['cracking the vault, fast', 'cracking the vault, quietly'], pick: ['picking the lock', 'picking the lock'], loot: ['helping itself', 'light fingers'] };
 
 // The building and the night a replay was recorded in.
 export function nightOf(file) {
@@ -32,29 +34,33 @@ export function nightOf(file) {
 const fromFile = (file) => (file.ghostline === 'heist-policy' ? new Policy(file) : { act: ((list) => (env) => list[env.decisions] || [0, 0, 0])(replayActions(file)) });
 
 export class Pilot {
-  // player: the name of a scripted player, a trained Policy, a saved agent or replay, or any (env) => [move, pace, act]
+  // player: the name of a scripted player ('expert' is the best of them), a trained Policy, a saved agent or replay, or any (env) => [move, pace, act]
   constructor(player = 'careful') { this.player = player?.ghostline ? fromFile(player) : player; this.env = new HeistEnv({}); this.seen = new Float32Array(OBS_SIZE); this.choice = [0, 0, 0]; this.doing = ''; }
   reset(sim, level) {
     const p = this.player; this.env.attach(sim, level); this.due = true; this.still = 0; this.doing = '';
-    this.pick = typeof p === 'string' ? (BOTS[p] || BOTS.careful)(sim.seed) : typeof p === 'function' ? p : (env) => p.act(env);
+    this.hand = p === 'expert' ? new Teacher(this.env, { seed: sim.seed }) : null; // plays with the pad itself, sixty times a second
+    this.pick = this.hand ? () => this.hand.choice : typeof p === 'string' ? (BOTS[p] || BOTS.careful)(sim.seed) : typeof p === 'function' ? p : (env) => p.act(env);
     this.env.observe(this.seen); return this;
   }
+  get input() { return this.hand ? this.hand.now : this.env.input; }
   act() {
     const { env } = this;
     if (this.due) { this.due = false; this.choice = this.pick(env); env.decide(...this.choice); this.still = this.choice[0] ? 0 : this.still + 1; this.doing = this.say(); }
-    return env.input;
+    return this.input;
   }
   after() {
     const { env } = this; if (env.done) return;
-    if (env.after()) { env.settle(); env.observe(this.seen); this.due = !env.done; }
+    const due = env.after(); if (this.hand) this.hand.look();
+    if (due) { env.settle(); env.observe(this.seen); this.due = !env.done; }
   }
   // A few words on what it is up to, for the caption.
   say() {
-    const { env } = this, { sim, mission } = env, p = sim.player, near = (a) => V.moodOf(a) === 2 && V.isThreat(a) && Math.hypot(a.x - p.x, a.y - p.y) < 260, goal = GOAL[mission.next?.kind] || '';
-    if (sim.actors.some(near)) return 'running for it';
-    if (V.holdProgress(sim) > 0) return 'hands busy';
+    const { env } = this, { sim, mission } = env, p = sim.player, near = (a) => V.moodOf(a) === 2 && V.isThreat(a) && Math.hypot(a.x - p.x, a.y - p.y) < 260, goal = GOAL[mission.next?.kind] || '', soft = this.input.sneak;
+    if (V.inDuct(sim)) return 'through the air duct';
     if (V.isInside(sim)) return 'hiding';
+    if (V.holdProgress(sim) > 0) return HANDS[p.prompt?.kind]?.[soft ? 1 : 0] || 'hands busy';
+    if (sim.actors.some(near)) return 'running for it';
     if (this.still > 5) return 'waiting for a gap';
-    return this.choice[1] === 1 ? `sneaking, ${goal}` : goal;
+    return soft ? `sneaking, ${goal}` : goal;
   }
 }

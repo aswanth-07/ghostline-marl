@@ -7,12 +7,13 @@ const F = Object.fromEntries(LAYOUT.map((l) => [l.name, l]));
 const S = { vx: slot('self', 'velocity x'), energy: slot('self', 'energy'), dash: slot('self', 'can dash'), hidden: slot('self', 'hidden'), opened: slot('self', 'my locker is being opened'), down: slot('hands', 'button still down'),
   take: slot('hands', 'interact would: take'), vault: slot('hands', 'interact would: vault'), pick: slot('hands', 'interact would: pick lock'), hide: slot('hands', 'interact would: hide'), coins: slot('self', 'coin left /3'),
   suspicion: slot('mission', 'strongest suspicion of me'), watched: slot('mission', 'watched now'), route: slot('route', 'next turn cos'), wall: slot('walls', 'free distance to walk'), danger: F.danger.at,
-  person: F.people.at, seen: slot('people', 'in view now') - F.people.at, close: slot('people', 'closeness') - F.people.at, staff: slot('people', 'is staff') - F.people.at, hunting: slot('people', 'mood hunting') - F.people.at, out: slot('people', 'mood out') - F.people.at, strike: slot('people', 'about to strike') - F.people.at, soon: slot('people', 'seconds until the blow') - F.people.at, dart: slot('people', 'blow is a dart') - F.people.at, blow: F.blows.at, flying: F.darts.at, passes: slot('darts', 'seconds until it passes me'), px: slot('people', 'dx') - F.people.at };
+  person: F.people.at, seen: slot('people', 'in view now') - F.people.at, close: slot('people', 'closeness') - F.people.at, staff: slot('people', 'is staff') - F.people.at, hunting: slot('people', 'mood hunting') - F.people.at, out: slot('people', 'mood out') - F.people.at, strike: slot('people', 'about to strike') - F.people.at, soon: slot('people', 'seconds until the blow') - F.people.at, dart: slot('people', 'blow is a dart') - F.people.at, blow: F.blows.at, flying: F.darts.at, passes: slot('darts', 'seconds until it passes me'), px: slot('people', 'dx') - F.people.at,
+  since: slot('people', 'seconds since seen') - F.people.at, pvx: slot('people', 'velocity x') - F.people.at, sees: slot('people', 'sees me') - F.people.at, aware: slot('people', 'awareness of me') - F.people.at, alarm: slot('mission', 'alarm 0'), ways: F.ways.at, pulses: slot('self', 'pulse left /3'), left: slot('mission', 'time left') };
 const toward = (cos, sin) => { let best = 0, bd = -2; for (let m = 1; m < 9; m++) { const d = MOVES[m][0] * cos + MOVES[m][1] * sin; if (d > bd) { bd = d; best = m; } } return best; };
 const free = (o, m, need = 0.05) => m === 0 || o[S.wall + ((m - 1) * 4) * F.walls.cols] > need;
 
 function base(pick) {
-  return (seed) => { const o = new Float32Array(OBS_SIZE), R = rng((seed ^ 0xb07) >>> 0), mem = {}; return (env) => { env.observe(o); return pick(o, R, mem, env); }; };
+  return (seed) => { const o = new Float32Array(OBS_SIZE), R = rng((seed ^ 0xb07) >>> 0), mem = {}; const play = (env) => { env.observe(o); return pick(o, R, mem); }; play.read = (seen) => pick(seen, R, mem); return play; };
 }
 // Follow the route arrow; hold interact when a goal or a sealed door is in reach.
 function follow(o, R, mem, pace) {
@@ -58,7 +59,44 @@ const careful = (vault) => base((o, R, mem) => {
   } else if (here < 0.05) mem.wait = Math.max(0, (mem.wait || 0) - 0.5);
   return a;
 });
+// The best of the eight ways by what the agent sees of each, a little in favour of the way it is already going.
+const way = (o, want) => {
+  const vx = o[S.vx], vy = o[S.vx + 1], v = Math.hypot(vx, vy) || 1; let best = 0, bs = -Infinity;
+  for (let m = 1; m < 9; m++) { if (!free(o, m, 0.05)) continue; const k = S.ways + (m - 1) * F.ways.cols, s = want(o[k], o[k + 1], o[k + 2], o[k + 3], o[k + 4], o[S.danger + m], m) + W.keep * (MOVES[m][0] * vx + MOVES[m][1] * vy) / v; if (s > bs) { bs = s; best = m; } }
+  return best;
+};
+export const W = { keep: 0.3, lead: 1.2, cover: 0.6, nook: 0.8, room: 0.4, someone: 1, danger: 0.6, aside: 0.8, leave: 0.25, near: 190, low: 1, out: 0.12, heat: 0.75, trouble: 0.25, along: 0.4, sneak: 0.35 };
+// A skilled player who decides only from what is on screen now, with next to no memory, so that what it does can be copied.
+const skilled = base((o, R, mem) => {
+  let hunter = 0, after = 0, near = 0, coming = 0, seen = 0, aware = 0;
+  people(o, (k) => {
+    if (o[k + S.staff]) { if (o[k + S.sees]) aware = Math.max(aware, o[k + S.aware]); return; } const c = o[k + S.close], x = o[k + S.px], y = o[k + S.px + 1], d = Math.hypot(x, y) || 1, vx = o[k + S.pvx], vy = o[k + S.pvx + 1], v = Math.hypot(vx, vy);
+    near = Math.max(near, c); if (o[k + S.sees]) { seen = 1; aware = Math.max(aware, o[k + S.aware]); } if (o[k + S.hunting]) { after = 1; if (o[k + S.seen]) hunter = Math.max(hunter, c); }
+    if (o[k + S.seen] && v > 0.1 && d * 440 < W.near && -(vx * x + vy * y) > 0.8 * v * d) coming = 1;
+  });
+  const alarm = o[S.alarm + 3] ? 3 : o[S.alarm + 2] ? 2 : o[S.alarm + 1] ? 1 : 0, calm = !after && alarm < 2;
+  if (o[S.hidden]) return [0, 0, !o[S.down] && (o[S.opened] || (calm && near < 0.25) || (!after && near < W.out)) ? 1 : 0];
+  const slip = dodge(o); if (slip) return [slip, 2, 0];
+  const watched = o[S.watched];
+  if (after) {
+    if (o[S.hide] && !watched) return [0, 0, o[S.down] ? 0 : 1];
+    const m = way(o, (room, cover, nook, someone, lead, danger) => W.lead * lead + W.cover * cover + (watched ? 0 : W.nook * nook) + W.room * room - W.someone * someone - W.danger * danger);
+    return [m, hunter > 0.6 && o[S.dash] ? 2 : 0, 0];
+  }
+  if (o[S.take] || o[S.vault] || o[S.pick]) { if (!watched || aware < W.heat || !o[S.take]) return [0, o[S.vault] && near > 0.05 ? 1 : 0, 1]; }
+  const aside = (nook) => way(o, (room, cover, hide, someone, lead, danger) => W.cover * cover + nook * hide + 0.2 * room - W.someone * someone - 2 * danger);
+  if (alarm === 2 && W.low) { if (o[S.hide] && !watched) return [0, 0, o[S.down] ? 0 : 1]; if (o[S.danger] > 0.05 || watched) return [aside(1), 0, 0]; if (near > 0.1) return [0, 1, 0]; }
+  if ((seen && aware > W.leave) || (coming && alarm < 3)) return [aside(0.5), 0, 0];
+  const a = follow(o, R, mem, near > W.sneak && alarm < 3 ? 1 : 0), here = o[S.danger], there = o[S.danger + a[0]];
+  if (there > W.trouble && !mem.slip && alarm < 3 && o[S.left] > 0.25) {
+    mem.wait = (mem.wait || 0) + 1; if (mem.wait > 80) { if (mem.wait > 120) mem.wait = 0; return a; }
+    let best = 0, bs = 3 * here - 0.1; for (let m = 1; m < 9; m++) { if (!free(o, m, 0.08)) continue; const s = 3 * o[S.danger + m] - W.along * (MOVES[m][0] * o[S.route] + MOVES[m][1] * o[S.route + 1]); if (s < bs) { bs = s; best = m; } }
+    mem.move = 0; return [best, here > 0.3 ? 0 : 1, 0];
+  }
+  mem.wait = Math.max(0, (mem.wait || 0) - 0.5); return a;
+});
 export const BOTS = {
+  skilled,
   random: base((o, R) => [R.int(9), R.int(3), R.int(2)]),
   // keeps a random heading for a while: a fairer floor than jitter
   wander: base((o, R, mem) => { if (!(mem.n-- > 0) || !free(o, mem.m)) { mem.n = 5 + R.int(15); mem.m = 1 + R.int(8); } return [mem.m, 0, o[S.take] || o[S.vault] ? 1 : 0]; }),

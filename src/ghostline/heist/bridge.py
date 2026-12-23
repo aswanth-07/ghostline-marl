@@ -99,7 +99,7 @@ class HeistBatch:
 
     After :meth:`reset` and every :meth:`step` read ``obs`` (N, D), ``reward``,
     ``cost`` (share of the last decision spent in someone's view), ``terminated``,
-    ``truncated`` and ``mask`` (N, 9 + 3 + acts). The arrays are reused: copy what you keep.
+    ``truncated``, ``mask`` (N, 9 + 3 + acts) and ``advice`` (N, 3). The arrays are reused: copy what you keep.
     Finished games restart at once. ``ends`` lists them, each with the reason, the
     episode's numbers and ``last_obs``, the observation the episode ended on.
 
@@ -110,7 +110,10 @@ class HeistBatch:
     ``"sample"`` (one hand-made building, quick for tests); ``reward``
     ``"sparse"``, ``"milestones"`` or ``"score"``; ``shaping`` ``"none"``, ``"potential"`` or
     ``"progress"``; ``gamma``; ``seenCost``; ``hitCost``; ``guide`` ``"route"`` or ``"compass"``;
-    ``memory``; ``ticks``; ``maxDecisions``; ``record`` (attach a replay to every end).
+    ``memory``; ``ticks``; ``maxDecisions``; ``record`` (attach a replay to every end);
+    ``teacher`` (seat a scripted player beside every game, ``"skilled"`` or another of
+    heist/rl/bots.js, or ``"expert"``: ``advice`` then holds what it would press now,
+    whoever is playing).
     """
 
     def __init__(self, num_envs: int = 1, *, workers: int | None = None, difficulty: float | None = None, rung: float | None = None, seed: int = 1, **options: Any):
@@ -141,6 +144,7 @@ class HeistBatch:
         self.terminated = np.zeros(num_envs, np.uint8)
         self.truncated = np.zeros(num_envs, np.uint8)
         self.mask = np.zeros((num_envs, self.mask_size), np.uint8)
+        self.advice = np.full((num_envs, 3), 255, np.uint8)
         self.ends: list[dict[str, Any]] = []
         self._stepping = False
 
@@ -154,7 +158,7 @@ class HeistBatch:
         for worker, start, share in zip(self._workers, self.offsets, self.shares):
             (size,) = _LEN.unpack(worker.read(4))
             used = 0
-            for array in (self.obs, self.reward, self.cost, self.terminated, self.truncated, self.mask):
+            for array in (self.obs, self.reward, self.cost, self.terminated, self.truncated, self.mask, self.advice):
                 view = memoryview(array[start : start + share]).cast("B")
                 worker.read_into(view)
                 used += len(view)

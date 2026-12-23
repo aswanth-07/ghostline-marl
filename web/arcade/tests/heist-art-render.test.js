@@ -136,3 +136,36 @@ test('the key to press never covers the runner, from any side of the vault', () 
   for (let n = 0; n < 24; n++) for (const d of [12, 26, 40]) { const f = (n * Math.PI) / 12; p.x = v.x + Math.cos(f) * d; p.y = v.y + Math.sin(f) * d; p.prompt = { kind: 'vault', id: v.id ?? 0, x: v.x, y: v.y, need: 5 }; p.hold = 0.4; r.update(1 / 60, sim, {}); r.camera.x = p.x; r.camera.y = p.y; r.draw(screen, 1280, 720, sim, { zoom: 2 });
     const c = r.marks, q = c.taken[0], x = p.x - c.at.X, y = p.y - c.at.Y; assert.ok(q.word, 'no prompt'); assert.ok(q.x > x + 9 || q.x + q.w < x - 9 || q.y + q.h < y - 42 || q.y > y, `over the runner from ${n}, ${d}`); }
 });
+
+test('no mark over a head stands on the runner, and it is nearly always still shown', () => {
+  const { level, sim } = start(4, 5, 'skyline'), r = new HeistRenderer({ createCanvas }), p = sim.player, men = sim.actors.filter((a) => a.kind === 'guard').slice(0, 3); r.setLevel(level, sim); for (const a of sim.actors) { a.gone = !men.includes(a); a.say = ''; }
+  const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; let shown = 0, asked = 0;
+  for (let n = 0; n < 64; n++) {
+    men.forEach((a, i) => { const f = (n * Math.PI) / 16 + i * 2.1, d = 14 + (n % 5) * 7, hot = (n + i) % 3; Object.assign(a, { x: p.x + Math.cos(f) * d, y: p.y + Math.sin(f) * d, facing: f + Math.PI, pose: hot ? 'run' : 'idle', mode: hot ? 'chase' : 'look', mood: hot ? 'hunting' : 'calm', awareness: hot ? 1 : 0.6, sees: true }); });
+    for (let k = 0; k < 3; k++) { r.update(1 / 60, sim, {}); r.camera.x = p.x; r.camera.y = p.y; r.draw(screen, 1280, 720, sim, { zoom: 2 });
+      const c = r.marks, me = { x: p.x - c.at.X - 9, y: p.y - c.at.Y - 42, w: 18, h: 44 }; asked += 3; shown += c.taken.length; for (const v of c.taken) assert.ok(!over(v, me), `a mark over the runner, turn ${n}`); }
+  }
+  assert.ok(shown > asked * 0.95, `only ${shown} of ${asked} shown`);
+});
+
+test('the dial of the vault never covers the runner, with or without a key to press', () => {
+  const { level, sim } = start(4, 5, 'skyline'), r = new HeistRenderer({ createCanvas }), p = sim.player, v = sim.objectives.find((o) => o.kind === 'vault'); r.setLevel(level, sim); for (const a of sim.actors) a.gone = true; v.shake = 0.6;
+  for (const key of [true, false]) for (let n = 0; n < 24; n++) for (const d of [8, 20, 32, 44, 56]) { const f = (n * Math.PI) / 12; p.x = v.x + Math.cos(f) * d; p.y = v.y + Math.sin(f) * d; p.prompt = key ? { kind: 'vault', id: v.id ?? 0, x: v.x, y: v.y, need: 5 } : null; p.hold = key ? 0.4 : 0; r.update(1 / 60, sim, {}); r.camera.x = p.x; r.camera.y = p.y; r.draw(screen, 1280, 720, sim, { zoom: 2 });
+    const c = r.marks, q = c.taken.find((o) => o.k !== undefined), x = p.x - c.at.X, y = p.y - c.at.Y; assert.ok(q, 'no dial'); assert.ok(q.x > x + 9 || q.x + q.w < x - 9 || q.y + q.h < y - 42 || q.y > y, `over the runner from ${n}, ${d}`); }
+});
+test('a lamp at rest lies in the picture of the floor once, and one that goes out leaves it', () => {
+  const { level, sim } = start(3, 3), r = new HeistRenderer({ createCanvas }); r.setLevel(level, sim); r.iris = Infinity; let by = []; const step = () => { r.update(1 / 60, sim, {}); by = []; const g = r.Lg, own = g?.drawImage; if (g) g.drawImage = (c, ...at) => { const q = r.lamps.find((v) => v.pic?.c === c); if (q) by.push(q); own(c, ...at); }; r.draw(screen, 1280, 720, sim, {}); if (g) g.drawImage = own; };
+  for (let i = 0; i < 40; i++) step(); assert.equal(by.length, 0, 'no lamp is drawn by itself once they rest'); const at = r.lamps.findIndex((q) => q.still && q.on === 1), q = r.lamps[at], holds = () => [...r.base.tiles.values()].filter((v) => v.sum && r.gather(v) === v.sum && v.key.split(',').includes(String(q.rev))).length; assert.ok(at >= 0 && holds() > 0, 'a lamp near the runner lights its squares');
+  const live = sim.lights[at], was = live.on; live.on = false; step(); assert.deepEqual(by, [q], 'it fades by itself, and only it'); assert.equal(holds(), 0, 'and is in no square meanwhile'); for (let i = 0; i < 40; i++) step(); assert.equal(by.length, 0); assert.equal(holds(), 0, 'dark'); live.on = was || true; for (let i = 0; i < 60; i++) step(); assert.ok(holds() > 0, 'and it comes back');
+});
+test('the sky is drawn wherever the building leaves a hole, and nowhere when it leaves none', () => {
+  const { level, sim } = start(4, 3), r = new HeistRenderer({ createCanvas }); r.setLevel(level, sim); const b = r.base, W = 300, H = 180; let none = 0, some = 0;
+  for (let i = 0; i < 160; i++) { const x = -200 + ((i * 197) % (b.w + 200)), y = -200 + ((i * 131) % (b.h + 200)), box = b.bare(x, y, W, H, true); if (box) some++; else none++;
+    for (let v = 2; v < H; v += 29) for (let u = 2; u < W; u += 29) { let q = null; b.each(x + u, y + v, 1, 1, (t) => { if (x + u >= t.x && y + v >= t.y && x + u < t.x + t.w && y + v < t.y + t.h) q = t; }); if (!q?.full) assert.ok(box && u >= box[0] && v >= box[1] && u < box[0] + box[2] && v < box[1] + box[3], 'a hole with no sky behind it'); } }
+  assert.ok(some > 10, 'the edge of the building shows the sky'); assert.ok(none + some === 160);
+});
+test('the torches of a chase are made before it starts', () => {
+  const { level, sim } = start(5, 5), r = new HeistRenderer({ createCanvas, live: true }), step = () => { r.update(1 / 60, sim, {}); r.draw(screen, 1280, 720, sim, {}); }; r.setLevel(level, sim); for (let i = 0; i < 6000 && !(r.ready && r.warmed === r.base); i++) step(); assert.ok(r.ready && r.warmed === r.base, 'all is painted in the end');
+  const made = () => [...r.lights.kept.keys()].filter((k) => /^t\d/.test(k)).length, had = made(); assert.ok(had >= 8, 'torches, cameras and the alarm'); const p = sim.player; for (const [i, a] of sim.actors.entries()) if (['guard', 'sentry', 'captain', 'drone'].includes(a.kind)) { a.x = p.x + (i % 5) * 9; a.y = p.y; a.down = false; a.pose = 'run'; a.mode = 'pursue'; a.mood = 'hunting'; }
+  sim.alarm.phase = 3; for (let i = 0; i < 40; i++) step(); assert.equal(made(), had, 'nothing is made in the chase');
+});

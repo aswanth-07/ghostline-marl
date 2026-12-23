@@ -43,9 +43,10 @@ export class Mission {
   remaining() {
     const p = this.sim.player;
     if (this.task === 'reach') { this.next = this.goals[0]; return this.next.done ? 0 : this.span(this.next, p.x, p.y); }
-    const out = (x, y) => { let b = Infinity, e = null; for (const g of this.exits) { const d = this.span(g, x, y); if (d < b) { b = d; e = g; } } return [b, e]; };
-    if (this.vault.done) { const [d, e] = out(p.x, p.y); this.next = e; return d; }
-    if (this.tail === undefined) this.tail = out(this.vault.x, this.vault.y)[0];
+    // Exits too near the vault lock themselves behind you, so the way out is the nearest that stays open.
+    const out = (x, y, use) => { let b = Infinity, e = null; for (const g of this.exits) { if (!use(g)) continue; const d = this.span(g, x, y); if (d < b) { b = d; e = g; } } return e ? [b, e] : out(x, y, () => true); };
+    if (this.vault.done) { const [d, e] = out(p.x, p.y, (g) => g.ready); this.next = e; return d; }
+    if (this.tail === undefined) { const ahead = V.exitsAhead(this.sim, this.vault); this.tail = out(this.vault.x, this.vault.y, (g) => ahead[g.id])[0]; }
     const keys = this.keys.filter((g) => !g.done);
     if (!keys.length) { this.next = this.vault; return this.span(this.vault, p.x, p.y) + this.tail; }
     let best = Infinity;

@@ -153,6 +153,24 @@ export class Routes {
     level.doors.forEach((d, i) => { if (d.lock) carve(d.a[0], d.a[1], d.b[0], d.b[1], cell * 0.8, (c) => { this.lockCells[c] = i; }); });
     this.fields = new Map();
   }
+  // Where the eye stops, on the same grid: tall things, and each door on its own.
+  tall() {
+    if (this.blind) return this; const { w, h, cell, geo } = this, blind = (this.blind = new Uint8Array(w * h)); this.blindDoor = new Int16Array(w * h).fill(-1);
+    for (let i = 0; i < geo.n + geo.dn; i++) if (geo.sight[i]) {
+      const n = Math.max(1, Math.ceil(Math.hypot(geo.ex[i], geo.ey[i]) / (cell * 0.4)));
+      for (let j = 0; j <= n; j++) { const c = this.index(geo.ax[i] + (geo.ex[i] * j) / n, geo.ay[i] + (geo.ey[i] * j) / n); if (geo.door[i] >= 0) this.blindDoor[c] = geo.door[i]; else blind[c] = 1; }
+    }
+    return this;
+  }
+  // Which of the 8 moves can be walked from each cell, one bit each, no corner cutting. Locks are not in it.
+  steps() {
+    if (this.stepMask) return this.stepMask; const { w, h, open } = this, mask = (this.stepMask = new Uint8Array(w * h));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const c = y * w + x; if (!open[c]) continue; const l = x > 0 && open[c - 1], r = x < w - 1 && open[c + 1], u = y > 0 && open[c - w], o = y < h - 1 && open[c + w];
+      mask[c] = (r ? 1 : 0) | (r && o && open[c + w + 1] ? 2 : 0) | (o ? 4 : 0) | (l && o && open[c + w - 1] ? 8 : 0) | (l ? 16 : 0) | (l && u && open[c - w - 1] ? 32 : 0) | (u ? 64 : 0) | (r && u && open[c - w + 1] ? 128 : 0);
+    }
+    return mask;
+  }
   // Is there a way from the start to every goal, without a key where none is needed yet?
   complete() {
     const { level } = this, locks = level.doors.map((d, i) => (d.lock === 'key' ? i : -1)).filter((i) => i >= 0), s = level.spawn;

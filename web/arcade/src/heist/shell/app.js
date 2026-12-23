@@ -187,9 +187,9 @@ export class App {
   // The title: an agent quietly working the building the slider describes.
   idle(dt) {
     if (this.stale > 0) { this.stale -= dt; if (this.stale < 0.1) this.veilTo = 1; /* the old building stays up while the slider moves */ if (this.stale > 0 || this.veil < 0.95) { if (this.stale <= 0) this.stale = 1e-3; } else { this.stale = 0; this.attract = null; } }
-    if (!this.attract) { this.attract = new Run(this.mission, { level: this.same(), driver: new Agent('careful') }); this.veilTo = 0; this.show(this.attract); }
+    if (!this.attract) { this.attract = new Run(this.mission, { level: this.same(), driver: new Agent('expert') }); this.veilTo = 0; this.show(this.attract); }
     const a = this.attract; if (!this.ready) return 0;
-    if (a.over) { this.ending += dt; if (this.ending > 1.6) { this.ending = 0; const level = a.level; this.attract = new Run(this.mission, { level, driver: new Agent('careful') }); this.show(this.attract); } return dt; }
+    if (a.over) { this.ending += dt; if (this.ending > 1.6) { this.ending = 0; const level = a.level; this.attract = new Run(this.mission, { level, driver: new Agent('expert') }); this.show(this.attract); } return dt; }
     const alpha = a.loop.advance(dt, () => { this.renderer.ingest(a.tick(null), a.sim); return !a.over; }); a.shown = a.view.at(alpha);
     return dt;
   }
@@ -228,6 +228,6 @@ export class App {
     ui.end();
   }
   // While a building is painted: the runner on the way to it, and what is known about tonight.
-  loading(ui, level) { const y = Math.round(ui.h / 2) + 34; ui.text(level.name, ui.w / 2, y, { align: 0.5 }); if (level.event) ui.para(level.event.text, ui.w / 2, y + 14, Math.min(230, ui.w - 24), { align: 0.5, color: INK.soft }); }
+  loading(ui, level) { const y = Math.round(ui.h / 2) + 34; ui.text(level.name, ui.w / 2, y, { align: 0.5 }); const w = Math.min(230, ui.w - 24); if (level.event) ui.para(level.event.text, Math.round((ui.w - w) / 2), y + 14, w, { align: 0.5, color: INK.soft }); }
   // A shutter of slats rather than a plain fade.
 }

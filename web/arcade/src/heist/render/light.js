@@ -6,16 +6,21 @@ import { PAD } from './bake.js';
 
 const rgb = (h) => { const v = parseInt(h.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
 const steps = (v, n, x, y) => Math.max(0, Math.min(1, Math.floor(v * n + (bayer(x, y) - 0.5) * 0.9 + 0.5) / n));
-const picture = (make, w, h, fn) => { const c = make(w, h), g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data; for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const v = fn(x, y); if (v > 0) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = v * 255; } } g.putImageData(im, 0, 0); return c; };
-const tint = (make, c, color) => { const o = make(c.width, c.height), g = o.getContext('2d'); g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, o.width, o.height); return o; };
+// A picture that is the same all round: its strength comes from a table by distance, so a new torch costs a moment, not a stall.
+const round = (make, R, color, bands, fall) => {
+  const w = R * 2, c = make(w, w), g = c.getContext('2d'), im = g.createImageData(w, w), d = new Uint32Array(im.data.buffer), [r, gr, b] = rgb(color), base = (b << 16) | (gr << 8) | r, tone = []; for (let i = 1; i <= bands; i++) tone.push(((Math.round((i / bands) * 255) << 24) | base) >>> 0);
+  const T = new Float32Array(((R * R) >> 2) + 2); for (let i = 0; i < T.length; i++) T[i] = fall(Math.min(R, Math.sqrt(i * 4 + 2))) * bands + 0.5;
+  for (let y = 0; y < w; y++) { const v = y + 0.5 - R, u = Math.min(R, Math.ceil(Math.sqrt(R * R - v * v))); for (let x = R - u; x < R + u; x++) { const q = x + 0.5 - R, k = Math.floor(T[Math.min(T.length - 1, (q * q + v * v) >> 2)] + (bayer(x, y) - 0.5) * 0.9); if (k > 0) d[y * w + x] = tone[Math.min(bands, k) - 1]; } }
+  g.putImageData(im, 0, 0); return c;
+};
 
 export class Lights {
   constructor(make) { this.make = make; this.kept = new Map(); }
   once(key, fn) { let v = this.kept.get(key); if (!v) this.kept.set(key, v = fn()); return v; }
   // A round falloff in steps. soft: how quickly it dies away.
-  disc(R, color, bands = 5, soft = 1.4) { R = Math.round(R); const k = `${R}|${bands}|${soft}`; return this.once(`${k}|${color}`, () => tint(this.make, this.once(k, () => picture(this.make, R * 2, R * 2, (x, y) => { const d = Math.hypot(x + 0.5 - R, y + 0.5 - R) / R; return d >= 1 ? 0 : steps((1 - d * d) ** soft, bands, x, y); })), color)); }
+  disc(R, color, bands = 5, soft = 1.4) { R = Math.round(R); return this.once(`${R}|${bands}|${soft}|${color}`, () => round(this.make, R, color, bands, (d) => (1 - (d / R) ** 2) ** soft)); }
   // A torch: dark at the hand, brightest a few steps out, gone at R.
-  torch(R, color) { R = Math.round(R); return this.once(`t${R}|${color}`, () => tint(this.make, this.once(`t${R}`, () => picture(this.make, R * 2, R * 2, (x, y) => { const d = Math.hypot(x + 0.5 - R, y + 0.5 - R), k = d / R; return k >= 1 ? 0 : steps(Math.min(1, Math.max(0, (d - 6) / 22)) * (1 - k * k) ** 0.9, 7, x, y); })), color)); }
+  torch(R, color) { R = Math.round(R); return this.once(`t${R}|${color}`, () => round(this.make, R, color, 7, (d) => Math.min(1, Math.max(0, (d - 6) / 22)) * (1 - (d / R) ** 2) ** 0.9)); }
   // One lamp in its own room: shadows of walls and tall furniture included.
   lamp(b, sight, l, bright) { const work = this.cast(b, sight, l, bright); let r = work.next(); while (!r.done) r = work.next(); return r.value; }
   // The same, a few rows at a time, so a door can swing without a hitch.

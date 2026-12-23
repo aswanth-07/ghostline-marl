@@ -6,11 +6,12 @@ import { rng } from '../contract.js';
 import { LADDER_TOP, plan } from './tasks.js';
 
 export class HeistBatch {
-  constructor({ Sim, bank, envs = 1, seed = 1, rung = 4, fresh = 0.15, buildings = 0, firstBuilding = 1_000_000, seeds = null, ...options }) {
+  constructor({ Sim, bank, envs = 1, seed = 1, rung = 4, fresh = 0.15, buildings = 0, firstBuilding = 1_000_000, seeds = null, seat = null, ...options }) {
     this.n = envs; this.Sim = Sim; this.bank = bank; this.opt = { ...DEFAULTS, ...options };
     this.envs = Array.from({ length: envs }, () => new HeistEnv({ Sim, bank, ...this.opt }));
     this.obs = new Float32Array(envs * OBS_SIZE); this.reward = new Float32Array(envs); this.cost = new Float32Array(envs);
     this.terminated = new Uint8Array(envs); this.truncated = new Uint8Array(envs); this.mask = new Uint8Array(envs * MASK_SIZE);
+    this.advice = new Uint8Array(envs * 3).fill(255); this.seat = seat; // what the skilled player beside each game would press now; 255 = nobody there
     this.rung = new Float32Array(envs).fill(rung); // the rung of each game's NEXT episode
     // Drawing a building costs as much as playing a minute in it, so most episodes
     // are another night in one drawn lately: other people, other habits, another
@@ -47,14 +48,19 @@ export class HeistBatch {
   _start(i) {
     const s = this.nextSetup(i);
     if (!s) { this.idle[i] = 1; this.obs.fill(0, i * OBS_SIZE, (i + 1) * OBS_SIZE); return; }
-    this.envs[i].reset(s); this._see(i);
+    this._open(i, s);
   }
-  _see(i) { this.envs[i].observe(this.obs, i * OBS_SIZE); this.envs[i].mask(this.mask, i * MASK_SIZE); }
+  _open(i, setup) {
+    const e = this.envs[i]; e.reset(setup);
+    if (this.seat) e.teacher = this.seat(e, setup.seed);
+    this._see(i);
+  }
+  _see(i) { const e = this.envs[i]; e.observe(this.obs, i * OBS_SIZE); e.mask(this.mask, i * MASK_SIZE); if (e.teacher) this.advice.set(e.teacher.say(this.obs.subarray(i * OBS_SIZE, (i + 1) * OBS_SIZE)), i * 3); }
   reset(seed = null, setups = null) {
     if (seed !== null) { this.lately = []; this.dealer = null; }
     if (seed !== null) this.random = this.random.map((_, i) => rng((Math.imul(seed, 0x9e3779b1) ^ Math.imul(i + 1, 0x85ebca6b)) >>> 0));
     this.idle.fill(0);
-    for (let i = 0; i < this.n; i++) { if (setups?.[i]) { this.envs[i].reset(setups[i]); this._see(i); } else this._start(i); }
+    for (let i = 0; i < this.n; i++) { if (setups?.[i]) this._open(i, setups[i]); else this._start(i); }
   }
   // actions: 3 bytes a game. Finished games restart at once; what they last saw
   // and how they ended come back in `ends`.

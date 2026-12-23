@@ -46,6 +46,15 @@ const checks = {
     for (const rung of RUNGS) for (let s = 0; s < 3; s++) { const e = make().reset({ rung, seed: 500 + s }), go = roam(rng(s)), o = new Float32Array(OBS_SIZE), m = new Uint8Array(MASK_SIZE); for (let i = 0; i < 150 && !e.done; i++) { ok(Number.isFinite(e.step(...go())), 'reward'); e.observe(o); e.mask(m); for (let k = 0; k < OBS_SIZE; k++) { const v = Math.abs(o[k]); ok(v <= 2, `rung ${rung}: number ${k} (${LAYOUT.findLast((l) => l.at <= k).name}) is ${o[k]}`); if (v > worst) { worst = v; at = LAYOUT.findLast((l) => l.at <= k).name; } } ok(m[0] && m[9] && m[12], 'the do-nothing choices must always be allowed'); } }
     return `largest ${worst.toFixed(2)} in ${at}`;
   },
+  'once the vault is open, the way out leads to an exit that opens'() {
+    let shut = 0, foreseen = 0;
+    for (let s = 0; s < 36; s++) {
+      const m = make().reset({ rung: 2.0001, seed: 4100 + s, options: { difficulty: 1 + (s % 6) } }).mission; m.remaining();
+      ok(m.vault.done && m.next.kind === 'exit', 'no exit to go to'); ok(m.next.ready, `seed ${4100 + s}: the way leads to a shut exit`); if (m.exits.some((e) => !e.ready)) shut++;
+      const { x, y } = m.vault, near = Math.min(...m.exits.filter((e) => e.ready).map((e) => m.span(e, x, y))); m.vault.done = false; m.remaining(); if (Math.abs(m.tail - near) < 60) foreseen++;
+    }
+    ok(foreseen > 33, `the way out was foreseen in only ${foreseen} of 36`); return `${shut} of 36 had a shut exit, ${foreseen} foreseen before the vault`;
+  },
   // Move, turn and rename everyone the player can neither see, hear nor remember. If one number changes, something leaked.
   'nobody out of sight leaks into the observation'() {
     let moved = 0, looks = 0;
@@ -62,6 +71,23 @@ const checks = {
       }
     }
     ok(moved > 200, `only ${moved} people were moved`); return `${moved} hidden people moved in ${looks} looks`;
+  },
+  // Two of them play the same night, but one looks at a building where everyone it does not know of has been put somewhere else. They must never differ.
+  'the scripted expert knows only of people it has seen or heard'() {
+    let moved = 0, ticks = 0;
+    for (let s = 0; s < 4; s++) {
+      const setup = plan({ rung: 5 + s, seed: 7100 + s }), { level } = bank.get(setup.levelSeed, setup.levelDifficulty), night = () => { const sim = new game.Sim(level, { difficulty: setup.difficulty, seed: setup.simSeed }); return [sim, new Pilot('expert').reset(sim, level)]; }, [A, a] = night(), [B, b] = night(), R = rng(s + 5), look = b.hand.look;
+      b.hand.look = function () {
+        const { eyes, geo } = b.env, ex = V.eyeX(B), ey = V.eyeY(B), keep = [];
+        for (const p of B.actors) {
+          const m = eyes.seen.get(p.id), h = eyes.heard.get(p.id); if (V.isAway(p) || (m && eyes.time - m.t < 0.6) || (h && eyes.time - h.t < 1.6)) continue;
+          for (let t = 0; t < 6; t++) { const x = R() * geo.w, y = R() * geo.h; if (Math.hypot(x - ex, y - ey) < 60 || geo.clear(ex, ey, x, y)) continue; keep.push([p, { x: p.x, y: p.y, vx: p.vx, vy: p.vy, facing: p.facing }]); p.x = x; p.y = y; p.vx = 90; p.vy = -40; p.facing = R() * 6; moved++; break; }
+        }
+        look.call(this); for (const [p, was] of keep) Object.assign(p, was);
+      };
+      for (let t = 0; t < 60 * 45 && !A.done; t++) { const x = a.act(), y = b.act(); for (const k of Object.keys(x)) ok(x[k] === y[k], `night ${s}, ${(t / 60).toFixed(1)} s in: ${k} is ${x[k]} or ${y[k]}`); A.step(x); B.step(y); a.after(); b.after(); ticks++; }
+    }
+    return `${ticks} looks, ${Math.round(moved / ticks)} people elsewhere each time`;
   },
   'a thrown coin flies the way the agent moves'() {
     let n = 0; for (let s = 0; s < 6; s++) for (let m = 1; m < 9; m++) {

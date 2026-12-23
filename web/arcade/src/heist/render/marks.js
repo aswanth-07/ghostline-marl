@@ -13,15 +13,15 @@ const NOTICE = '#fff2b8', WARY = '#ffb43c', HOT = '#ff4a5c', MINT = '#4ff0b8';
 const HOME = [0, 0];
 export class Marks {
   constructor(make) { this.make = make; this.kept = new Map(); this.reset(); }
-  reset() { this.talk = new Map(); this.minds = new Map(); this.shown = null; this.taken = []; this.bare = []; this.said = []; this.box = { l: 0, t: 0, r: 1e4, b: 1e4 }; }
+  reset() { this.talk = new Map(); this.minds = new Map(); this.shown = null; this.taken = []; this.bare = []; this.said = []; this.me = null; this.box = { l: 0, t: 0, r: 1e4, b: 1e4 }; }
   pic(v) { let c = this.kept.get(v); if (!c) { c = this.make(v.w, v.h); const g = c.getContext('2d'), im = g.createImageData(v.w, v.h); new Uint32Array(im.data.buffer).set(v.px); g.putImageData(im, 0, 0); this.kept.set(v, c); } return c; }
   // Finds room for a box near where it belongs, clear of all that is already
   // spoken for, or answers null: the lesser of two labels gives way. `mem` keeps
-  // the last place, so that nothing hops about.
+  // the last place, so that nothing hops about. Nothing placed here ever stands on the runner.
   place(q, mem, sides = 12, up = 5) {
-    const B = this.box, free = ([dx, dy]) => { const v = { x: q.x + dx, y: q.y + dy, w: q.w, h: q.h }; return v.x >= B.l && v.x + v.w <= B.r && v.y >= B.t && v.y + v.h <= B.b + 8 && !this.taken.some((o) => over(v, o)); };
-    let at = mem.at && free(mem.at) && (mem.at[0] || mem.at[1] ? !free([0, 0]) : true) ? mem.at : null; for (let k = 0; !at && k <= up; k++) for (const s of k ? [0, -1, 1] : [0, -0.5, 0.5, -1, 1]) { const o = [round(s * sides), -k * 9]; if (free(o)) { at = o; break; } }
-    if (!at) { mem.at = null; return null; } const from = mem.now || at; mem.at = at; mem.now = from.map((v, i) => abs(at[i] - v) < 1 ? at[i] : v + (at[i] - v) * 0.3); const v = { x: q.x + round(mem.now[0]), y: q.y + round(mem.now[1]), w: q.w, h: q.h }; this.taken.push(v); return v;
+    const B = this.box, free = ([dx, dy]) => { const v = { x: q.x + dx, y: q.y + dy, w: q.w, h: q.h }; return v.x >= B.l && v.x + v.w <= B.r && v.y >= B.t && v.y + v.h <= B.b + 8 && !this.taken.some((o) => over(v, o)) && !(this.me && over(v, this.me)); };
+    let at = mem.at && free(mem.at) && (mem.at[0] || mem.at[1] ? !free([0, 0]) : true) ? mem.at : null; for (let k = 0; !at && k <= up; k++) for (const s of k ? [0, -1, 1, -2, 2] : [0, -0.5, 0.5, -1, 1, -1.5, 1.5, -2, 2, -2.5, 2.5]) { const o = [round(s * sides), -k * 9]; if (free(o)) { at = o; break; } }
+    if (!at) { mem.at = null; return null; } const from = mem.now || at; mem.at = at; mem.now = from.map((v, i) => abs(at[i] - v) < 1 ? at[i] : v + (at[i] - v) * 0.3); let v = { x: q.x + round(mem.now[0]), y: q.y + round(mem.now[1]), w: q.w, h: q.h }; if (this.me && over(v, this.me)) { mem.now = at; v = { x: q.x + at[0], y: q.y + at[1], w: q.w, h: q.h }; } this.taken.push(v); return v;
   }
   stamp(g, v, x, y) { g.drawImage(this.pic(v), round(x - v.w / 2), round(y - v.h)); }
 
@@ -52,7 +52,7 @@ export class Marks {
 
   // insets move the camera's middle; `keep` only holds labels off a strip of the screen.
   draw(g, r, sim, opts, people, X, Y, w, h, Z) {
-    const t = r.time, p = sim.player, pad = opts.insets || {}, box = this.box = { l: 6 + (pad.left || 0) / Z, t: 5 + max(pad.top || 0, opts.keep?.top || 0) / Z, r: w - 8 - (pad.right || 0) / Z, b: h - 8 - (pad.bottom || 0) / Z }, all = opts.sight || opts.title, still = opts.reducedMotion, talk = [], minds = [], ask = opts.focus || opts.title ? null : this.ask(r, p, opts, X, Y); this.taken = ask ? [ask] : []; const dial = opts.title ? null : this.nerves(r, sim, p, ask, X, Y); if (dial) this.taken.push(dial); this.bare = opts.title ? [] : this.clear(r, p, people, X, Y); this.said = []; this.at = { X, Y };
+    const t = r.time, p = sim.player, pad = opts.insets || {}, box = this.box = { l: 6 + (pad.left || 0) / Z, t: 5 + max(pad.top || 0, opts.keep?.top || 0) / Z, r: w - 8 - (pad.right || 0) / Z, b: h - 8 - (pad.bottom || 0) / Z }, all = opts.sight || opts.title, still = opts.reducedMotion, talk = [], minds = [], ask = opts.focus || opts.title ? null : this.ask(r, p, opts, X, Y); this.taken = ask ? [ask] : []; this.me = opts.title ? null : { x: round(p.x) - X - 11, y: round(p.y) - Y - 45, w: 22, h: 48 }; const dial = opts.title ? null : this.nerves(r, sim, p, ask, X, Y); if (dial) this.taken.push(dial); this.bare = opts.title ? [] : this.clear(r, p, people, X, Y); this.said = []; this.at = { X, Y };
     for (const it of people) {
       const a = it.actor; if (a === p) continue; const top = round(it.y) - Y + round(it.s.anchors.head?.[1] ?? -42) - 4, sx = round(it.x) - X, far = hypot(a.x - p.x, a.y - p.y), near = far < 250;
       // the words
@@ -95,8 +95,8 @@ export class Marks {
   nerves(r, sim, p, ask, X, Y) {
     const v = (sim.objectives || []).find((o) => o.kind === 'vault'); if (!v || v.taken || !(v.shake > 0.01 || v.called)) return null;
     if (v.called && this.rang?.v !== v.called) { this.rang = { v: v.called, t: r.time }; r.fx.ring(v.x, v.y, 8, 170, 0.8, '#ff3a50', { wide: 3 }); r.fx.flare(v.x, v.y, 120, 0.7, '#ff3a50', 1); }
-    if (r.blows?.closing) return null; const at = ask?.word && p.prompt?.kind === 'vault' ? [ask.x + (ask.w >> 1), ask.y - 1] : [round(v.x) - X, round(v.y) - Y - 34];
-    return { x: at[0] - 16, y: at[1] - 17, w: 33, h: 17, k: v.called ? 1 : min(1, v.shake), age: v.called ? r.time - this.rang.t : -1 };
+    if (r.blows?.closing) return null; const at = ask?.word && p.prompt?.kind === 'vault' ? [ask.x + (ask.w >> 1), ask.y - 1] : [round(v.x) - X, round(v.y) - Y - 34], q = { x: at[0] - 16, y: at[1] - 17, w: 33, h: 17 }, me = this.me; if (me && over(q, me)) q.x = at[0] < me.x + me.w / 2 ? me.x - 33 : me.x + me.w;
+    return { ...q, k: v.called ? 1 : min(1, v.shake), age: v.called ? r.time - this.rang.t : -1 };
   }
   dial(g, { x, y, k, age }, t) {
     const red = age >= 0, jolt = red && t && age < 0.7 ? round(sin(age * 60) * 3.4 * (1 - age / 0.7)) : 0, cx = x + 16 + jolt, cy = y + 16, disc = (R, c) => { g.fillStyle = c; for (let i = 0; i <= R; i++) { const n = floor(Math.sqrt((R + 0.4) ** 2 - i * i)); g.fillRect(cx - n, cy - i, n * 2 + 1, 1); } };

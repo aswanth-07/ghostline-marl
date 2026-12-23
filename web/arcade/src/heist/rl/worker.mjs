@@ -7,7 +7,7 @@
 //   N  float32 rungs: draw a new building for each, ahead of time (no reply)
 //   J  JSON { call, ... }                   -> JSON, or arrays for "reset"
 // Arrays reply: obs f32[n*OBS] reward f32[n] cost f32[n] terminated u8[n]
-// truncated u8[n] mask u8[n*M], uint32 ends, last observations f32[ends*OBS], JSON.
+// truncated u8[n] mask u8[n*M] advice u8[n*3], uint32 ends, last observations f32[ends*OBS], JSON.
 import { readSync, writeSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { HeistBatch } from './batch.js';
@@ -33,17 +33,18 @@ let body = Buffer.alloc(1 << 16); const grow = (n) => { if (body.length < n) bod
 const readBody = (n) => { grow(n); fill(body, n); return body.subarray(0, n); };
 const config = JSON.parse(readBody(head.readUInt32LE(1)).toString());
 const game = await loadGame(config.game), bank = game.bank(config.bank ?? 48);
-let batch = new HeistBatch({ ...config, Sim: game.Sim, bank });
+const seat = config.teacher ? (await import('./teacher.js')).beside(config.teacher) : null;
+let batch = new HeistBatch({ ...config, Sim: game.Sim, bank, seat });
 if (config.record) batch.record = (e) => saveReplay(e);
 const json = (o) => { const b = Buffer.from(JSON.stringify(o)), h = Buffer.alloc(4); h.writeUInt32LE(b.length); send(Buffer.concat([h, b])); };
 json({ game: game.name, node: process.version, obs: OBS_SIZE, layout: LAYOUT, actions: ACTION_SIZES, mask: MASK_SIZE, moves: MOVES, paces: PACES, acts: ACTS, ladder: { top: LADDER_TOP, dial: DIAL_START }, defaults: DEFAULTS });
 
 let reply = Buffer.alloc(0);
 function arrays(ends) {
-  const n = batch.n, fixed = n * (OBS_SIZE * 4 + 4 + 4 + 1 + 1 + MASK_SIZE), info = Buffer.from(ends.length ? JSON.stringify(ends.map((e) => ({ env: e.env, ...e.info, ...(e.replay ? { replay: e.replay } : {}) }))) : '');
+  const n = batch.n, fixed = n * (OBS_SIZE * 4 + 4 + 4 + 1 + 1 + MASK_SIZE + 3), info = Buffer.from(ends.length ? JSON.stringify(ends.map((e) => ({ env: e.env, ...e.info, ...(e.replay ? { replay: e.replay } : {}) }))) : '');
   const size = 4 + fixed + 4 + ends.length * OBS_SIZE * 4 + info.length; if (reply.length < size) reply = Buffer.alloc(size * 2);
   let at = 4; reply.writeUInt32LE(size - 4, 0);
-  for (const a of [batch.obs, batch.reward, batch.cost, batch.terminated, batch.truncated, batch.mask]) { new Uint8Array(reply.buffer, reply.byteOffset + at, a.byteLength).set(new Uint8Array(a.buffer)); at += a.byteLength; }
+  for (const a of [batch.obs, batch.reward, batch.cost, batch.terminated, batch.truncated, batch.mask, batch.advice]) { new Uint8Array(reply.buffer, reply.byteOffset + at, a.byteLength).set(new Uint8Array(a.buffer)); at += a.byteLength; }
   reply.writeUInt32LE(ends.length, at); at += 4;
   for (const e of ends) { new Uint8Array(reply.buffer, reply.byteOffset + at, e.last.byteLength).set(new Uint8Array(e.last.buffer)); at += e.last.byteLength; }
   info.copy(reply, at); send(reply.subarray(0, size));
@@ -62,8 +63,8 @@ const calls = {
   plan({ setups }) { json(setups.map(plan)); },
   actions({ file }) { json(replayActions(file)); },
   async bots({ bot, list, options = {}, replays = 0 }) {
-    const { BOTS } = await import('./bots.js'), env = new HeistEnv({ Sim: game.Sim, bank, ...DEFAULTS, ...options }), out = [], kept = [];
-    for (const setup of list) { env.reset(setup); const b = BOTS[bot](setup.seed); while (!env.done && !env.truncated) env.step(...b(env)); out.push(env.summary()); if (kept.length < replays) kept.push(saveReplay(env, { player: bot })); }
+    const { BOTS } = await import('./bots.js'), { beside } = await import('./teacher.js'), env = new HeistEnv({ Sim: game.Sim, bank, ...DEFAULTS, ...options }), out = [], kept = [];
+    for (const setup of list) { env.onTick = null; env.reset(setup); const b = bot === 'expert' ? ((t) => () => t.say())(beside(bot)(env, setup.seed)) : BOTS[bot](setup.seed); while (!env.done && !env.truncated) env.step(...b(env)); out.push(env.summary()); if (kept.length < replays) kept.push(saveReplay(env, { player: bot })); }
     json({ episodes: out, replays: kept });
   },
   async render({ env = 0, width = 640, height = 360, options = {} }) {

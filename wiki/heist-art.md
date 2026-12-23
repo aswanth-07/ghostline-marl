@@ -82,7 +82,7 @@ Change a building in `art/themes.js`. Each ramp is one line of five colours.
 ## Cost
 
 Buildings are worked out over a few frames and painted in tiles when first seen. People are drawn once for each pose, direction and frame, then reused.
-Lamps are worked out again only when a door or a switch changes, a few milliseconds a frame. `reducedMotion` stills the camera, the pulses and the flashes.
+Lamps are worked out again only when a door or a switch changes, a few milliseconds a frame. Lamps at rest are put together once for each tile and drawn with it; one that fades is drawn by itself until it rests. The dark is worked out at half size, and the torches a building needs are made before anybody uses them. `reducedMotion` stills the camera, the pulses and the flashes.
 
 ## Watching the agent
 

@@ -45,7 +45,7 @@ function draw() {
     env.observe(p.o);
     if (real) {
       p.look.update(1 / FPS, s, { zoom: Z, reducedMotion: false, prompt: false }); pg.setTransform(1, 0, 0, 1, 0, 0); p.look.draw(pg, w, H - 56, s, { zoom: Z, prompt: false }); ctx.drawImage(pic, x, 56);
-      if (senses && !env.done) { const c = p.look.view; ctx.save(); ctx.beginPath(); ctx.rect(x, 56, w, H - 56); ctx.clip(); ctx.translate(x, 56); ctx.scale(c.Z, c.Z); ctx.translate(-c.X, -c.Y); drawSenses(ctx, p.o, s.player.x, s.player.y, { line: 1.1 }); ctx.restore(); }
+      if (senses && !env.done) { const c = p.look.view; ctx.save(); ctx.beginPath(); ctx.rect(x, 56, w, H - 56); ctx.clip(); ctx.translate(x, 56); ctx.scale(c.Z, c.Z); ctx.translate(-c.X, -c.Y); drawSenses(ctx, p.o, s.player.x, s.player.y, { line: 1.1, blows: false }); ctx.restore(); }
     } else { const v = drawSchematic(ctx, env, { x, y: 56, w, h: H - 56, zoom: z, path: p.path }); if (senses && !env.done) drawSenses(ctx, p.o, s.player.x, s.player.y, { line: Math.max(1.5, 1.2 / z) }); v.done(); }
     ctx.fillStyle = '#0a0e16'; ctx.fillRect(x, 0, w, 56); ctx.fillStyle = INK.text; ctx.font = '600 20px sans-serif'; ctx.textBaseline = 'alphabetic'; ctx.fillText(p.title, x + 16, 26);
     ctx.font = '14px sans-serif'; ctx.fillStyle = INK.dim; const g = env.summary(), left = Math.max(0, env.limit - g.seconds); ctx.fillText(`${env.plan.name}   ${left.toFixed(0)} s left   ${g.goals_total ? `goals ${g.goals} of ${g.goals_total}` : `${g.left} units to go`}`, x + 16, 46);

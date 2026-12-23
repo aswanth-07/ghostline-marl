@@ -72,3 +72,8 @@ test('when the agent cannot be fetched, the run is yours instead of stuck', asyn
   const w = browser({ search: '?b=2.0-ABC&watch=1' }); w.doc.head.append = (n) => n.onerror(new Error('offline')); script.runInContext(w.g); await new Promise((r) => { setTimeout(r, 5); });
   w.run(0.2); w.settle(); w.run(0.5); const app = w.g.ghostline; assert.equal(app.watching, false); assert.equal(app.screen, 'play'); assert.ok(app.run.sim.tick > 5);
 });
+
+test('the title and the first night open before the agents arrive, and the watched agent is the best one', () => {
+  const b = browser(), loaded = []; const own = b.doc.head.append; b.doc.head.append = (n) => { loaded.push(() => own.call(b.doc.head, n)); }; script.runInContext(b.g); b.settle(); b.run(1);
+  const app = b.g.ghostline; assert.equal(app.screen, 'title'); assert.equal(app.ready, true); assert.equal(loaded.length, 1); loaded[0](); b.run(2); assert.equal(app.attract.driver.id, 'expert'); assert.ok(app.attract.sim.tick > 60); assert.equal(app.makeAgent().label, 'Expert'); assert.deepEqual(b.bad, []);
+});
