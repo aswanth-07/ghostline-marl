@@ -1,0 +1,198 @@
+# The heist as a training environment
+
+Agents play the game people play. The rules live once, in JavaScript (`web/arcade/src/heist/sim`); Python starts a few
+Node processes that step many games each and sends packed arrays back and forth. An agent trained here runs in the
+browser on the same senses, the same buttons and the same rules, and a check compares the two decision by decision.
+
+```bash
+python scripts/heist_quickstart.py                                   # look, act, train a minute, score, export
+python scripts/heist_train.py --minutes 20 --out runs/heist          # the lessons rise by themselves
+python scripts/heist_eval.py random walker careful runs/heist/policy.npz
+python scripts/heist_benchmark.py                                    # speed on your machine
+node web/arcade/src/heist/rl/check.mjs                               # twelve promises, tested on the real rules
+```
+
+It needs Python with NumPy and Node 18 or newer. PyTorch is not needed: the learner here is plain NumPy.
+
+## Use it
+
+```python
+from ghostline.heist import HeistBatch
+
+with HeistBatch(64, difficulty=3.4) as games:      # or rung=0 to 9, see the ladder
+    obs = games.reset(seed=1)                       # (64, 621) float32
+    games.step(actions)                             # (64, 3) small integers
+    games.obs, games.reward, games.terminated, games.truncated, games.mask, games.cost
+    for end in games.ends:                          # finished games restart in the same step
+        end["outcome"], end["last_obs"]             # why it ended and what the agent last saw
+```
+
+Gymnasium, single or many:
+
+```python
+import gymnasium as gym, ghostline.heist.gym_env
+env = gym.make("ghostline/Heist-v0", difficulty=3.4, render_mode="rgb_array")   # look="game" or "plan"
+envs = gym.make_vec("ghostline/Heist-v0", num_envs=64, difficulty=3.4)
+```
+
+The Gymnasium layer is thin and its logic is tested against a stand-in for the library, not yet against the real one.
+
+## Actions
+
+Ten decisions a second, three choices each, `MultiDiscrete([9, 3, 5])`. They are the player's own buttons.
+
+| Choice | Values |
+|---|---|
+| move | 0 stay, 1 to 8 the eight directions clockwise from right (3 is down) |
+| pace | 0 walk, 1 sneak, 2 dash |
+| hands | 0 nothing, 1 interact, 2 throw a coin, 3 leave a ringing phone, 4 pulse |
+
+Interact is held for as long as it is chosen, so a lock or a key takes several decisions in a row. A dash or a tool is one
+press. Tools go the way the agent moves, or ahead if it stands still. `mask` (17 numbers) says which choices can do
+something now; a masked choice is allowed and does nothing.
+
+## Observation: 621 numbers
+
+The rule is simple: only what a player could know. People and cameras appear only in a clear line of sight within 440
+units, or while a hacked console shows them. Someone who slips out of sight stays where they were last seen and fades
+over 8 seconds. Sounds give a direction and a loudness through walls, not a position. Goals are the marks on the
+player's own display, and loot counts only once it has been seen. A check moves everyone the agent cannot see, hear or
+remember somewhere else and demands that not one number changes.
+
+Everything is in the world's frame (+x right, +y down), because the moves are. Offsets are divided by 440, speeds by 220,
+closeness is exp(-distance / 120), and every number lies within -2 and 2.
+
+| Part | Starts at | Rows x numbers | Each row |
+|---|---|---|---|
+| `self` | 0 | 1 x 19 | velocity x, velocity y, facing cos, facing sin, energy, health, can dash, light on me, noise I make, hidden, my locker is being opened, reeling from a hit, cannot be hit yet, blending in with staff, dragging someone, coin left /3, ringer left /3, pulse left /3, takedowns left /3 |
+| `hands` | 19 | 1 x 14 | hold progress, button still down, seconds left to hold, t / (t + 6), interact would: take, interact would: vault, interact would: hide, interact would: leave hiding, interact would: door, interact would: pick lock, interact would: switch, interact would: console, interact would: vent, interact would: takedown, interact would: body |
+| `mission` | 33 | 1 x 14 | time left, time left, last 20 s, keys still needed /3, prize taken, loot carried /4, alarm 0, alarm 1, alarm 2, alarm 3, strongest suspicion of me, watched now, standing in a room that is public, standing in a room that is staff, standing in a room that is secure |
+| `goals` | 47 | 4 x 11 | present, required, is marker, is key, is vault, is exit, is loot, direction cos, direction sin, straight distance, available now |
+| `route` | 91 | 1 x 5 | on, next turn cos, next turn sin, next turn distance, walking distance to goal |
+| `walls` | 96 | 32 x 5 | free distance to walk, closed door, hiding place, glass, low furniture |
+| `sight` | 256 | 16 x 1 | clear distance to look |
+| `people` | 272 | 8 x 22 | present, in view now, seconds since seen, dx, dy, closeness, velocity x, velocity y, looking cos, looking sin, awareness of me, sees me, about to strike, is guard, is sentry, is hound, is drone, is staff, mood calm, mood suspicious, mood hunting, mood out |
+| `cameras` | 448 | 4 x 9 | present, dx, dy, closeness, looking cos, looking sin, awareness of me, sees me, switched off |
+| `sounds` | 484 | 4 x 10 | present, direction cos, direction sin, loudness here, seconds ago, is steps, is voice, is door, is alarm, is other |
+| `doors` | 524 | 4 x 6 | present, dx, dy, closeness, shut, locked |
+| `hides` | 548 | 3 x 4 | present, dx, dy, closeness |
+| `gadgets` | 560 | 4 x 9 | present, dx, dy, closeness, on or ready, is switch, is console, is vent, is body |
+| `danger` | 596 | 9 x 1 | in a visible watcher's cone if I step there (stay, then the 8 moves) |
+| `trail` | 605 | 16 x 1 | how recently I was there (8 moves at 50 units, then at 130) |
+
+`games.unpack("people")` gives one part as an array, `games.describe()` one game's numbers with their names. In
+JavaScript `slot("people", "awareness of me")` gives the index.
+
+Options that make it harder or cleaner to study:
+
+* `memory=False` drops last-seen people, faded sounds and the trail, for agents that must remember by themselves.
+* `guide="compass"` drops the walking route and leaves only the straight direction to each goal, so finding the way is
+  part of the problem.
+
+## Reward and endings
+
+| `reward` | Pays |
+|---|---|
+| `"sparse"` (default) | 1 for getting away with the prize. Nothing else |
+| `"milestones"` | the same 1, in equal parts for each key, the vault and the way out |
+| `"score"` | the game's own points / 2000 |
+
+| `shaping` | Adds |
+|---|---|
+| `"none"` (default) | nothing |
+| `"potential"` | discounted change in walking distance left (1/400 per unit). It cannot change which policy is best, and a check proves it on real runs |
+| `"progress"` | the same without the refund at the end. Easier to learn from, but an agent that gets far and is caught keeps what it earned |
+
+`seenCost` takes off that much per second in someone's view. Time in view is always reported beside the reward, in `cost`,
+so safe-learning methods can use it on its own.
+
+An episode **terminates** when the runner escapes, is caught or runs out of time; the clock is part of the game and in the
+observation. It is **truncated** only by your own `maxDecisions`. Every end carries: outcome, success, lesson, difficulty,
+seed, building, return, length, seconds, goals done and asked for, distance left, seconds seen, times spotted, hits, alarm
+reached, hides, tools, takedowns, loot, score and how direct the way was.
+
+## The ladder: one number from 0 to 9
+
+| Rung | Lesson | What changes along it |
+|---|---|---|
+| 0 to 1 | Walk | reach a marker 70 to 500 units away, empty building |
+| 1 to 2 | Cross | reach a marker 500 units away, up to anywhere in the building |
+| 2 to 3 | Finish | the heist in an empty building, begun part-way: first only the way out, then more and more of it |
+| 3 to 4 | Company | the whole heist from the front door, while the usual cast fades in from nobody to everybody |
+| 4 to 9 | Dial | the full game at difficulty 1.0 to 6.0, the same dial the player slides |
+
+`HeistBatch(rung=2.5)`, `games.set_rung(...)` (one number, or one per game, from each game's next episode on) and
+`LadderCurriculum` in `curriculum.py`, which deals 70% of episodes near the frontier, 20% from anything already learned and
+10% ahead, and moves the frontier by how often the near ones are won.
+
+## Fixed tests
+
+Buildings come from seeds, and three sets never overlap: training from 1,000,000, validation from 100,000, test from
+500,000. The score is the average success on the full game over eleven settings of the dial, 1.0 to 6.0 in halves,
+50 buildings each. Choose between runs on validation as often as you like. Look at test once.
+
+| Player | 1 | 2 | 2.5 | 3 | 3.5 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|---|---|
+| walker: takes the route, ignores everyone | 93% | 70% | 70% | 60% | 53% | 23% | 13% | 0% |
+| careful: sneaks, waits, hides, dodges | 97% | 90% | 80% | 63% | 63% | 37% | 7% | 3% |
+
+Thirty validation buildings a point, on the rules of 22 December. The rules are still being tuned, so this table will be
+measured again.
+
+## What the first agent learned
+
+Seven and a half minutes of `heist_train.py` on four cores (3.0 million decisions) win 81% at difficulty 2, 66% at 3, 32% at 4,
+8% at 5 and 4% at 6 on 80 validation buildings each. The careful scripted player wins 94, 56, 39, 9 and 1%. It learned from
+nothing, by the ladder alone. The final agent and its learning curve follow with the final rules.
+
+## Speed
+
+Four cores, random actions, everything included: rules, observation, reward, new episodes and the trip to Python.
+
+| Difficulty | One game | 32 games, one process | 128 games, four processes |
+|---|---|---|---|
+| lesson 0.5 | 1,924 | 4,904 | 5,772 |
+| 1 | 3,499 | 6,047 | 6,951 |
+| 3 | 2,383 | 4,331 | 5,883 |
+| 6 | 1,387 | 3,280 | 4,565 |
+
+Decisions a second; one decision is six ticks of the game, a tenth of a second of play. At difficulty 3 a decision costs
+138 microseconds of rules, 89 of observation and 26 of reward and goals.
+
+Drawing a new building takes about 0.15 s, as long as many hundred decisions. So by default 85% of episodes are another
+night in one of the last 40 buildings of similar difficulty: other people, other habits. `fresh=1.0` draws a new one every
+time, `buildings=N` trains on the same N only, to study how agents generalise, and `games.stock(rungs)` draws new ones while
+a learner is busy with its update, which is how `heist_train.py` never waits.
+
+## Repeat, save, watch
+
+* The same `{"rung", "seed"}` and the same actions give the same run to the last bit, whatever else ran before.
+  `reset(setups=[{"rung": 4.0, "seed": 7}, ...])` pins episodes.
+* `games.save(env)` is any moment as a small JSON object: how the run began and every action so far. `games.load(file)`
+  returns to it exactly, `up_to=120` to any earlier decision. A recording made on other rules or buildings is refused.
+* `HeistBatch(..., record=True)` attaches such a file to every ending.
+* `python scripts/heist_train.py` writes `progress.jsonl` (a row per update), `episodes.jsonl` (a row per episode), the
+  policy, and the policy as it was at each whole lesson.
+* `node web/arcade/src/heist/rl/clip.mjs out.mp4 --players a.json,careful --rung 6 --seed 100002 --look game` films players
+  side by side. Players are scripted ones, exported policies or saved runs.
+* In the browser, `rl/pilot.js` lets any of them play the page's own game and draws what it knows and what it is weighing up.
+
+## Files
+
+| Python, `src/ghostline/heist/` | |
+|---|---|
+| `bridge.py` | `HeistBatch`: the Node processes and the arrays |
+| `gym_env.py` | Gymnasium classes |
+| `curriculum.py` | the sliding lessons |
+| `protocol.py` | fixed episodes, scoring, tables |
+| `learn.py`, `net.py` | PPO and a small network in NumPy, export for the browser |
+
+| JavaScript, `web/arcade/src/heist/rl/` | |
+|---|---|
+| `env.js`, `batch.js`, `worker.mjs` | one game, many games, the far side of the bridge |
+| `observe.js` | the observation, and the names of its numbers |
+| `mission.js`, `geom.js`, `tasks.js` | goals and distances, rays and routes, the ladder |
+| `adapter.js` | the only file that knows the names the rules use |
+| `bots.js`, `policy.js`, `pilot.js` | scripted players, a trained network, watch mode |
+| `replay.js`, `clip.mjs`, `overlay.js` | recordings, films, what the agent sees |
+| `check.mjs` | the twelve promises |

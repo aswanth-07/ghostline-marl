@@ -45,6 +45,7 @@ export const BOTS = {
       return follow(o, R, mem, o[S.dash] && inView ? 2 : 0);
     }
     mem.tried = 0;
+    if (o[S.vault]) return [0, near > 0.05 ? 1 : 0, 1]; // slow and quiet with company, fast without
     const a = follow(o, R, mem, near > 0.1 ? 1 : 0), here = o[S.danger], there = o[S.danger + a[0]];
     if (there > 0.05 && !mem.slip && !a[2]) {
       let best = -1, bs = Infinity;

@@ -27,7 +27,8 @@ export class Sight {
       if (used) this.list.push(s);  else if (id < this.list.length) this.list.pop();
     }
   }
-  reach(dx, dy) { let a = Math.atan2(dy, dx); if (a < 0) a += TAU; const f = a / STEP, i = Math.floor(f) & (N - 1), j = (i + 1) & (N - 1); return Math.max(depth[i], depth[j]); }
+  kept() { return depth.slice(); }
+  reach(dx, dy, depths = depth) { let a = Math.atan2(dy, dx); if (a < 0) a += TAU; const f = a / STEP, i = Math.floor(f) & (N - 1), j = (i + 1) & (N - 1); return Math.max(depths[i], depths[j]); }
   // Trace the lit area into a path: the floor, plus every wall face that rises from it.
   trace(g, x, y, R, facing, half, ox, oy) {
     const full = facing === undefined, from = full ? 0 : Math.floor((facing - half) / STEP) & (N - 1), count = full ? N : Math.min(N, Math.ceil((half * 2) / STEP) + 1); this.scan(x, y, R, from, count);

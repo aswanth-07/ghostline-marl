@@ -22,7 +22,7 @@ const SOUND_OF = { step: 0, dash: 0, land: 0, bump: 0, bark: 1, say: 1, radio: 1
 const P = (list, pre) => list.map((n) => `${pre} ${n}`);
 export const FIELDS = [
   ['self', 1, ['velocity x', 'velocity y', 'facing cos', 'facing sin', 'energy', 'health', 'can dash', 'light on me', 'noise I make', 'hidden', 'my locker is being opened', 'reeling from a hit', 'cannot be hit yet', 'blending in with staff', 'dragging someone', ...V.TOOLS.map((n) => `${n} left /3`), 'takedowns left /3']],
-  ['hands', 1, ['hold progress', 'button still down', 'seconds to hold /6', ...P(V.PROMPTS, 'interact would:')]],
+  ['hands', 1, ['hold progress', 'button still down', 'seconds left to hold, t / (t + 6)', ...P(V.PROMPTS, 'interact would:')]],
   ['mission', 1, ['time left', 'time left, last 20 s', 'keys still needed /3', 'prize taken', 'loot carried /4', 'alarm 0', 'alarm 1', 'alarm 2', 'alarm 3', 'strongest suspicion of me', 'watched now', ...P(V.ACCESS, 'standing in a room that is')]],
   ['goals', GOALS, ['present', 'required', ...P(GOAL_KINDS, 'is'), 'direction cos', 'direction sin', 'straight distance', 'available now']],
   ['route', 1, ['on', 'next turn cos', 'next turn sin', 'next turn distance', 'walking distance to goal']],
@@ -105,7 +105,7 @@ export class Perception {
     out[k++] = p.energy; out[k++] = p.health / p.maxHealth; out[k++] = V.canDash(sim) ? 1 : 0; out[k++] = p.light; out[k++] = p.noise; out[k++] = p.hidden ? 1 : 0;
     out[k++] = p.burst > 0 ? 1 : 0; out[k++] = p.stagger > 0 ? 1 : 0; out[k++] = Math.min(1, p.safe / 60); out[k++] = p.crowd >= 2 ? 1 : 0; out[k++] = p.carrying !== null ? 1 : 0;
     for (const t of V.TOOLS) out[k++] = Math.min(1, V.toolCount(sim, t) / 3); out[k++] = Math.min(1, V.patches(sim) / 3);
-    k = o + AT.hands; const q = V.promptOf(sim); out[k] = Math.min(1, V.holdProgress(sim)); out[k + 1] = V.buttonHeld(sim) ? 1 : 0; if (q >= 0) { out[k + 2] = Math.min(1, V.promptHold(sim) / 6); out[k + 3 + q] = 1; }
+    k = o + AT.hands; const q = V.promptOf(sim); out[k] = Math.min(1, V.holdProgress(sim)); out[k + 1] = V.buttonHeld(sim) ? 1 : 0; if (q >= 0) { const t = V.promptHold(sim); out[k + 2] = t / (t + 6); out[k + 3 + q] = 1; }
     k = o + AT.mission;
     let keys = 0, loot = 0, prize = 0; for (const g of goals) { if (g.kind === 'key' && !g.done) keys++; if (g.kind === 'vault' && g.done) prize = 1; if (g.kind === 'loot' && g.done) loot++; }
     out[k++] = clock.left / clock.limit; out[k++] = Math.min(1, clock.left / 20); out[k++] = Math.min(1, keys / 3); out[k++] = prize; out[k++] = Math.min(1, loot / 4);

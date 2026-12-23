@@ -6,7 +6,9 @@
 // pixels. The camera looks down from the south at about 35 degrees.
 import { ramp } from './color.js';
 
-export const BOX = 72, AX = 36, AY = 58; // sprite size and where the feet stand
+export const BOX = 72;
+export const AX = 36;
+export const AY = 58; // sprite size and where the feet stand
 const N = BOX * BOX, DEPTH_Y = 0.55;
 const LX = -0.52, LY = -0.66, LZ = 0.54; // the light: high, left, a little to the front
 

@@ -10,6 +10,8 @@ import { BlendedView, FixedLoop, blendAngle } from '../src/heist/shell/loop.js';
 import { Input, actionOf, stick } from '../src/heist/shell/input.js';
 import { REACH, toSim } from '../src/heist/shell/parts.js';
 import { textWidth, wrap } from '../src/heist/shell/font.js';
+import { Threat } from '../src/heist/shell/threat.js';
+import { News } from '../src/heist/shell/hud.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
 
@@ -44,7 +46,7 @@ test('preferences and bests are kept, and broken storage is harmless', () => {
   s.record('b', { won: false, score: 999, time: 1, difficulty: 4, spotted: 9 }); assert.equal(s.best('b'), null);
   for (let i = 0; i < 260; i++) s.record(`c${i}`, { won: true, score: i, time: 9, difficulty: 1, spotted: 0 });
   assert.ok(Object.keys(s.get('best')).length <= 200); assert.equal(s.get('history').length, 12);
-  for (const junk of ['{', '[]', 'null', '{"difficulty":"x","history":{},"hints":[]}']) { const t = new Store({ getItem: () => junk, setItem() { throw new Error('full'); } }); assert.equal(t.get('difficulty'), 2); assert.ok(Array.isArray(t.get('history'))); t.set('sound', false); assert.equal(t.get('sound'), false); }
+  for (const junk of ['{', '[]', 'null', '{"difficulty":"x","history":{},"hints":[]}']) { const t = new Store({ getItem: () => junk, setItem() { throw new Error('full'); } }); assert.equal(t.get('difficulty'), 3); assert.ok(Array.isArray(t.get('history'))); t.set('sound', false); assert.equal(t.get('sound'), false); }
 });
 test('the game keeps 60 ticks a second on any screen', () => {
   for (const hz of [30, 50, 60, 75, 120, 144, 240]) { const loop = new FixedLoop(); let n = 0; for (let i = 0; i < hz * 10; i++) { const a = loop.advance(1 / hz, () => { n++; }); assert.ok(a >= 0 && a <= 1); } assert.ok(Math.abs(n - 600) <= 1, `${hz} Hz gave ${n}`); assert.equal(loop.dropped, 0); }
@@ -88,3 +90,11 @@ test('aim reaches the game as a spot on the floor', () => {
   const none = toSim(sim, { aimX: 0, aimY: 0 }); assert.equal(none.aimX, 0); assert.equal(none.aimY, 0);
 });
 test('words wrap inside the width they were given', () => { for (const w of [40, 80, 160]) for (const [, a, b] of FEEL) for (const line of wrap(`${a}. ${b}`, w)) assert.ok(textWidth(line) <= w || !line.includes(' '), line); });
+
+test('a raised baton shows the ground it will cover, filling until it falls', () => {
+  const full = [], rects = []; let alpha = 1; const ctx = { save() {}, restore() {}, setTransform() {}, set globalAlpha(v) { alpha = v; }, get globalAlpha() { return alpha; }, fillRect: (x, y, w, h) => { assert.ok([x, y, w, h].every(Number.isFinite)); rects.push([x, y]); if (alpha === 0.5) full.push(x); } };
+  const place = Object.assign((x, y) => ({ x, y }), { zoom: 1 }), a = { id: 4, x: 100, y: 100, facing: 0, pose: 'windup', until: 30 }, sim = { tick: 0, actors: [a], player: { x: 130, y: 100 } }, t = new Threat(), news = new News();
+  const events = [{ type: 'spot', id: 4 }, { type: 'windup', id: 4 }]; t.read(events); news.read(events, {}); assert.match(news.now.text, /^Seen!/);
+  t.world(ctx, sim, place, 0.05); const early = full.length; assert.ok(rects.length > 100 && rects.every(([x]) => x > 100)); full.length = 0; t.world(ctx, sim, place, 0.4); assert.ok(early > 0 && full.length > early * 1.5, `${early} then ${full.length}`);
+  a.pose = 'strike'; for (let i = 0; i < 20; i++) t.world(ctx, sim, place, 1 / 60); rects.length = 0; t.world(ctx, sim, place, 1 / 60); assert.equal(rects.length, 0);
+});

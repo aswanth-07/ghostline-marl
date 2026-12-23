@@ -4,9 +4,10 @@
 // per level; the pictures are painted tile by tile, the first time one is seen.
 import { bayer, blend, hash2, hex, noise } from '../art/color.js';
 import { floorOf } from '../art/floors.js';
-import { wallArt, WALL_H } from '../art/walls.js';
+import { furnace, wallArt, WALL_H } from '../art/walls.js';
 
-export const PAD = 150, TILE = 256;
+export const PAD = 150;
+export const TILE = 256;
 export const CAP = 9; // thickness of a wall seen from above
 const SUN = [0.42, 0.3]; // how far a shadow falls right and down per unit of height
 
@@ -66,9 +67,10 @@ export class Building {
   // Works the shape out a piece at a time, so a loading screen can keep moving.
   *build(casts = []) {
     const { level, w, h } = this, n = w * h;
-    const mask = this.mask = new Uint8Array(n), room = this.room = new Uint8Array(n);
+    const mask = this.mask = new Uint8Array(n), room = this.room = new Uint8Array(n), pit = this.pit = new Uint8Array(n);
     fillLoops(level.floor, w, h, PAD, (i) => { mask[i] = 1; });
-    this.frames = level.rooms.map((r) => frameOf(r.polygon)); level.rooms.forEach((r, k) => fillLoops([r.polygon], w, h, PAD, (i) => { if (mask[i]) room[i] = k + 1; }));
+    this.fires = this.T.walls === 'brick' ? level.floor.map(frameOf).filter((f) => f.round && f.area > 9000 && f.area < 6e4 && !mask[this.at(f.x, f.y)]).map((f) => ({ x: f.x, y: f.y, r: Math.sqrt(f.area / Math.PI) })) : []; if (this.fires.length) this.fire = furnace(this.T);
+    this.frames = level.rooms.map((r) => frameOf(r.polygon)); level.rooms.forEach((r, k) => fillLoops([r.polygon], w, h, PAD, (i) => { if (mask[i]) { room[i] = k + 1; pit[i] = r.floor === 'void' ? 1 : 0; } }));
     this.painters = level.rooms.map((r) => floorOf(r.floor)); yield;
     const label = new Uint8Array(n); for (let i = 0; i < n; i++) label[i] = mask[i] ? room[i] + 1 : 0;
     this.dWall = yield* spread(mask, w, h); this.dRoom = yield* spread(label, w, h);
@@ -77,8 +79,8 @@ export class Building {
     const cov = label; for (let i = 0; i < n; i++) cov[i] = mask[i] || this.face[i] >= 0 ? 1 : 0; this.cov = cov;
     this.dCov = yield* spread(cov, w, h); const built = this.built = new Uint8Array(n); for (let i = 0; i < n; i++) built[i] = cov[i] || this.dCov[i] < 420 ? 1 : 0;
     const g = yield* spread(built, w, h); for (let i = 0; i < n; i++) if (!cov[i] && g[i] <= 310) built[i] = 0; this.dRoof = yield* spread(built, w, h);
-    const drop = this.drop = new Uint8Array(n); for (let i = w; i < n; i++) if (!built[i]) { const v = drop[i - w]; drop[i] = built[i - w] ? 1 : v && v < 96 ? v + 1 : 0; }
-    const dark = this.dark = new Uint8Array(n); for (const c of casts) this.cast(c, (i) => { if (mask[i]) dark[i] = 1; });
+    const drop = this.drop = new Uint8Array(n); for (let i = w; i < n; i++) if (!built[i] || pit[i]) { const v = drop[i - w]; drop[i] = built[i - w] && !pit[i - w] ? 1 : v && v < 96 ? v + 1 : 0; }
+    const dark = this.dark = new Uint8Array(n); for (const c of casts) this.cast(c, (i) => { if (mask[i] && !pit[i]) dark[i] = 1; });
     this.queue = []; for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE) this.queue.push([x / TILE, y / TILE]);
   }
   // Above every northern edge the wall stands up, as tall as there is room for.
@@ -108,37 +110,44 @@ export class Building {
     fillLoops([hull(pts)], this.w, this.h, PAD, put);
   }
   // Whether a spot lies inside the building, where no rain falls.
-  inside(x, y) { x += PAD; y += PAD; return x >= 0 && y >= 0 && x < this.w && y < this.h && (this.mask[y * this.w + x] === 1 || this.face[y * this.w + x] >= 0); }
+  inside(x, y) { x += PAD; y += PAD; return x >= 0 && y >= 0 && x < this.w && y < this.h && (this.mask[y * this.w + x] > this.pit[y * this.w + x] || this.face[y * this.w + x] >= 0); }
+  // Whether something can lie on the floor here.
+  solid(x, y) { const k = this.at(x, y); return this.mask[k] === 1 && !this.pit[k]; }
   at(x, y) { return (Math.floor(y) + PAD) * this.w + Math.floor(x) + PAD; }
 
   // One square of the still picture, painted a few rows at a time.
   *paint(tx, ty) {
-    const { w, h, mask, room, face, faceH, wallU, wallN, outer, dWall, dRoom, dCov, dRoof, built, cov, drop, dark, frames, painters, art, T, seed } = this, F = T.floor, W = T.wall, hall = art.hall;
-    const x0 = tx * TILE, y0 = ty * TILE, tw = Math.min(TILE, w - x0), th = Math.min(TILE, h - y0), px = new Uint32Array(tw * th), lit = new Uint32Array(tw * th), amb = new Uint32Array(tw * th); let any = false, shines = false;
+    const { w, h, mask, pit, room, face, faceH, wallU, wallN, outer, dWall, dRoom, dCov, dRoof, built, cov, drop, dark, frames, painters, art, T, seed } = this, F = T.floor, W = T.wall, hall = art.hall;
+    const x0 = tx * TILE, y0 = ty * TILE, tw = Math.min(TILE, w - x0), th = Math.min(TILE, h - y0), px = new Uint32Array(tw * th), lit = new Uint32Array(tw * th), amb = new Uint32Array(tw * th); let any = false, shines = false; const beat = [];
     const c = { u: 0, v: 0, r: 0, a: 0, e: 0, x: 0, y: 0, R: null }, HALL = { x: 0, y: 0, c: 1, s: 0, round: false, deep: 30 };
-    const A = hex(T.ambient), dim = blend(0xff000000, A, 0.74), deep = blend(0xff000000, A, 0.86), moon = blend(A, hex(T.moon), 0.62), pale = blend(A, hex(T.moon), 0.34), top = blend(A, hex(T.moon), 0.24);
+    const A = blend(hex(T.ambient), 0xff100408, this.level.event?.kind === 'blackout' ? 0.42 : 0), dim = blend(0xff000000, A, 0.74), deep = blend(0xff000000, A, 0.86), moon = blend(A, hex(T.moon), 0.62), pale = blend(A, hex(T.moon), 0.34), top = blend(A, hex(T.moon), 0.24);
+    const near = this.fires.filter((f) => f.x + PAD + f.r + 70 > x0 && f.x + PAD - f.r - 70 < x0 + tw && f.y + PAD + f.r + 90 > y0 && f.y + PAD - f.r - 70 < y0 + th), heat = hex('#ff8a34');
+    const put = (o, v, r) => { if (typeof v !== 'object') return r[v]; if (v[2] === 1) { lit[o] = 0xffffffff; shines = true; } else if (v[2]) (beat[v[2] - 2] ??= new Uint32Array(tw * th))[o] = 0xffffffff; return typeof v[0] === 'number' ? v[0] : v[0][v[1]]; };
     for (let j = 0; j < th; j++) { if (j && j % 12 === 0) yield; for (let i = 0; i < tw; i++) {
       const x = x0 + i, y = y0 + j, k = y * w + x, o = j * tw + i, X = x - PAD, Y = y - PAD; amb[o] = 0xffffffff;
-      if (mask[k]) {
-        const q = room[k], f = q ? frames[q - 1] : HALL, dx = X - f.x, dy = Y - f.y; let base, hit;
+      if (mask[k] && !pit[k]) {
+        const q = room[k], f = q ? frames[q - 1] : HALL, dx = X - f.x, dy = Y - f.y; let base, hit, own = 0;
         c.x = X; c.y = Y; c.R = f; c.u = dx * f.c + dy * f.s; c.v = dy * f.c - dx * f.s; c.e = (q ? dRoom[k] : dWall[k]) / 5 + 0.5; c.r = f.round ? f.deep - c.e : Math.hypot(dx, dy); c.a = Math.atan2(dy, dx);
-        if (q) { const [name, paint] = painters[q - 1]; base = F[name]; hit = paint(c, F); } else { base = F[hall.base]; hit = hall.paint(c, F); }
-        let r = base, t = hit; if (typeof hit === 'object') { r = hit[0]; t = hit[1]; }
+        if (q) { const [name, paint, light] = painters[q - 1]; own = light; base = F[name]; hit = paint(c, F); } else { base = F[hall.base]; hit = hall.paint(c, F); }
+        let r = base, t = hit; if (typeof hit === 'object') { r = hit[0]; t = hit[1]; if (hit[2] === 1) { lit[o] = 0xffffffff; shines = true; } else if (hit[2]) (beat[hit[2] - 2] ??= new Uint32Array(tw * th))[o] = 0xffffffff; }
         const dw = dWall[k] / 5; let shade = dark[k]; if (!shade && dw < 22) for (let z = 8; z < 44; z += 9) { const s = k - Math.round(z * SUN[1]) * w - Math.round(z * SUN[0]); if (!mask[s]) { shade = 1; break; } }
-        if (shade) t--; if (dw < 1.4) t--; px[o] = r[t < 0 ? 0 : t > 4 ? 4 : t];
-        amb[o] = dw < 3 ? dim : dw < 8 && bayer(x, y) > (dw - 2) / 7 ? deep : A;
+        if (shade && !lit[o]) t--; if (dw < 1.4) t--; px[o] = r[t < 0 ? 0 : t > 4 ? 4 : t];
+        amb[o] = dw < 3 ? dim : dw < 8 && bayer(x, y) > (dw - 2) / 7 ? deep : A; if (own) amb[o] = blend(amb[o], F.glow[2], own);
         // moonlight: trace back up to the window it came through
         if (!dark[k]) { let yy = y, m = 0; while (m < 66 && yy > 0 && mask[yy * w + x - Math.round(m * 0.5)]) { yy--; m++; } const s = yy * w + x - Math.round(m * 0.5), z = Math.round(m * 0.62); if (m > 16 && m < 66 && face[s] >= 0 && outer[s] && faceH[s] === WALL_H) { const kk = (face[s] - 1 - z) * w + x - Math.round(m * 0.5), v = art.face(wallU[kk], z, WALL_H, 1, 0, 0, seed, 0); if (typeof v === 'object' && v[2]) amb[o] = m > 52 && bayer(x, y) > (66 - m) / 14 ? A : m > 40 ? pale : moon; } }
         if (art.wash && dw < 36) { let m = 0; while (m < 36 && mask[k - m * w]) m++; const s = k - m * w, on = face[s] >= 0, q2 = art.wash(on ? wallU[s] : X * 0.8 + Y * 0.6), d = on ? m : dw * 1.5; if (d < q2[1]) { const v = (1 - d / q2[1]) ** 1.3 * q2[2] * (on ? 1 : 0.5); amb[o] = blend(amb[o], q2[0], Math.floor(v * 7 + bayer(x, y)) / 7); } }
+        for (const q of near) { const d = Math.hypot(X - q.x, Y - q.y) - q.r; if (d < 64) amb[o] = blend(amb[o], heat, Math.floor((1 - Math.max(0, d) / 64) ** 1.4 * 0.78 * 9 + bayer(x, y)) / 9); }
         any = true; continue;
       }
+      const fire = near.find((q) => Math.hypot(X - q.x, Y - q.y) < q.r + 1.5);
+      if (fire && face[k] >= 0) { amb[o] = blend(A, heat, 0.42); px[o] = put(o, this.fire.side(wallU[k], face[k] - 1 - y, faceH[k]), W.face); any = true; continue; }
       if (face[k] >= 0) {
         amb[o] = A; const z = face[k] - 1 - y, H = faceH[k], q = wallN[k] / 100, hit = art.face(wallU[k], z, H, outer[k], X, Y, seed, q); let r = W.face, t = hit, glow = 0; if (typeof hit === 'object') { r = hit[0]; t = hit[1]; glow = hit[2]; }
         if (glow) { lit[o] = 0xffffffff; shines = true; } else { if (art.wash) { const q2 = art.wash(wallU[k]), d = Math.abs(z - q2[3]); if (d < 15) amb[o] = blend(A, q2[0], Math.floor((1 - d / 15) * q2[2] * 7 + bayer(x, y)) / 7); } const s = -q * 1.25 + (bayer(x, y) - 0.5) * 0.8; if (s > 0.62) t++; else if (s < -0.62) t--; if (z >= H - 1) t = Math.max(t, 3); if (z < 1) t = 0; }
         px[o] = typeof r === 'number' ? r : r[t < 0 ? 0 : t > 4 ? 4 : t]; any = true; continue;
       }
-      if (built[k]) {
-        const d = dCov[k] / 5 + 0.5, lip = cov[k + w] || cov[k + 1]; let t = 2; any = true; amb[o] = top;
+      if (built[k] && !pit[k]) {
+        const d = dCov[k] / 5 + 0.5, lip = cov[k + w] || cov[k + 1]; let t = 2; any = true; amb[o] = top; if (fire) { amb[o] = blend(A, heat, 0.36); px[o] = put(o, this.fire.top(X - fire.x, Y - fire.y, d, fire.r), W.cap); continue; }
         if (d <= CAP) { if (d < 1.2) t = lip ? 4 : 3; else if (d < 2.4) t = lip ? 3 : 2; else if (d > CAP - 1.4) t = 0; else if (d > CAP - 3) t = 1; else if (noise(X * 0.09, Y * 0.09, 12) > 0.66) t = 3; px[o] = W.cap[t]; continue; }
         const e = dRoof[k] / 5 + 0.5; if (e < 1.4) t = 4; else if (e < 5) t = 3; else if (e < 6.4) t = 0; else { const g = noise(X * 0.02, Y * 0.02, 3), s = Math.abs((d - CAP) % 28 - 14) > 13.4; t = s ? 0 : g > 0.62 && bayer(x, y) < 0.5 ? 2 : 1; if (d < CAP + 5 && bayer(x, y) > 0.35) t = 0; if (hash2(X, Y, 8) > 0.988) t++; }
         px[o] = W.roof[t]; continue;
@@ -146,7 +155,7 @@ export class Building {
       const g = drop[k]; if (g) { const v = art.outside(X, g - 1, seed, !drop[k - 4] || !drop[k + 4] || Math.abs(drop[k - 4] - drop[k + 4]) > 5); if (1 - g / 96 > bayer(x, y) * 0.9) { px[o] = v[0]; any = true; amb[o] = A; if (v[1]) { lit[o] = 0xffffffff; shines = true; } } }
     } }
     const pic = (d) => { const q = this.make(tw, th), g = q.getContext('2d'), im = g.createImageData(tw, th); new Uint32Array(im.data.buffer).set(d); g.putImageData(im, 0, 0); return q; };
-    return { x: x0 - PAD, y: y0 - PAD, w: tw, h: th, ground: any ? pic(px) : null, amb: pic(amb), lit: shines ? pic(lit) : null };
+    return { x: x0 - PAD, y: y0 - PAD, w: tw, h: th, ground: any ? pic(px) : null, amb: pic(amb), lit: shines ? pic(lit) : null, beat: beat.length ? Array.from(beat, (d) => d && pic(d)) : null };
   }
   tile(tx, ty) { const k = ty * 64 + tx; let t = this.tiles.get(k); if (t) return t; const work = this.job?.k === k ? this.job.work : this.paint(tx, ty); if (this.job?.k === k) this.job = null; let r = work.next(); while (!r.done) r = work.next(); this.tiles.set(k, t = r.value); return t; }
   each(x, y, w, h, fn, force = true) { const c = Math.ceil(this.w / TILE), r = Math.ceil(this.h / TILE); for (let j = Math.max(0, Math.floor((y + PAD) / TILE)); j < r && j * TILE - PAD < y + h; j++) for (let i = Math.max(0, Math.floor((x + PAD) / TILE)); i < c && i * TILE - PAD < x + w; i++) { const t = force ? this.tile(i, j) : this.tiles.get(j * 64 + i); if (t) fn(t); } }

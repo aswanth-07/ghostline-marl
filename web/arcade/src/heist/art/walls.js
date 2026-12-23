@@ -88,6 +88,25 @@ export function wallArt(T) {
     outside(x, k, seed, steep) { if (k < 2) return [W.roof[0], 0]; const f = floor((k - 2) / 12), r = (k - 2) % 12, q = mod(x, 11), id = hash2(floor(x / 11), f, seed); if (steep) return [blend(body, 0xff000000, 0.2), 0]; if (r < 3 || q < 2) return [r === 0 ? rib : body, 0]; if (!city && T.weather !== 'shaft') return [body, 0]; return id > 0.8 ? [pane, 1] : id > 0.68 ? [cool, 1] : [blend(body, 0xff000000, 0.35), 0]; },
   };
 }
+// The great furnace in the middle of a round smelter: plates of crust on molten
+// metal seen from above, hotter towards the middle, and the mouths in its side.
+export function furnace(T) {
+  const [white, hot, red, low, crust, black] = ['#fff0a8', '#ffa030', '#e0501c', '#8c2414', '#3c141a', '#200c14'].map(hex), P = T.prop, iron = ramp(P.metal), brass = ramp(P.trim), S = 26;
+  return {
+    top(dx, dy, d, R) { // d: how far in from the rim
+      if (d < 3) return [iron, d < 1 ? 0 : 3]; if (d < 9) { const a = mod(Math.atan2(dy, dx) * R / 16, 1); return a < 0.18 ? [brass, d < 5 ? 4 : 2] : [iron, d < 4 ? 2 : 1]; } if (d < 11) return [iron, 0]; if (d < 13) return [hot, 0, 1];
+      const x = dx + noise(dx * 0.05, dy * 0.05, 3) * 18, y = dy + noise(dx * 0.05, dy * 0.05, 4) * 18, i = floor(x / S), j = floor(y / S); let a = 1e9, b = 1e9, id = 0;
+      for (let v = j - 1; v <= j + 1; v++) for (let u = i - 1; u <= i + 1; u++) { const p = Math.hypot(x - (u + 0.15 + hash2(u, v, 81) * 0.7) * S, y - (v + 0.15 + hash2(u, v, 82) * 0.7) * S); if (p < a) { b = a; a = p; id = hash2(u, v, 83); } else if (p < b) b = p; }
+      const e = b - a - (1 - Math.hypot(dx, dy) / R) * 7 * (0.6 + id * 0.8), n = noise(dx * 0.2, dy * 0.2, 9), g = 1 + floor(id * 4); if (e < 0.6) return [white, 0, 1]; if (e < 2.6) return [hot, 0, 1]; if (e < 4.4) return [red, 0, 1]; if (e < 6) return [low, 0, 1];
+      return n > 0.7 ? [red, 0, 1 + g] : n > 0.6 ? [low, 0, 1] : [e < 7.4 ? black : n < 0.3 ? black : crust, 0];
+    },
+    side(u, z, H) {
+      const q = mod(u, 58) - 29, arch = 25 - q * q * 0.055, m = abs(q) < 15 && z > 5 && z < arch; if (z >= H - 6) return [brass, z === H - 6 ? 0 : z === H - 1 ? 4 : z === H - 3 ? 1 : 3];
+      if (m) { if (abs(q) > 13 || z < 7 || z > arch - 2) return [iron, 0]; const f = noise(q * 0.22, z * 0.16, floor(u / 58)) * 1.1 - (z - 6) / 26; return mod(q + 1, 7) < 1.4 ? [iron, 0] : [f > 0.32 ? white : f > 0.06 ? hot : f > -0.2 ? red : low, 0, 1]; }
+      if (abs(q) < 18 && z > 4 && z < arch + 3) return [brass, q < 0 ? 3 : 2]; if (z < 4) return [iron, z === 3 ? 3 : 1]; if (abs(q) > 28) return 0; return abs(q) > 24 && z % 7 < 2 ? [iron, z % 7 ? 4 : 1] : [iron, noise(u * 0.08, z * 0.1, 6) > 0.6 ? 1 : 2];
+    },
+  };
+}
 const WASH = {
   neon: (T) => { const blue = hex('#5ce8ff'), pink = hex(T.accent); return (u) => [floor(u / 96) % 3 ? blue : pink, 34, 0.62, 34]; },
   slab: (T) => { const c = hex(T.accent); return () => [c, 22, 0.6, 10]; },

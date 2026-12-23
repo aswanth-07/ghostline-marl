@@ -128,6 +128,7 @@ function results(ui, app) {
 export function watchBar(ui, app) {
   const a = app.run.driver, h = 25, y = ui.h - h, tall = ui.tall; if (!a) return;
   ui.rect(0, y, ui.w, h, INK.night, 0.88); ui.rect(0, y, ui.w, 1, INK.edge);
+  if (!app.followed) { const tag = `${a.sort}: ${a.label}`; ui.box(5, y - 48, textWidth(tag) + 12, 15, INK.night, { alpha: 0.72 }); ui.text(tag, 11, y - 44, { color: INK.sky }); } // whether it was trained or written
   let x = ui.w - 5; const put = (id, label, w, o) => { x -= w + 3; ui.button(id, label, x, y + 4, w, { h: 17, ...o }); };
   put('take', 'Take over', 60, { glyph: '', say: 'Take over from the agent', kind: 'main' }); put('speed', `${app.speed}x`, 24, { say: `Speed, now ${app.speed} times` });
   put('sight', tall ? '' : 'Its view', tall ? 20 : 52, { say: 'Show what the agent sees', glyph: tall ? 'eye' : '' }); if (!tall) { put('follow', '', 20, { say: 'Follow the next person', glyph: 'people' }); put('agent', a.label, 52, { say: `Agent: ${a.label}. Change agent` }); put('watch-new', '', 20, { glyph: 'dice', say: 'Next building' }); }

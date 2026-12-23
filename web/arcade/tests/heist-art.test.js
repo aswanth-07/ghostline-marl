@@ -5,11 +5,13 @@ import test from 'node:test';
 import { Actors } from '../src/heist/art/actors.js';
 import { BEASTS } from '../src/heist/art/beasts.js';
 import { CAST } from '../src/heist/art/cast.js';
+import { FLOORS } from '../src/heist/art/floors.js';
 import { POSE } from '../src/heist/art/poses.js';
 import { PROP_KINDS, propKind, propModel } from '../src/heist/art/props.js';
 import { THEME_IDS, themeOf } from '../src/heist/art/themes.js';
 import { ACTOR_KINDS, POSES } from '../src/heist/contract.js';
 import { PROPS } from '../src/heist/level/catalog.js';
+import { generateLevel } from '../src/heist/level/index.js';
 import { createCanvas } from './heist-art-canvas.js';
 
 const count = (px) => { let n = 0; for (const v of px) if (v) n++; return n; };
@@ -49,4 +51,9 @@ test('every piece of furniture on the maps has a drawing, in every style', () =>
       assert.ok(m.w < w + d + 60 && m.h < w + d + 110, `${kind} is drawn far larger than it is: ${m.w} by ${m.h}`);
     }
   });
+});
+
+test('every floor in the buildings has a drawing', () => {
+  const met = new Set(); for (const [i, theme] of THEME_IDS.entries()) for (const seed of [2 + i, 31 + i]) for (const room of generateLevel(seed, 1 + (i % 6), theme).rooms) met.add(room.floor);
+  for (const kind of met) assert.ok(Object.hasOwn(FLOORS, kind), `the ${kind} floor would show as bare concrete`); assert.ok(met.size > 12, 'the buildings share too few floors');
 });

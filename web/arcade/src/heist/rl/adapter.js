@@ -34,7 +34,10 @@ export const timeLeft = (sim) => sim.goal.left;
 export const holdProgress = (sim) => sim.player.hold || 0;
 export const buttonHeld = (sim) => sim.player.usedUse; // quick things need the button let go first
 export const promptOf = (sim) => { const q = sim.player.prompt; return q ? (PROMPT_OF[q.kind] ?? -1) : -1; };
-export const promptHold = (sim) => sim.player.prompt?.need ?? 0;
+// Seconds of holding still to go, at the pace of the hands right now. The vault keeps
+// what is already done, and sneaking hands take longer there and make far less noise.
+const SOFT = 0.6;
+export const promptHold = (sim) => { const p = sim.player, q = p.prompt; if (!q) return 0; return q.kind === 'vault' ? (q.need * (1 - Math.min(1, sim.objectives[q.id].progress))) / (p.sneaking ? SOFT : 1) : q.need * (1 - Math.min(1, p.hold || 0)); };
 export const isInside = (sim) => sim.player.hide >= 0;
 // In a hiding place the runner looks out through the slats, from where they stepped in.
 export const eyeX = (sim) => (sim.player.hide >= 0 ? sim.player.outX : sim.player.x);

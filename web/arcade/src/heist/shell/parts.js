@@ -12,20 +12,7 @@ export const makeSim = (level, options) => new HeistSim(level, options);
 // A lamp is slow to work out again (30 ms or so), and a swinging door asks for all
 // the lamps near it at every step. Here a lamp waits until its doors are at rest,
 // one lamp a frame, and remembers what it looked like with each door open or shut.
-class Pictures extends HeistRenderer {
-  near(q) { return (q.near ??= this.doors.filter(({ d }) => Math.hypot((d.a[0] + d.b[0]) / 2 - q.l.x, (d.a[1] + d.b[1]) / 2 - q.l.y) < q.l.radius + 24)); }
-  how(q) { let key = 'd'; for (const v of this.near(q)) { if (v.open !== 0 && v.open !== 1) return ''; key += v.open; } return key; }
-  shine(q) { const pic = super.shine(q), key = this.how(q); if (key) (q.kept ??= new Map()).set(key, pic); return pic; }
-  syncDoors(sim, dt) {
-    super.syncDoors(sim, dt); let spare = 1;
-    for (const q of this.lamps || []) {
-      if (q.stale && q.pic) { q.stale = false; q.due = true; } if (!q.due) continue;
-      const key = this.how(q), old = key && q.kept?.get(key); if (!key) continue;
-      if (old) { q.pic = old; q.due = false; } else if (spare-- > 0) { this.shine(q); q.due = false; }
-    }
-  }
-}
-export const makeRenderer = (options) => new Pictures(options);
+export const makeRenderer = (options) => new HeistRenderer(options);
 export const makeAudio = () => new HeistAudio();
 
 // Aim leaves the shell as a push of 0 to 1 in some direction; the game wants the

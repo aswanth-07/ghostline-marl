@@ -3,9 +3,9 @@
 import { DT, HZ, rng } from '../contract.js';
 import { HeistBatch } from './batch.js';
 import { ACTION_SIZES, HeistEnv, MASK_SIZE, OBS_SIZE } from './env.js';
-import { LAYOUT, MOVES } from './observe.js';
+import { LAYOUT, MOVES, slot } from './observe.js';
 import { BOTS } from './bots.js';
-import { Pilot } from './pilot.js';
+import { Pilot, nightOf } from './pilot.js';
 import { loadReplay, saveReplay } from './replay.js';
 import { loadGame } from './source.js';
 import { LADDER_TOP, difficultyOfRung, plan, rungOfDifficulty } from './tasks.js';
@@ -73,7 +73,7 @@ const checks = {
   'potential shaping adds a constant, so it cannot change the best policy'() {
     for (const rung of [1, 2.6, 4]) for (const seed of [3, 4]) {
       const g = 0.99, a = make({ shaping: 'potential', gamma: g }).reset({ rung, seed }), first = a.potential, b = make().reset({ rung, seed }), go = roam(rng(seed)); let sum = 0, w = 1, i = 0;
-      while (!a.done && i++ < 4000) { const x = go(); sum += w * (a.step(...x) - b.step(...x)); w *= g; } ok(a.done, 'the run did not end'); ok(Math.abs(sum + first) < 1e-6, `rung ${rung}: ${sum} is not ${-first}`);
+      while (!a.done && i++ < 7000) { const x = go(); sum += w * (a.step(...x) - b.step(...x)); w *= g; } ok(a.done, 'the run did not end'); ok(Math.abs(sum + first) < 1e-6, `rung ${rung}: ${sum} is not ${-first}`);
     }
   },
   'episodes end for a stated reason, and only an outside limit truncates'() {
@@ -96,7 +96,23 @@ const checks = {
       while (!e.done && n < 9000) { e.step(...bot(e)); for (let t = 0; t < e.ticked; t++) { sim.step(p.act(sim)); p.after(); } ok(p.env.checksum() === e.checksum(), `${who} at ${d} drifted after ${e.decisions} decisions`); ok(same(p.seen, view(e)), 'the views differ'); n++; }
       ok(sim.done === e.sim.done && p.env.outcome === e.outcome, 'the endings differ');
     }
-    return `${n} decisions compared`;
+    // a recording plays on the page too, to the same ending
+    const e = make().reset({ rung: rungOfDifficulty(2.4), seed: 77 }), bot = BOTS.careful(3); while (!e.done) e.step(...bot(e));
+    const file = JSON.parse(JSON.stringify(saveReplay(e))), night = nightOf(file), sim = new game.Sim(bank.get(night.levelSeed, night.levelDifficulty).level, night.sim), p = new Pilot(file).reset(sim, e.level);
+    while (!sim.done && sim.tick < 40000) { sim.step(p.act(sim)); p.after(); } ok(sim.outcome === e.outcome && p.env.checksum() === file.checksum, 'the recording ended somewhere else on the page');
+    return `${n} decisions compared, and a recording`;
+  },
+  // Fast and heard, or slow and quiet: both must work from the action set, and the view must tell them apart.
+  'the vault opens fast or quietly, and the agent can tell which'() {
+    const S = (f, c) => slot(f, c), at = S('hands', 'interact would: vault'), left = S('hands', 'seconds left to hold, t / (t + 6)'), noise = S('self', 'noise I make'), secs = (v) => (6 * v) / (1 - v), out = [];
+    for (let seed = 0; seed < 12 && out.length < 3; seed++) {
+      const e = make().reset({ rung: 2.95, seed: 300 + seed }), bot = BOTS.walker(1); while (!e.done && !view(e)[at]) e.step(...bot(e)); if (e.done) continue;
+      const here = saveReplay(e), open = (pace) => { const g = loadReplay(make(), here); let n = 0, loud = 0; g.step(0, pace, 0); const said = secs(view(g)[left]); while (!g.done && !g.mission.vault.done && n < 400) { g.step(0, pace, 1); loud = Math.max(loud, view(g)[noise]); n++; } return { n: n / 10, said, loud, done: g.mission.vault.done }; };
+      const fast = open(0), quiet = open(1); ok(fast.done && quiet.done, 'the vault did not open');
+      for (const r of [fast, quiet]) ok(Math.abs(r.n - r.said) < 0.35, `the view said ${r.said.toFixed(1)} s and it took ${r.n} s`);
+      ok(quiet.n > fast.n * 1.5 && quiet.loud < fast.loud * 0.4, `quiet took ${quiet.n} s at ${quiet.loud.toFixed(2)}, fast ${fast.n} s at ${fast.loud.toFixed(2)}`); out.push([fast, quiet]);
+    }
+    ok(out.length === 3, 'too few vaults reached'); const [f, q] = out[0]; return `${f.n} s at noise ${f.loud.toFixed(2)}, or ${q.n} s at ${q.loud.toFixed(2)}`;
   },
   'the ladder is one smooth line and the dial sits on its top half'() {
     for (const d of [1, 2.3, 6]) ok(Math.abs(difficultyOfRung(rungOfDifficulty(d)) - d) < 1e-9, 'dial and rung disagree');

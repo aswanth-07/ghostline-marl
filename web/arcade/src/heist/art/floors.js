@@ -4,6 +4,7 @@
 // point and answers with a tone, 0 (joint) to 4 (glint), or [ramp, tone].
 //   c: u, v along the room's own axes from its middle; r, a: polar about it;
 //      e: distance to the room's edge; x, y: world; R: the room frame
+// A third number means the spot shines by itself: 1 always, 2 to 5 in turn.
 import { noise, hash2, bayer } from './color.js';
 
 const { floor, abs, PI, min, max, round, hypot } = Math, frac = (v) => v - floor(v), TAU = PI * 2;
@@ -54,8 +55,50 @@ const plates = (c) => { const q = flags(c.u, c.v * 0.9, 58, 13); if (q.edge < 1.
 
 const rubber = (c) => { if (on(c.e, 7)) return 3; if (c.e < 7) return 1; const i = floor(c.u / 7), j = floor(c.v / 7), a = floor(c.u) - i * 7, b = floor(c.v) - j * 7; if (a > 1 && a < 5 && b > 1 && b < 5) return a === 2 && b === 2 ? 3 : 2; return cloud(c, 4) > 0.56 ? 1 : a === 5 || b === 5 ? 0 : 1; };
 
-// name -> [ramp, painter]. The maps may use any of these for `room.floor`.
+// ---- floors that belong to one kind of place
+const sand = (c) => { // combed by the wind; the ripples bend and die out
+  const h = hash2(c.x, c.y, 9), n = noise(c.x * 0.013, c.y * 0.016, 31), w = frac((c.y * 0.95 + c.x * 0.22 + noise(c.x * 0.03, c.y * 0.03, 32) * 34) / 8), deep = noise(c.x * 0.021 + 9, c.y * 0.03, 33);
+  if (h > 0.9965) return 1; if (deep > 0.4 && w < 0.16 + (deep - 0.4) * 0.5) return 1; if (deep > 0.34 && w > 0.74) return 3; return step(0.3 + n * 0.5, c.x, c.y);
+};
+const deck = (c) => { // a boardwalk: boards laid across the way you walk, the dark showing between
+  if (on(c.e, 7)) return 0; if (c.e < 7) return c.e < 2 ? 1 : 3; const w = 12, i = floor(c.u / w), a = c.u - i * w, id = hash2(i, 3, 17); if (a < 1.4) return 0; if (a < 2.6) return 3;
+  if (a > w - 1.2) return 1; if ((on(c.e, 12, 1.5) || abs(c.v) < 1) && (on(a, 4, 1.5) || on(a, 8, 1.5))) return 0; return step(0.24 + id * 0.4 + (noise(c.v * 0.045 + id * 50, c.u * 0.9, 6) - 0.5) * 0.34, c.x, c.y);
+};
+const bricks = (c, F) => { // a soldier course along the walls, then herringbone or rings; weeds where it is damp
+  const wet = noise(c.x * 0.02, c.y * 0.02, 51); if (c.e < 9) { const a = frac((c.x * 0.8 + c.y * 0.8) / 7); return c.e > 8 ? 0 : a < 0.16 ? 1 : 2; }
+  let q; if (c.R.round) q = rings(c, 9, 19); else { const W = 9, L = 2, U = (c.u + c.v) * 0.7071, V = (c.v - c.u) * 0.7071, a = floor(U / W), b = floor(V / W), k = (((a - b) % (2 * L)) + 2 * L) % (2 * L), across = k < L; q = across ? { id: hash2(a - k, b, 61), edge: min(U - (a - k) * W, V - b * W) } : { id: hash2(a, b + k - 2 * L + 1, 62), edge: min(V - (b + k - 2 * L + 1) * W, U - a * W) }; }
+  if (q.edge < 1.2) return wet > 0.62 && hash2(c.x, c.y, 7) > 0.35 ? [F.grass, 1] : 1; return q.id > 0.93 ? [F.stone, 2] : step(0.2 + q.id * 0.52 + (cloud(c, 5) - 0.5) * 0.4, c.x, c.y);
+};
+const grass = (c, F) => { // mown in broad bands that follow the walls, with clover and daisies
+  const n = noise(c.x * 0.04, c.y * 0.04, 71), h = hash2(c.x, c.y, 72); if (n > 0.6) { const i = floor(c.x / 7), j = floor(c.y / 7), k = hash2(i, j, 73); if (k > 0.8) { const x = c.x - i * 7 - 3.5, y = c.y - j * 7 - 3.5, d = abs(x) + abs(y); if (d < 1) return [F.brass, 4]; if (d < 2.2) return k > 0.93 ? [F.tile, 3] : [F.stone, 4]; } }
+  const band = floor(c.e / 26) & 1; return h > 0.94 ? 3 : h < 0.05 ? 1 : step(0.18 + band * 0.24 + n * 0.3, c.x, c.y);
+};
+const discs = (c, F) => { // a dance floor: tiles in rings about the middle, lit from below in waves that run outward
+  if (c.e < 10) return c.e > 8.6 ? [F.glow, 4, 1] : c.e > 4 ? [F.metal, 0] : [F.metal, 1]; const q = rings(c, 24, 26), e = min(q.edge, 24 - q.fv), k = hash2(q.i, q.j, 81); if (e < 1.6) return [F.metal, 0];
+  return [k > 0.55 ? F.glow : k > 0.34 ? F.glow2 : F.cloth, e < 2.8 ? 1 : e > 8 && bayer(c.x, c.y) < 0.5 ? 3 : 2, 2 + (q.j & 3)];
+};
+const gloss = (c, F) => { // black lacquer: a line of light along the walls, and what it throws back
+  if (on(c.e, 11, 1.4)) return [F.glow, 2, 1]; if (on(c.e, 9.6, 1.4) || on(c.e, 12.4, 1.4)) return 0; const q = hexes(c, 26), g = noise(c.x * 0.075, c.y * 0.008, 91), near = max(0, 1 - abs(c.e - 11.6) / 14);
+  if (q.edge < 1) return 0; if (near > 0 && near * 0.8 > bayer(c.x, c.y)) return [F.glow, 0]; if (hash2(c.x, c.y, 92) > 0.9985) return 4; return g > 0.66 && bayer(c.x, c.y) < 0.62 ? 2 : q.id > 0.7 && bayer(c.x, c.y) < 0.3 ? 2 : 1;
+};
+const stage = (c, F) => { // blacked boards, scuffed in the middle, with tape marks and a lit lip
+  if (on(c.e, 5, 2)) return [F.glow2, 2, 1]; if (c.e < 8) return 0; const w = 14, j = floor(c.v / w), b = c.v - j * w; if (b < 1.2) return 0;
+  const i = floor(c.u / 74), k = floor(c.v / 62), x = c.u - i * 74 - 20 - hash2(i, k, 95) * 34, y = c.v - k * 62 - 18 - hash2(i, k, 96) * 26; if (hash2(i, k, 97) > 0.52 && abs(x) < 5 && abs(y) < 5 && (abs(x - y) < 1.3 || abs(x + y) < 1.3)) return [hash2(i, k, 98) > 0.5 ? F.glow : F.glow2, 2];
+  const worn = noise(c.u * 0.012, c.v * 0.02, 99) * 0.8 + noise(c.u * 0.22, c.v * 0.04, 94) * 0.36; return worn > 0.72 && bayer(c.x, c.y) < 0.7 ? 2 : b < 2.4 ? 2 : 1;
+};
+const riveted = (c, F) => { // boiler plate, laid like brickwork, rust creeping from the joints
+  const q = slab(c.u, c.v, 78, 46, 0.42, 101), e = min(q.edge, 78 - q.fu, 46 - q.fv), rust = noise(c.x * 0.03, c.y * 0.03, 102) + max(0, 0.16 - e * 0.02); if (q.edge < 1.2) return 0; if (q.edge < 2.4) return 3;
+  const a = frac((78 - q.fu < 7 || q.fu < 7 ? q.fv : q.fu) / 9.2) * 9.2; if (e > 3.4 && e < 6.4 && a > 3 && a < 6) return e < 4.4 || a < 4 ? 4 : 1; if (rust > 0.74 && hash2(c.x, c.y, 103) < (rust - 0.7) * 7) return [F.stone, rust > 0.86 ? 2 : 1];
+  return step(0.2 + q.id * 0.26 + (cloud(c, 9) - 0.5) * 0.7, c.x, c.y);
+};
+const pale = (c, F) => { // ivory sheets, with lines of light that keep the shape of the room
+  if (on(c.e, 14, 1.5) || (c.R.deep > 90 && on(c.e, 62, 1.5))) return [F.glow, 2, 1]; if (on(c.e, 12.6, 1.4) || on(c.e, 15.5, 1.4) || (c.R.deep > 90 && (on(c.e, 60.6, 1.4) || on(c.e, 63.5, 1.4)))) return 1;
+  const near = min(abs(c.e - 14.7), c.R.deep > 90 ? abs(c.e - 62.7) : 99); if (near < 9 && (1 - near / 9) * 0.7 > bayer(c.x, c.y)) return [F.glow, 3]; const q = flags(c.u, c.v, 86, 111); return q.edge < 1.2 ? 1 : step(0.4 + q.id * 0.2 + (cloud(c, 4) - 0.5) * 0.5, c.x, c.y);
+};
+
+// name -> [ramp, painter, own light]. The maps may use any of these for `room.floor`.
 export const FLOORS = {
+  void: ['metal', concrete], sand: ['sand', sand], deck: ['wood', deck], brick: ['brick', bricks], grass: ['grass', grass], neon: ['metal', discs, 0.34], dark: ['metal', gloss, 0.16], stage: ['wood', stage], plate: ['metal', riveted], glass: ['tile', pale, 0.14],
   marble: ['stone', marble], parquet: ['wood', parquet], wood: ['wood', boards], carpet: ['cloth', carpet], checker: ['tile', checker], tile: ['tile', tiles], grate: ['metal', grate], brass: ['brass', inlay],
   concrete: ['stone', concrete], terrazzo: ['tile', terrazzo], moss: ['stone', moss], soil: ['soil', soil], ice: ['stone', ice], hazard: ['stone', hazard], hex: ['metal', (c) => { const q = hexes(c, 15); return q.edge < 0.9 ? 1 : step(0.28 + q.id * 0.36, c.x, c.y); }], steel: ['metal', plates], stone: ['stone', paving], paving: ['stone', paving], planks: ['wood', boards], rubber: ['metal', rubber],
 };

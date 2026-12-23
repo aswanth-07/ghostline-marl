@@ -3,7 +3,7 @@
 // theme's shadow colour toward its lamp colour as it brightens.
 import { ramp } from './color.js';
 
-const T = (o) => { for (const k of ['stone', 'wood', 'cloth', 'tile', 'metal', 'brass', 'soil']) o.floor[k] = ramp(o.floor[k]); for (const k of ['face', 'trim', 'cap', 'roof']) o.wall[k] = ramp(o.wall[k]); return o; };
+const T = (o) => { const f = o.floor; f.brick ??= f.tile; f.sand ??= f.wood; f.grass ??= o.prop.leaf; f.glow = o.prop.screen; f.glow2 = o.prop.trim; o.prop.moss ??= o.prop.leaf; for (const k in f) f[k] = ramp(f[k]); for (const k of ['face', 'trim', 'cap', 'roof']) o.wall[k] = ramp(o.wall[k]); return o; };
 const goldRamp = '5a3410 a8691c e8b23c ffe07a fffbe0';
 
 export const THEMES = {
@@ -21,7 +21,7 @@ export const THEMES = {
   }),
   greenhouse: T({ // a glasshouse laboratory: limestone, terracotta, leaves, grow lamps
     ambient: '#34696a', fog: '#06262a', lamp: '#fff0b8', sky: '#0a2a30', moon: '#b4f4d8', accent: '#c4f060', weather: 'garden', walls: 'glass',
-    floor: { stone: '4c6660 7c9a88 a0b89c bccfb0 e4eed0', wood: '4e4030 80683e a68c50 c6ac68 ecd89a', cloth: '1c4c42 2e7050 44905c 62ac6c 98d090', tile: '5e3234 984e3e bc6e4e d68e66 f4bc92', metal: '1c3a40 34605e 4e8078 6ca092 9cc8b0', brass: '4e3a20 84683a ac8e4e ccb268 f0dc9c', soil: '2c2022 4c3430 684a3e 84664e ac906e' },
+    floor: { stone: '4c6660 7c9a88 a0b89c bccfb0 e4eed0', wood: '4e4030 80683e a68c50 c6ac68 ecd89a', cloth: '1c4c42 2e7050 44905c 62ac6c 98d090', grass: '1a4a3c 2c7044 429050 66b05c aadc84', sand: '6c5838 a0844c c4a664 dcc484 f6e8b4', tile: '5e3234 984e3e bc6e4e d68e66 f4bc92', metal: '1c3a40 34605e 4e8078 6ca092 9cc8b0', brass: '4e3a20 84683a ac8e4e ccb268 f0dc9c', soil: '2c2022 4c3430 684a3e 84664e ac906e' },
     wall: { face: '1c4444 4c847a 80b4a0 b4d8c0 ecfae0', trim: '14383c 2c6a60 54a086 98d0a8 e4fad0', cap: '0c2c30 1e524e 38786a 74b494 d4f4c4', roof: '082022 103234 1a4442 285a52 48826c' },
     prop: { wood: '3a2018 70442a a87040 d8a462 fce0a0', metal: '10302e 2e5c56 5c9080 9cc8ac e8fae0', cloth: '4a1838 8c3050 d0586a f89888 ffdcb8', leaf: '08302c 125c40 30984c 84d058 e4fc94', trim: '40280c 8c5c1c d09c38 f8d470 fffcd4', screen: '0a3430 1a7c60 4cd090 b0fcc0 fafff0', white: '2c5450 7ca89c bcd8c8 ecf8ec ffffff' },
   }),
@@ -29,11 +29,11 @@ export const THEMES = {
     ambient: '#4c6cae', fog: '#16305e', lamp: '#e4f8ff', sky: '#1a3c70', moon: '#e0f4ff', accent: '#5ce0ff', weather: 'snow', walls: 'ice',
     floor: { stone: '6488bc 94b8de b6d6ee d2e9f8 f6fdff', wood: '5e6c94 909fc2 b4c3dc d0dcec f2f8ff', cloth: '305494 4a78b8 6698d0 88b8e4 bce0f8', tile: '7090bc a2c0e0 c6dcf0 dfeefa ffffff', metal: '324a70 5474a0 7898be 9cbcd8 cce6f6', brass: '46608c 7898c0 a0c0dc c6dff0 f6ffff', soil: '4c6490 7c98c0 a4c0dc c8def0 f0faff' },
     wall: { face: '3c5c94 7ca4d2 acd0ec d6ecfa ffffff', trim: '1c4080 2c78c0 4cb4ec 9ce4ff f0ffff', cap: '20407c 4470ac 74a4d4 b4dcf6 ffffff', roof: '1c386c 2e5088 44689e 6488b8 a0c4e4' },
-    prop: { wood: '30446c 5c78a8 8cacd0 c0dcf0 f8ffff', metal: '1c3058 48689c 84a8d0 c0dcf4 ffffff', cloth: '6c2430 b04840 f08050 ffb878 fff0c8', leaf: '14404c 28786c 58b488 a8e4ac f4ffdc', trim: '0c3c70 1884c4 3cd0f8 a4f8ff ffffff', screen: '0c3064 1c7cc8 4cd0ff b4f8ff ffffff', white: '4c70a4 9cc0e4 d4e8f8 f8feff ffffff' },
+    prop: { wood: '30446c 5c78a8 8cacd0 c0dcf0 f8ffff', metal: '1c3058 48689c 84a8d0 c0dcf4 ffffff', cloth: '6c2430 b04840 f08050 ffb878 fff0c8', leaf: '14404c 28786c 58b488 a8e4ac f4ffdc', trim: '0c3c70 1884c4 3cd0f8 a4f8ff ffffff', screen: '0c3064 1c7cc8 4cd0ff b4f8ff ffffff', moss: '2c5c9c 4c90d0 7cc4ec c0f0ff ffffff', white: '4c70a4 9cc0e4 d4e8f8 f8feff ffffff' },
   }),
   foundry: T({ // a smelter that never cools: brick, iron, orange light from below
     ambient: '#835264', fog: '#2a0e20', lamp: '#ffb870', sky: '#2c0c14', moon: '#ff9c5c', accent: '#ff8c34', weather: 'embers', walls: 'brick',
-    floor: { stone: '46282f 754542 98614f b57d5f dcaa82', wood: '3c1e24 6a3a30 8c543c ac744e d8a474', cloth: '4c1428 7c2434 a03a3e c0584c e88c6c', tile: '2e2430 52424c 6e5c60 8c7874 b8a498', metal: '281e2e 483a48 645460 82707a b09ca0', brass: '4a2018 8c4820 bc7228 e09e3c ffd87c', soil: '281820 48282a 663e34 845a44 b0845e' },
+    floor: { stone: '46282f 754542 98614f b57d5f dcaa82', wood: '3c1e24 6a3a30 8c543c ac744e d8a474', cloth: '4c1428 7c2434 a03a3e c0584c e88c6c', tile: '2e2430 52424c 6e5c60 8c7874 b8a498', metal: '281e2e 483a48 645460 82707a b09ca0', brass: '4a2018 8c4820 bc7228 e09e3c ffd87c', brick: '46282f 754542 98614f b57d5f dcaa82', soil: '281820 48282a 663e34 845a44 b0845e' },
     wall: { face: '3a1626 6c2c30 984840 c47050 f4b47c', trim: '1c1424 40303e 685460 a08a8c e8d8c8', cap: '1e0e1e 402030 623844 a06458 ffb878', roof: '180a16 281220 381c2a 502c36 7c4c48' },
     prop: { wood: '2c1218 60302a 985438 d08c50 ffd48c', metal: '18121e 40343e 746468 b4a49c fcf0e0', cloth: '38101c 78202c c04434 f88444 ffd088', leaf: '1c2424 3c4c34 6c7c40 acb458 f0f0a0', trim: '50200c a4481c ec842c ffc45c fff8c0', screen: '4c1408 b03c10 ff8420 ffd060 fffce0', white: '442e3c 98808a d0bcb8 f4e8dc ffffff' },
   }),
