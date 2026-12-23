@@ -26,6 +26,7 @@ export const LINES = {
   hit: ['Got you!', 'Not so fast!', 'End of the line.'],
   call_seen: ['Intruder in the {room}!', 'All units, {room}! Now!', 'I have eyes on someone, {room}!'],
   call_odd: ['Something is off in the {room}.', 'Can someone check the {room}?', 'Odd one: {room}.'],
+  call_run: ['Someone is running about in the {room}.', 'Who runs at this hour? {room}.', 'Heavy feet near the {room}. Not ours.'],
   call_down: ['{name} is down! {room}!', 'Man down, {room}!', 'We have someone out cold in the {room}.'],
   call_vault: ['The vault! They hit the vault!', 'Vault is open! Lock it all down!'],
   copy: ['Copy. On my way.', 'Heading there.', 'Roger that.', 'Moving.'],

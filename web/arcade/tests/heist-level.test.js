@@ -1,0 +1,152 @@
+// The buildings: sound, reachable at the player's real size, reproducible and varied.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ACTOR_RADIUS, checkLevel, inLoop } from '../src/heist/contract.js';
+import { PROPS } from '../src/heist/level/catalog.js';
+import { EVENTS, STYLES, THEMES, freshSeed, generateLevel, identity, likeness, signature } from '../src/heist/level/index.js';
+import { ground, reachable, strict } from './heist-level-ground.js';
+
+const PAIRS = THEMES.flatMap((theme, i) => [[11 + i, 1], [23 + i, 2.7], [37 + i, 4.4], [58 + i, 6]].map(([seed, d]) => ({ theme, seed, d })));
+const LEVELS = PAIRS.map((q) => ({ ...q, tag: `${q.theme} ${q.seed} at ${q.d}`, level: generateLevel(q.seed, q.d, q.theme) }));
+const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+
+// How many ways lead from one room to another without using the same doorway twice (up to three).
+function ways(level, from, to) {
+  const used = new Map();
+  let n = 0;
+  for (; n < 3; n++) {
+    const back = new Map([[from, null]]), queue = [from];
+    for (const at of queue) level.links.forEach((l, i) => {
+      const next = l.rooms[0] === at ? l.rooms[1] : l.rooms[1] === at ? l.rooms[0] : -1;
+      if (next < 0 || back.has(next) || used.get(i) === at) return;
+      back.set(next, [at, i]); queue.push(next);
+    });
+    if (!back.has(to)) break;
+    for (let at = to; back.get(at);) { const [prev, i] = back.get(at); if (used.has(i)) used.delete(i); else used.set(i, prev); at = prev; }
+  }
+  return n;
+}
+
+test('every building passes the shared contract', () => {
+  for (const { tag, level } of LEVELS) assert.deepEqual(checkLevel(level), [], tag);
+});
+
+test('keys, prizes, the vault, exits and spots can be reached at the player\'s real size', () => {
+  for (const { tag, level } of LEVELS) assert.deepEqual(strict(level), [], tag);
+  // Buildings from the first version that left too little room beside a key.
+  for (const [seed, d] of [[100005, 1.5], [100181, 3.8], [100168, 2.5], [100004, 1], [100012, 1]]) assert.deepEqual(strict(generateLevel(seed, d)), [], `seed ${seed} at ${d}`);
+});
+
+test('no key or prize sits beside a hiding place', () => {
+  for (const { tag, level } of LEVELS) for (const o of level.objectives) if (o.kind !== 'vault') for (const p of level.props) {
+    if (p.hide) assert.ok(Math.hypot(p.x - o.x, p.y - o.y) >= 40, `${tag}: ${o.kind} ${o.id} by a ${p.kind}`);
+  }
+});
+
+test('the vault has two separate ways in, and sealed doors never cut anything off', () => {
+  for (const { tag, level } of LEVELS) {
+    const vault = level.objectives.find((o) => o.kind === 'vault'), front = level.exits[0].room;
+    assert.ok(ways(level, front, vault.room) >= 2, `${tag}: one way to the vault`);
+    const g = ground(level, { shut: (door) => door.lock === 'alarm' }), far = reachable(g, level.spawn.x, level.spawn.y);
+    const near = (o, reach) => { for (let v = -reach; v <= reach; v += g.cell) for (let u = -reach; u <= reach; u += g.cell) if (far[Math.floor((o.y + v) / g.cell) * g.w + Math.floor((o.x + u) / g.cell)] >= 0) return true; return false; };
+    for (const o of level.objectives) assert.ok(near(o, 26), `${tag}: the alarm locks away ${o.kind} ${o.id}`);
+    assert.ok(level.exits.some((e) => near(e, ACTOR_RADIUS)), `${tag}: the alarm locks every exit`);
+  }
+});
+
+test('a seed always gives the same building, whatever was built before it', () => {
+  for (const { theme, seed, d, level } of LEVELS.filter((_, i) => i % 5 === 0)) assert.equal(JSON.stringify(generateLevel(seed, d, theme)), JSON.stringify(level));
+  const who = identity(77), level = generateLevel(77, 3);
+  assert.deepEqual([level.theme, level.plan, level.name], [who.theme, who.plan, who.name]);
+});
+
+test('levels are plain data that survive being saved', () => {
+  for (const { tag, level } of LEVELS) assert.deepEqual(JSON.parse(JSON.stringify(level)), level, tag);
+});
+
+test('walls run at many angles', () => {
+  const slanted = LEVELS.filter(({ level }) => {
+    let off = 0, all = 0;
+    for (const loop of level.floor) loop.forEach((a, i) => {
+      const b = loop[(i + 1) % loop.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), turn = Math.abs(Math.atan2(b[1] - a[1], b[0] - a[0])) % (Math.PI / 2);
+      all += l; if (Math.min(turn, Math.PI / 2 - turn) > 0.03) off += l;
+    });
+    return off > all * 0.15;
+  });
+  assert.ok(slanted.length >= LEVELS.length * 0.6, `${slanted.length} of ${LEVELS.length}`);
+});
+
+test('furniture keeps to its catalogue and never overlaps', () => {
+  const loose = new Set(['boulder', 'hedge']); // heaps and hedgerows grow into each other
+  const corners = (p) => { const c = Math.cos(p.angle), s = Math.sin(p.angle); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [p.x + (u * p.w * c - v * p.h * s) / 2, p.y + (u * p.w * s + v * p.h * c) / 2]); };
+  const apart = (p, q) => {
+    const a = corners(p), b = corners(q);
+    return [p.angle, p.angle + Math.PI / 2, q.angle, q.angle + Math.PI / 2].some((t) => {
+      const on = ([x, y]) => x * Math.cos(t) + y * Math.sin(t), u = a.map(on), v = b.map(on);
+      return Math.max(...u) <= Math.min(...v) + 2.5 || Math.max(...v) <= Math.min(...u) + 2.5;
+    });
+  };
+  for (const { tag, level } of LEVELS) {
+    const solid = level.props.filter((p) => p.solid);
+    for (const p of level.props) assert.ok(PROPS[p.kind], `${tag}: unknown ${p.kind}`);
+    solid.forEach((p, i) => { for (const q of solid.slice(i + 1)) if (!(loose.has(p.kind) && p.kind === q.kind) && Math.hypot(p.x - q.x, p.y - q.y) < 200) assert.ok(apart(p, q), `${tag}: ${p.kind} ${p.id} in ${q.kind} ${q.id}`); });
+  }
+});
+
+test('air ducts come in pairs between different rooms', () => {
+  for (const { tag, level } of LEVELS) {
+    const ends = new Map();
+    for (const p of level.props) if (p.kind === 'vent') ends.set(p.link, [...(ends.get(p.link) || []), level.rooms.findIndex((q) => inLoop(q.polygon, p.x, p.y))]);
+    for (const [link, rooms] of ends) assert.ok(rooms.length === 2 && rooms[0] !== rooms[1] && !rooms.includes(-1), `${tag}: duct ${link}`);
+  }
+});
+
+test('the slider shapes a building without steps', () => {
+  const at = (d) => THEMES.flatMap((theme) => [1, 2, 3].map((k) => generateLevel(400 + k, d, theme)));
+  const [low, mid, high] = [1, 3.5, 6].map(at), count = (list, f) => mean(list.map(f));
+  for (const [what, f] of Object.entries({
+    keys: (l) => l.objectives.filter((o) => o.kind === 'key').length,
+    size: (l) => l.width * l.height,
+    cameras: (l) => l.cameras.length,
+    seals: (l) => l.doors.filter((o) => o.lock === 'alarm').length,
+  })) assert.ok(count(low, f) < count(mid, f) && count(mid, f) < count(high, f), `${what}: ${[low, mid, high].map((l) => count(l, f).toFixed(1))}`);
+  assert.equal(generateLevel(9, 99, 'core').difficulty, 6);
+  assert.equal(generateLevel(9, -4, 'core').difficulty, 1);
+});
+
+test('nights have events, and each can be asked for', () => {
+  const kinds = new Set(Array.from({ length: 48 }, (_, i) => identity(i + 1).event));
+  assert.deepEqual([...kinds].sort(), [...new Set(EVENTS)].sort());
+  // A building that can't hold an event gets another, so look at a few.
+  for (const kind of new Set(EVENTS)) {
+    const got = [12, 13, 14, 15].map((seed) => generateLevel(seed, 3, 'skyline', { event: kind }).event);
+    if (kind === 'quiet') assert.ok(got.every((e) => e === null));
+    else for (const e of got) assert.ok(e.text.length > 20 && e.rooms.length);
+    if (kind !== 'quiet') assert.ok(got.some((e) => e.kind === kind), kind);
+  }
+});
+
+test('seeds in a row differ in plan, and names never repeat soon', () => {
+  for (const theme of THEMES) {
+    const types = Object.keys(STYLES[theme].plans).length, run = Array.from({ length: 60 }, (_, i) => identity(i, theme));
+    assert.ok(types >= 4, theme);
+    for (let i = 0; i + types <= 60; i += types) assert.equal(new Set(run.slice(i, i + types).map((w) => w.plan)).size, types, `${theme} from ${i}`);
+    assert.equal(new Set(run.map((w) => w.name)).size, 60, `${theme} repeats a name within 60 seeds`);
+  }
+  assert.equal(new Set(Array.from({ length: 6 }, (_, i) => identity(i).theme)).size, 6);
+});
+
+test('two buildings of one plan type are not the same building', () => {
+  for (const theme of THEMES) {
+    const types = Object.keys(STYLES[theme].plans).length, first = identity(0, theme).plan;
+    const twins = Array.from({ length: types * 3 }, (_, i) => i).filter((i) => identity(i, theme).plan === first).map((i) => signature(generateLevel(i, 3, theme)));
+    for (let i = 1; i < twins.length; i++) assert.ok(likeness(twins[0], twins[i]) < 0.9, `${theme} ${first}`);
+  }
+});
+
+test('the next seed steers away from the last nights', () => {
+  let n = 0;
+  const random = () => (n = (n * 16807 + 11) % 2147483647) / 2147483647, recent = [];
+  for (let i = 0; i < 12; i++) recent.push(freshSeed(random, recent.slice(-4)));
+  for (let i = 1; i < 12; i++) assert.notEqual(identity(recent[i]).theme, identity(recent[i - 1]).theme);
+});

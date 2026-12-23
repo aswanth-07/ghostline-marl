@@ -4,8 +4,10 @@ const { PI, abs, cos, exp, hypot, max, min, sin } = Math;
 
 export class Camera {
   constructor() { this.reset(); }
-  reset() { this.x = this.y = null; this.lx = this.ly = 0; this.shakeX = this.shakeY = 0; this.trauma = 0; this.t = 0; this.idle = 0; }
+  reset() { this.x = this.y = null; this.lx = this.ly = 0; this.shakeX = this.shakeY = this.px = this.py = this.vx = this.vy = 0; this.trauma = 0; this.t = 0; this.idle = 0; }
   kick(v) { this.trauma = min(1, max(this.trauma, v)); }
+  // A shove in one direction that springs back.
+  push(x, y) { this.vx += x * 26; this.vy += y * 26; }
   update(dt, sim, opts, focus) {
     this.t += dt; const p = sim.player, f = opts.focus; let tx, ty, k = 9;
     if (f) { tx = f.x; ty = f.y; k = 40; this.lx = this.ly = 0; }
@@ -17,6 +19,6 @@ export class Camera {
       const q = 1 - exp(-dt * 2.6); this.lx += (lx - this.lx) * q; this.ly += (ly - this.ly) * q; const b = opts.reducedMotion ? 0 : min(1, max(0, this.idle - 0.8)) * 1.4; tx = p.x + this.lx + sin(this.t * 0.7) * b; ty = p.y - 14 + this.ly + sin(this.t * 0.9 + 1) * b;
     }
     if (this.x === null || hypot(tx - this.x, ty - this.y) > 700) { this.x = tx; this.y = ty; } const q = 1 - exp(-dt * k); this.x += (tx - this.x) * q; this.y += (ty - this.y) * q;
-    const amount = opts.reducedMotion ? 0 : Number(opts.shake ?? 1), s = this.trauma * this.trauma * 9 * amount; this.trauma = max(0, this.trauma - dt * 1.9); this.shakeX = (sin(this.t * 71) + sin(this.t * 113 + 1)) * 0.5 * s; this.shakeY = (sin(this.t * 83 + 2) + sin(this.t * 127)) * 0.5 * s;
+    const amount = opts.reducedMotion ? 0 : Number(opts.shake ?? 1), s = this.trauma * this.trauma * 9 * amount; this.trauma = max(0, this.trauma - dt * 1.9); for (let n = 0; n < 2; n++) { this.vx -= (this.px * 420 + this.vx * 26) * dt / 2; this.vy -= (this.py * 420 + this.vy * 26) * dt / 2; this.px += this.vx * dt / 2; this.py += this.vy * dt / 2; } this.shakeX = (sin(this.t * 71) + sin(this.t * 113 + 1)) * 0.5 * s + this.px * amount; this.shakeY = (sin(this.t * 83 + 2) + sin(this.t * 127)) * 0.5 * s + this.py * amount;
   }
 }

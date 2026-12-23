@@ -43,7 +43,7 @@ export function stepRunner(sim, input) {
   if (tool) useTool(sim, p, tool, +input.aimX || 0, +input.aimY || 0);
 
   // The dash is a promise: a short burst you mostly cannot steer, and it is heard.
-  if (p.wantDash && p.dash === 0 && p.recover === 0 && p.energy >= DASH_COST && !p.carrying) {
+  if (p.wantDash && p.dash === 0 && p.recover === 0 && p.energy >= DASH_COST && p.carrying === null) {
     p.wantDash = 0; p.energy -= DASH_COST; p.dash = PACE.dashTicks; p.sneaking = false;
     if (push > 0.2) { p.dashX = mx / push; p.dashY = my / push; } else { p.dashX = Math.cos(p.facing); p.dashY = Math.sin(p.facing); }
     sim.emit('dash', p.x, p.y, -1, 0.7); make(sim, p, NOISE.dash, 'dash'); sim.stats.dashes++;
@@ -59,15 +59,15 @@ export function stepRunner(sim, input) {
   }
   if (p.recover > 0) p.recover--;
 
-  const weight = p.carrying ? PACE.drag : (p.sneaking ? PACE.sneak : PACE.walk) * (1 - 0.03 * Math.min(4, p.loot)), pace = weight * push * (p.recover ? 0.75 : 1);
+  const weight = p.carrying !== null ? PACE.drag : (p.sneaking ? PACE.sneak : PACE.walk) * (1 - 0.03 * Math.min(4, p.loot)), pace = weight * push * (p.recover ? 0.75 : 1);
   const ux = push > 0.01 ? mx / push : 0, uy = push > 0.01 ? my / push : 0, tx = ux * pace, ty = uy * pace;
   const k = push > 0.01 ? EASE_IN : EASE_OUT; p.vx += (tx - p.vx) * k; p.vy += (ty - p.vy) * k;
   if (push < 0.01 && p.vx * p.vx + p.vy * p.vy < 9) { p.vx = 0; p.vy = 0; }
   shift(sim, p, p.vx * DT, p.vy * DT, push > 0.1);
   const speed = Math.hypot(p.vx, p.vy);
   if (push > 0.1) p.facing = turnTo(p.facing, Math.atan2(my, mx), 0.26);
-  if (p.carrying) dragBody(sim, p);
-  setPose(p, p.carrying ? 'carry' : speed < 8 ? (p.sneaking ? 'peek' : 'idle') : p.sneaking ? 'sneak' : 'walk');
+  if (p.carrying !== null) dragBody(sim, p);
+  setPose(p, p.carrying !== null ? 'carry' : speed < 8 ? (p.sneaking ? 'peek' : 'idle') : p.sneaking ? 'sneak' : 'walk');
   after(sim, p, speed);
 }
 
@@ -113,7 +113,7 @@ function after(sim, p, speed) {
   if (p.stride > (p.sneaking ? 22 : 30)) {
     p.stride = 0; const floor = p.room >= 0 ? HARD[sim.level.rooms[p.room].floor] ?? 1 : 1;
     sim.emit('step', p.x, p.y, -1, p.sneaking ? 0.04 : 0.2 * floor);
-    if (!p.sneaking && !p.dash) make(sim, p, NOISE.walk * floor * (p.carrying ? 0.7 : 1), 'step');
+    if (!p.sneaking && !p.dash) make(sim, p, NOISE.walk * floor * (p.carrying !== null ? 0.7 : 1), 'step');
   }
   if (sim.tick % 4 === 0) { p.light = lightAt(sim, p.x, p.y); p.room = sim.world.roomAt(p.x, p.y); }
 }
@@ -153,21 +153,22 @@ function use(sim, p, input) {
   const q = p.prompt;
   if (p.hold > 0 || p.holdKind) { // a hand is on something already
     if (!input.interact || !q || q.kind !== p.holdKind || q.id !== p.holdId) { if (p.hold > 0.05 && q?.kind === 'vault') sim.emit('hack_cancel', p.x, p.y, p.holdId, 0.1); letGo(p); return false; }
-    return work(sim, p, q);
+    return work(sim, p, q, input.sneak);
   }
   if (!q || !(p.wantUse || (input.interact && q.need > 0)) || (p.dash > 0)) return false;
   if (q.need > 0 && !input.interact) return false;
   p.wantUse = 0;
-  if (q.need > 0) { p.holdKind = q.kind; p.holdId = q.id; if (q.kind === 'vault') sim.emit('hack_start', q.x, q.y, q.id, 0.2); return work(sim, p, q); }
+  if (q.need > 0) { p.holdKind = q.kind; p.holdId = q.id; if (q.kind === 'vault') sim.emit('hack_start', q.x, q.y, q.id, 0.2); return work(sim, p, q, input.sneak); }
   act(sim, p, q); return false;
 }
 const letGo = (p) => { p.hold = 0; p.holdKind = null; p.holdId = -1; };
-function work(sim, p, q) {
+// The vault can be done fast or it can be done quietly. Not both.
+function work(sim, p, q, soft) {
   const total = Math.max(1, secs(q.need)); p.facing = turnTo(p.facing, Math.atan2(q.y - p.y, q.x - p.x), 0.3);
   setPose(p, q.kind === 'vault' || q.kind === 'console' ? 'hack' : 'interact');
   const o = q.kind === 'vault' ? sim.objectives[q.id] : null;
-  p.hold = o ? (o.progress += 1 / total) : p.hold + 1 / total;
-  if (o) { if (sim.tick % 24 === 0) { sim.emit('hack_tick', q.x, q.y, q.id, 0.15); make(sim, p, NOISE.vault * 0.8, 'vault'); } } else if (q.kind === 'pick' && sim.tick % 30 === 0) make(sim, p, NOISE.pick * 2, 'step');
+  p.hold = o ? (o.progress += (soft ? 0.6 : 1) / total) : p.hold + 1 / total;
+  if (o) { if (sim.tick % 24 === 0) { sim.emit('hack_tick', q.x, q.y, q.id, soft ? 0.05 : 0.2); make(sim, p, soft ? NOISE.vaultSoft : NOISE.vault, 'vault'); } } else if (q.kind === 'pick' && sim.tick % 30 === 0) make(sim, p, NOISE.pick * 2, 'step');
   if (p.hold >= 1) { act(sim, p, q); letGo(p); p.prompt = null; }
   return true;
 }

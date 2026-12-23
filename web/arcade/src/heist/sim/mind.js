@@ -101,7 +101,16 @@ export function hear(sim, a, x, y, near, kind, thick) {
   }
   if (a.kind === 'hound' && a.mode !== 'fetch') { if (v < 0.22) return; a.habit[kind] = h + 1; believe(sim, a, x, y, 0, 0, 0.6, kind); if (kind === 'clink') { enter(sim, a, 'fetch', 'coin! coin!'); return; } enter(sim, a, 'sniff', 'ears up'); a.until = sim.tick + beat(sim, a); sim.emit('notice', a.x, a.y, a.id, 0.2); return; }
   if (v < (a.kind === 'cleaner' ? 0.5 : 0.3)) return;
+  if ((kind === 'dash' || kind === 'door') && racket(sim, a, x, y, v, sec)) return;
   const f = (thick ? 46 : 22) * (1 - near) * (1.5 - sim.T.d * 0.12); a.habit[kind] = h + 1; notice(sim, a, x + sim.range(-f, f), y + sim.range(-f, f), v, kind);
+}
+
+// One thud is the pipes. Somebody running about is not: noise adds up, and
+// whoever hears it once too often says so on the radio.
+function racket(sim, a, x, y, v, sec) {
+  if (sim.tick < sim.racketAt) return false; sim.racketAt = sim.tick + 40; sim.racket += sec ? 1 : 0.7;
+  if (sim.racket < 3 || sim.alarm.phase > 1 || !RADIO[a.kind] || !EASY[a.mode] || a.mode === 'sleep') return false;
+  sim.racket = 0; believe(sim, a, x, y, 0, 0, 0.6, 'dash'); a.news = 'running'; a.nerves = 1; enter(sim, a, 'call', 'someone is running about'); return true;
 }
 
 // ----------------------------------------------------- being seen is a scene

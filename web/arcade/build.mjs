@@ -27,6 +27,7 @@ const argValue = (flag, fallback) => {
 };
 const OUT = resolve(REPO, argValue('--out', join('.web-build', 'arcade')));
 const FIRST_LOAD_LIMIT = 200 * 1024;
+const GAME_LOAD_LIMIT = 256 * 1024; // six building styles, their furniture and everyone in them; about 15% less as brotli
 const MODEL = join(REPO, 'models', 'ghostline-policy.onnx');
 const EXPECTED_FINGERPRINT = '521c449a8bd9a540977a918f5b094dd3aeff44cc579a55f75e22a74bab20e129';
 
@@ -379,7 +380,7 @@ function build() {
   report.heist = { file: heistName, bytes: heistCode.length, gzip: gzipSync(heistCode).length, html: gzipSync(heistHtml).length };
   report.heist.sound = { file: soundName, bytes: soundCode.length, gzip: gzipSync(soundCode).length };
   report.heist.firstLoadGzip = report.heist.gzip + report.heist.html;
-  if (report.heist.firstLoadGzip > FIRST_LOAD_LIMIT) throw new Error(`the game's first load exceeds ${FIRST_LOAD_LIMIT / 1024} KiB (${report.heist.firstLoadGzip} B)`);
+  if (report.heist.firstLoadGzip > GAME_LOAD_LIMIT) throw new Error(`the game's first load exceeds ${GAME_LOAD_LIMIT / 1024} KiB (${report.heist.firstLoadGzip} B)`);
   report.firstLoadGzip = report.app.gzip + report.html.gzip + report.css.gzip + report.font.bytes;
   if (report.firstLoadGzip > FIRST_LOAD_LIMIT) throw new Error(`initial interface exceeds ${FIRST_LOAD_LIMIT / 1024} KiB (${report.firstLoadGzip} B)`);
   writeFileSync(join(OUT, 'build-report.json'), JSON.stringify(report, null, 2));

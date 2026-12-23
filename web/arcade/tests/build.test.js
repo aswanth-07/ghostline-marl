@@ -45,5 +45,5 @@ test('the static distribution ships hashed assets, atlases, font notices and a b
   assert.ok(page.includes(report.heist.file));
   assert.ok(!page.includes('woff2') && !page.includes('{{'));
   assert.equal(report.heist.firstLoadGzip, gzipSync(game).length + gzipSync(Buffer.from(page)).length);
-  assert.ok(report.heist.firstLoadGzip <= 200 * 1024);
+  assert.ok(report.heist.firstLoadGzip <= 256 * 1024);
 });

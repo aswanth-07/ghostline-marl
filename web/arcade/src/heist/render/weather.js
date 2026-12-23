@@ -15,21 +15,31 @@ const ROADS = [[0.13, 16, 1, 0], [0.47, 26, 1, 2], [0.8, 18, 2, 4], [0.22, 20, 1
 const road = ([at, bow, k, off], v) => at * P + sin((v / P) * TAU * k + off) * bow;
 const near = (x, y) => { let d = 1e9; for (const r of ROADS) d = min(d, abs(r[4] ? wrap(x - road(r, y) + P / 2, P) - P / 2 : wrap(y - road(r, x) + P / 2, P) - P / 2)); return d; };
 
+// A town at night, far enough down that only its roofs and windows are left:
+// bent rows of blocks, each cut into a few buildings that show us one side.
+function town(o) {
+  const c = (v) => hex(v), [nx, ny] = o.size, bw = P / nx, bh = P / ny, street = c(o.street), kerb = c(o.kerb), gap = c(o.gap), wall = c(o.wall), roofs = o.roofs.map(c), rims = roofs.map((v) => blend(v, 0xffffffff, 0.09)), park = o.park.map(c), lit = o.lit.map(c), way = c(o.road), line = c(o.line), wet = o.wet?.map(c);
+  return (x, y) => {
+    const r = near(x, y); if (r < 4) return r < 0.7 ? line : way; if (r < 6) return gap;
+    const Y = y + sin((x / P) * TAU) * 9 + sin((x / P) * TAU * 2 + 1) * 5, j = floor(Y / bh), q = wrap(j, ny), X = x + sin((y / P) * TAU + 2) * 12 + hash2(q, 1, 61) * bw, i = floor(X / bw), p = wrap(i, nx), u = X - i * bw, v = Y - j * bh;
+    if (u < 5 || v < 5) { if (wet) { const k = noise(wrap(x, P) * 0.11, q, 4); if (k > 0.62 && bayer(x, y) < 0.4) return wet[(p + q) & 1]; } return (u < 5 ? v < 5 ? 0 : floor(v) % 11 === 3 && u > 4 : floor(u) % 13 === 6 && v > 4) && hash2(floor(x / 3), floor(y / 3), 8) > 0.35 ? lit[1] : street; }
+    if (hash2(p, q, 5) > 0.9) return drift(x, y, 0.09, 3) > 0.5 ? park[1] : park[0]; const n = 2 + floor(hash2(p, q, 6) * 2.6), w = (bw - 5) / n, k = min(n - 1, floor((u - 5) / w)), m = hash2(p * 9 + k, q, 7) > 0.5 ? 1 : 2, d = (bh - 5) / m, l = min(m - 1, floor((v - 5) / d)), a = u - 5 - k * w, b = v - 5 - l * d, id = hash2(p * 9 + k, q * 3 + l, 9);
+    if (a < 1 || b < 1) return (a < 1 && b > 2) || (b < 1 && a > 2) ? gap : kerb; const tall = 3 + floor(id * id * 11), t = floor(id * 97) % 4; if (d - b < tall) { const h = hash2(floor(x / 2), floor(y / 2) + 40, 11); return (x & 1) && (y & 1) && h > o.some ? (h > 0.975 ? lit[0] : h > 0.93 ? lit[2] : lit[1]) : wall; }
+    if (b < 2 || a < 2) return rims[t]; const A = hash2(p * 9 + k, q * 3 + l, 12); if (A > 0.45 && a > w * 0.3 && a < w * 0.3 + 5 && b > 4 && b < 8) return b < 5 ? rims[t] : gap; return roofs[t];
+  };
+}
 // Each answers with a packed colour for one dot. m: mix(from, to, amount).
 const VIEWS = {
-  city: () => { const a = hex('#0b1032'), roofs = ['#161e4c', '#1c2658', '#121944', '#222c62'].map(hex), rim = hex('#303c78'), street = hex('#2c2a54'), warm = hex('#c89468'), amber = hex('#8a644c'), cool = hex('#5c84b8'), glow = hex('#6c4c50'); return (x, y) => {
-    const r = near(x, y); if (r < 5) return r < 0.8 ? glow : street; if (r < 6.2) return (x * 3 + y * 5) % 23 < 2 ? warm : a; const q = blocks(x, y, 32, 3, 1); if (q.edge < 2) return hash2(floor(x / 2), floor(y / 2), 2) > 0.96 ? amber : a; const tall = 5 + floor(q.id * 13), s = blocks(x, y + tall, 32, 3, 1);
-    if (s.edge < 2 || s.id !== q.id || near(x, y + tall) < 6) { const lit = hash2(floor(x / 2), floor(y / 3), 9); return x % 2 && y % 3 && lit > 0.62 ? (lit > 0.9 ? warm : lit > 0.8 ? cool : amber) : a; } if (q.edge < 3.2) return rim; return hash2(x, y, 4) > 0.997 ? cool : roofs[floor(q.id * 97) % 4]; }; },
-  rain: () => { const a = hex('#120828'), b = hex('#221046'), c = hex('#30185e'), wet = hex('#1c1444'), pink = hex('#c83c98'), cyan = hex('#3aa8c8'), dimP = hex('#5c2070'), dimC = hex('#245078'); return (x, y) => {
-    const r = near(x, y); if (r < 13) { const k = noise(wrap(x, P) * 0.09, 3, 4), g = drift(x, y, 0.03, 8), on = bayer(x, y) < 0.34 + g * 0.3; return k > 0.66 && on ? (k > 0.76 && g > 0.56 ? pink : dimP) : k < 0.34 && on ? (k < 0.24 && g > 0.56 ? cyan : dimC) : wet; } if (r < 14.4) return c; const q = blocks(x, y, 56, 13, 1); if (q.edge < 3) return a; const s = near(x, y + 12) < 13 || blocks(x, y + 12, 56, 13, 1).edge < 3; if (s) { const lit = hash2(floor(x / 11), floor(y / 40), 19); return lit > 0.62 && x % 11 > 2 && x % 11 < 8 && y % 5 ? (lit > 0.82 ? pink : cyan) : b; } if (q.edge < 5) return c; return q.id > 0.6 ? b : blend(a, b, 0.6); }; },
-  garden: (T) => { const L = ramp(T.prop.leaf), a = blend(0xff000000, L[0], 0.8), b = blend(L[0], L[1], 0.5), c = blend(L[0], L[1], 0.95), d = L[2], path = blend(L[0], T.floor.stone[1], 0.5), path2 = blend(L[0], T.floor.stone[2], 0.5), pond = hex('#0a3a50'), shine = hex('#6cc8c8'), bloom = [T.prop.cloth, T.prop.trim, T.prop.white].map((v) => ramp(v)[2]); return (x, y) => {
+  city: () => town({ size: [8, 11], street: '#0c1138', kerb: '#141a48', gap: '#090d2c', roofs: ['#131a48', '#171f52', '#10163e', '#1b2459'], park: ['#10203c', '#152a44'], wall: '#0d1236', lit: ['#c8a078', '#7c6460', '#46649a'], some: 0.8, road: '#211f4a', line: '#5a4654' }),
+  rain: () => town({ size: [7, 9], street: '#160c34', kerb: '#1c1040', gap: '#10082a', roofs: ['#1f1146', '#25144e', '#1a0e3c', '#2a185a'], park: ['#142048', '#1a2c58'], wall: '#1a0e3e', lit: ['#c84c9c', '#3c9cc0', '#7c4890'], some: 0.7, road: '#1c1444', line: '#5c2c74', wet: ['#5c2070', '#245078'] }),
+  garden: (T) => { const L = ramp(T.prop.leaf), a = blend(0xff000000, L[0], 0.8), b = blend(L[0], L[1], 0.36), c = blend(L[0], L[1], 0.66), d = L[1], path = blend(L[0], T.floor.stone[1], 0.24), path2 = blend(L[0], T.floor.stone[1], 0.38), pond = hex('#0a3044'), shine = hex('#1c5c70'), bloom = [T.prop.cloth, T.prop.trim, T.prop.white].map((v) => blend(L[0], ramp(v)[2], 0.55)); return (x, y) => {
     const w = drift(x, y, 0.012, 21); if (w > 0.66) return w < 0.672 ? path2 : drift(x, y * 3, 0.05, 6) > 0.64 && bayer(x, y) < 0.7 ? shine : pond; const r = near(x, y); if (r < 7) return hash2(x, y, 5) > 0.86 || r > 6 ? path2 : path; if (r < 12) { const h = hash2(floor(x / 2), floor(y / 2), 7); return h > 0.94 ? bloom[floor(h * 997) % 3] : r > 11 ? a : bayer(x, y) > 0.5 ? c : b; }
     const t = blocks(x, y, 28, 31); if (t.id > 0.52 && t.edge > 5) { const k = drift(x + 4, y + 5, 0.14, 3); return t.edge < 6.4 ? a : k > 0.62 ? d : k > 0.45 ? c : b; } if (t.id > 0.52 && t.edge > 2.4) return a; return drift(x, y, 0.06, 2) + (bayer(x, y) - 0.5) * 0.2 > 0.54 ? b : blend(a, b, 0.55); }; },
-  snow: () => { const a = hex('#2c5490'), b = hex('#5484bc'), c = hex('#84b0dc'), d = hex('#b4d8f0'), e = hex('#e4f6ff'), sea = hex('#14386c'), deep = hex('#0e2a58'); return (x, y) => {
+  snow: () => { const a = hex('#24447a'), b = hex('#345c96'), c = hex('#4470a8'), d = hex('#5684bc'), e = hex('#86b0dc'), sea = hex('#143464'), deep = hex('#102a56'); return (x, y) => {
     const q = drift(x, y, 0.013, 5), k = q + (bayer(x, y) - 0.5) * 0.03; if (q < 0.37) return drift(x, y * 2, 0.06, 9) > 0.62 ? sea : deep; if (q < 0.382) return e; if (q < 0.4) return b; const s = drift(x - 5, y - 5, 0.013, 5) - q, r = drift(x, y * 2.2, 0.035, 15) + (bayer(x, y) - 0.5) * 0.12; if (hash2(x, y, 6) > 0.997) return e; return s > 0.022 ? a : s < -0.024 ? e : r > 0.62 ? d : k > 0.5 && r > 0.44 ? c : r > 0.4 ? c : b; }; },
-  embers: () => { const a = hex('#1c0a14'), b = hex('#2c1220'), c = hex('#40202a'), rail = hex('#64404a'), hot = hex('#ff9030'), mid = hex('#c4441c'), low = hex('#6c1c1c'); return (x, y) => {
-    const v = drift(x, y, 0.011, 41), z = abs(v - 0.52); if (z < 0.007) return drift(x, y, 0.08, 4) > 0.5 ? hot : mid; if (z < 0.013) return mid; if (z < 0.026) return bayer(x, y) < 0.6 ? low : a; const r = near(x, y); if (r < 6) { if (abs(r - 4) < 0.7) return rail; return (floor(x * 0.7) + floor(y * 0.7)) % 5 === 0 ? c : a; } const t = blocks(x, y, 56, 47, 1); if (t.id > 0.6 && t.edge > 6) return t.edge < 8 ? c : (floor(t.edge / 7) & 1) ? b : c; return drift(x, y, 0.07, 2) + (bayer(x, y) - 0.5) * 0.2 > 0.56 ? b : a; }; },
-  shaft: () => { const a = hex('#07040f'), b = hex('#0f0a20'), c = hex('#1a1234'), line = hex('#2a5c5c'), gold = hex('#5a4030'); return (x, y) => {
+  embers: () => { const a = hex('#1c0a14'), b = hex('#2c1220'), c = hex('#361a26'), rail = hex('#4a2c36'), hot = hex('#d8702c'), mid = hex('#8c341c'), low = hex('#48181c'); return (x, y) => {
+    const v = drift(x, y, 0.011, 41), z = abs(v - 0.52); if (z < 0.004) return drift(x, y, 0.08, 4) > 0.5 ? hot : mid; if (z < 0.008) return mid; if (z < 0.018) return bayer(x, y) < 0.6 ? low : a; const r = near(x, y); if (r < 6) { if (abs(r - 4) < 0.7) return rail; return (floor(x * 0.7) + floor(y * 0.7)) % 5 === 0 ? c : a; } const t = blocks(x, y, 56, 47, 1); if (t.id > 0.6 && t.edge > 6) return t.edge < 8 ? c : (floor(t.edge / 7) & 1) ? b : c; return drift(x, y, 0.07, 2) + (bayer(x, y) - 0.5) * 0.2 > 0.56 ? b : a; }; },
+  shaft: () => { const a = hex('#07040f'), b = hex('#0f0a20'), c = hex('#140e2a'), line = hex('#1a3444'), gold = hex('#241a30'); return (x, y) => {
     const t = blocks(x, y, 64, 71), k = floor(t.edge / 6); if (t.edge < 1.2) return line; if (t.edge % 6 < 1) return k & 1 ? gold : c; return k > 3 ? a : k & 1 ? b : c; }; },
 };
 // what falls, how fast, how it leans, and its colours
@@ -37,7 +47,10 @@ const FALL = { city: null, rain: { n: 150, vy: 460, vx: -70, len: 9, colors: ['#
 
 export class Weather {
   constructor(make) { this.make = make; this.pics = new Map(); }
-  reset(T) { this.T = T; this.kind = VIEWS[T.weather] ? T.weather : 'city'; let c = this.pics.get(this.kind); if (!c) { c = this.make(P, P); const g = c.getContext('2d'), im = g.createImageData(P, P), d = new Uint32Array(im.data.buffer), f = VIEWS[this.kind](T); for (let y = 0, i = 0; y < P; y++) for (let x = 0; x < P; x++, i++) d[i] = f(x, y); g.putImageData(im, 0, 0); this.pics.set(this.kind, c); } this.pic = c; }
+  *prepare(T) {
+    this.T = T; this.kind = VIEWS[T.weather] ? T.weather : 'city'; let c = this.pics.get(this.kind);
+    if (!c) { c = this.make(P, P); const g = c.getContext('2d'), im = g.createImageData(P, P), d = new Uint32Array(im.data.buffer), f = VIEWS[this.kind](T); for (let y = 0, i = 0; y < P; y++) { if (y % 32 === 31) yield; for (let x = 0; x < P; x++, i++) d[i] = f(x, y); } g.putImageData(im, 0, 0); this.pics.set(this.kind, c); } this.pic = c;
+  }
   // Drawn first: everything else covers it.
   back(g, X, Y, w, h, t, still) {
     const k = 0.45, ox = round(X * k), oy = round(Y * k), sx = wrap(ox, P), sy = wrap(oy, P); for (let y = -sy; y < h; y += P) for (let x = -sx; x < w; x += P) g.drawImage(this.pic, x, y);

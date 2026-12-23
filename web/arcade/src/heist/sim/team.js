@@ -10,7 +10,7 @@ import { believe, enter, hold } from './mind.js';
 export function makeTeam(sim) {
   const n = sim.level.rooms.length; sim.likely = new Float32Array(n).fill(0.05); sim.roomSeen = new Int32Array(n); sim.roomClaim = new Int32Array(n);
   for (let i = 0; i < n; i++) sim.roomSeen[i] = -Math.floor(sim.rand() * 3000);
-  sim.claims = []; sim.radioAt = -99999; sim.rollAt = sim.T.rollCall > 5 ? secs(sim.T.rollCall * (0.6 + 0.5 * sim.rand())) : 0; sim.roll = null; sim.jam = null; sim.lastReport = null;
+  sim.claims = []; sim.radioAt = -99999; sim.rollAt = sim.T.rollCall > 5 ? secs(sim.T.rollCall * (0.6 + 0.5 * sim.rand())) : 0; sim.roll = null; sim.jam = null; sim.lastReport = null; sim.thefts = 0;
 }
 export const jammed = (sim, x, y) => !!sim.jam && sim.jam.until > sim.tick && Math.hypot(x - sim.jam.x, y - sim.jam.y) < sim.jam.r;
 const idle = (a) => (a.kind === 'guard' || a.kind === 'captain') && !a.down && !a.gone && (a.mode === 'routine' || a.mode === 'chat' || a.mode === 'sleep' || a.mode === 'notice' || a.mode === 'inspect' || a.mode === 'fix' || a.mode === 'hold');
@@ -20,10 +20,12 @@ export function report(sim, r) {
   const last = sim.lastReport; if (last && sim.tick - last.tick < 150 && last.kind === r.kind && Math.hypot(last.x - r.x, last.y - r.y) < 160) return true;
   if (last && r.kind === 'seen' && last.kind === 'seen' && sim.tick - last.tick < 480 && Math.hypot(last.x - r.x, last.y - r.y) < 280) { last.x = r.x; last.y = r.y; sim.alarm.quiet = 0; belief(sim, r.x, r.y); return true; } // everyone knows already
   const T = sim.T, room = roomOf(sim, r.x, r.y); sim.lastReport = { ...r, room, tick: sim.tick }; sim.radioAt = sim.tick; sim.stats.reports++;
-  if (by) { const key = r.kind === 'odd' ? 'call_odd' : r.kind === 'down' ? 'call_down' : r.kind === 'vault' || r.kind === 'theft' ? 'call_vault' : 'call_seen'; if (r.kind !== 'theft') sim.say(by, key, { room: sim.roomName(room), name: r.who || by.name }, true); else sim.say(by, 'hm_gone', null, true); }
+  if (by) { const key = r.kind === 'odd' ? 'call_odd' : r.kind === 'running' ? 'call_run' : r.kind === 'down' ? 'call_down' : r.kind === 'vault' || r.kind === 'theft' ? 'call_vault' : 'call_seen'; if (r.kind !== 'theft') sim.say(by, key, { room: sim.roomName(room), name: r.who || by.name }, true); else sim.say(by, 'hm_gone', null, true); }
   sim.emit('radio', by ? by.x : r.x, by ? by.y : r.y, r.by, 0.5);
   if (r.kind === 'vault') { sim.lockdown(sim.T.grace * 0.15); }
-  raiseAlarm(sim, r.kind === 'odd' || r.kind === 'told' || (r.kind === 'camera' && sim.alarm.phase === 0) ? 1 : 2, r.x, r.y); sim.alarm.quiet = 0;
+  // One odd thing is odd. The same kind of thing twice is somebody.
+  const soft = r.kind === 'odd' || r.kind === 'told' || (sim.alarm.phase === 0 && (r.kind === 'camera' || r.kind === 'running')) || (r.kind === 'theft' && (++sim.thefts < 2 || (sim.thefts < 4 && !sim.stats.spotted)));
+  raiseAlarm(sim, soft ? 1 : 2, r.x, r.y); sim.alarm.quiet = 0;
   if (r.kind !== 'odd') belief(sim, r.x + r.vx, r.y + r.vy);
   const team = [];
   for (const a of sim.actors) {

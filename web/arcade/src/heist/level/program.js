@@ -23,6 +23,7 @@ export function depths(plan, front, vault) {
       open.sort((p, q) => best.get(p) - best.get(q));
       const v = open.shift();
       for (const u of v.links.keys()) {
+        if (u.role === 'void') continue;
         const l = best.get(v) + dist(v.hub, u.hub) + (u.role === 'hall' ? 0 : 160);
         if (l < (best.get(u) ?? Infinity) - 1e-6) { best.set(u, l); if (!open.includes(u)) open.push(u); }
       }

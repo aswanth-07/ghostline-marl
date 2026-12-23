@@ -11,18 +11,32 @@ export const CAP = 9; // thickness of a wall seen from above
 const SUN = [0.42, 0.3]; // how far a shadow falls right and down per unit of height
 
 // Distance from every pixel to the nearest border between two labels, in fifths.
-function spread(label, w, h) {
-  const n = w * h, d = new Uint16Array(n).fill(9999);
-  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
-    const l = label[i]; let v = 9999; if (x) { if (label[i - 1] !== l) v = 0; else v = d[i - 1] + 5; }
-    if (y) { if (label[i - w] !== l) v = 0; else { const a = d[i - w] + 5; if (a < v) v = a; if (x) { const b = d[i - w - 1] + 7; if (b < v) v = b; } if (x < w - 1) { const b = d[i - w + 1] + 7; if (b < v) v = b; } if (y > 1) { if (x) { const b = d[i - w - w - 1] + 11; if (b < v) v = b; } if (x < w - 1) { const b = d[i - w - w + 1] + 11; if (b < v) v = b; } } if (x > 1) { const b = d[i - w - 2] + 11; if (b < v) v = b; } if (x < w - 2) { const b = d[i - w + 2] + 11; if (b < v) v = b; } } }
-    d[i] = v;
+// Two sweeps, done a band of rows at a time. A row's neighbours ride along in
+// locals; the outermost pixels of the picture count as far from everything.
+function down(label, d, w, y0, y1) {
+  for (let y = y0; y < y1; y++) {
+    let i = y * w + 2, z = i - w - w, left = 9999, a2 = d[i - w - 2], a1 = d[i - w - 1], a0 = d[i - w], b1 = d[i - w + 1], lo = label[i - 1];
+    for (const e = i + w - 4; i < e; i++, z++) {
+      const b2 = d[i - w + 2], l = label[i]; let v = 0;
+      if (l === lo && l === label[i - w]) { v = left + 5; let k = a0 + 5; if (k < v) v = k; k = (a1 < b1 ? a1 : b1) + 7; if (k < v) v = k; k = a2 < b2 ? a2 : b2; const p = d[z - 1], q = d[z + 1]; if (p < k) k = p; if (q < k) k = q; k += 11; if (k < v) v = k; }
+      d[i] = left = v; lo = l; a2 = a1; a1 = a0; a0 = b1; b1 = b2;
+    }
   }
-  for (let y = h - 1, i = n - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--, i--) {
-    const l = label[i]; let v = d[i]; if (x < w - 1) { if (label[i + 1] !== l) v = 0; else if (d[i + 1] + 5 < v) v = d[i + 1] + 5; }
-    if (y < h - 1) { if (label[i + w] !== l) v = 0; else { const a = d[i + w] + 5; if (a < v) v = a; if (x) { const b = d[i + w - 1] + 7; if (b < v) v = b; } if (x < w - 1) { const b = d[i + w + 1] + 7; if (b < v) v = b; } if (y < h - 2) { if (x) { const b = d[i + w + w - 1] + 11; if (b < v) v = b; } if (x < w - 1) { const b = d[i + w + w + 1] + 11; if (b < v) v = b; } } if (x > 1) { const b = d[i + w - 2] + 11; if (b < v) v = b; } if (x < w - 2) { const b = d[i + w + 2] + 11; if (b < v) v = b; } } }
-    d[i] = v;
+}
+function back(label, d, w, y0, y1) {
+  for (let y = y1; y >= y0; y--) {
+    let i = y * w + w - 3, z = i + w + w, right = 9999, a2 = d[i + w + 2], a1 = d[i + w + 1], a0 = d[i + w], b1 = d[i + w - 1], lo = label[i + 1];
+    for (const e = i - w + 4; i > e; i--, z--) {
+      const b2 = d[i + w - 2], l = label[i]; let v = d[i];
+      if (v) { if (l !== lo || l !== label[i + w]) v = 0; else { let k = right + 5; if (k < v) v = k; k = a0 + 5; if (k < v) v = k; k = (a1 < b1 ? a1 : b1) + 7; if (k < v) v = k; k = a2 < b2 ? a2 : b2; const p = d[z - 1], q = d[z + 1]; if (p < k) k = p; if (q < k) k = q; k += 11; if (k < v) v = k; } }
+      d[i] = right = v; lo = l; a2 = a1; a1 = a0; a0 = b1; b1 = b2;
+    }
   }
+}
+function* spread(label, w, h) {
+  const d = new Uint16Array(w * h).fill(9999), band = 240;
+  for (let y = 2; y < h; y += band) { down(label, d, w, y, Math.min(h, y + band)); yield; }
+  for (let y = h - 3; y >= 0; y -= band) { back(label, d, w, Math.max(0, y - band + 1), y); yield; }
   return d;
 }
 // Even-odd fill of closed loops into a byte map, by scanlines.
@@ -57,12 +71,12 @@ export class Building {
     this.frames = level.rooms.map((r) => frameOf(r.polygon)); level.rooms.forEach((r, k) => fillLoops([r.polygon], w, h, PAD, (i) => { if (mask[i]) room[i] = k + 1; }));
     this.painters = level.rooms.map((r) => floorOf(r.floor)); yield;
     const label = new Uint8Array(n); for (let i = 0; i < n; i++) label[i] = mask[i] ? room[i] + 1 : 0;
-    this.dWall = spread(mask, w, h); yield; this.dRoom = spread(label, w, h); yield;
+    this.dWall = yield* spread(mask, w, h); this.dRoom = yield* spread(label, w, h);
     for (let i = 0; i < n; i++) if (room[i]) { const f = this.frames[room[i] - 1], v = this.dRoom[i] / 5; if (v > f.deep) f.deep = v; }
     this.walls(level, w, h, n); yield;
     const cov = label; for (let i = 0; i < n; i++) cov[i] = mask[i] || this.face[i] >= 0 ? 1 : 0; this.cov = cov;
-    this.dCov = spread(cov, w, h); yield; const built = this.built = new Uint8Array(n); for (let i = 0; i < n; i++) built[i] = cov[i] || this.dCov[i] < 420 ? 1 : 0;
-    const g = spread(built, w, h); for (let i = 0; i < n; i++) if (!cov[i] && g[i] <= 310) built[i] = 0; this.dRoof = spread(built, w, h); yield;
+    this.dCov = yield* spread(cov, w, h); const built = this.built = new Uint8Array(n); for (let i = 0; i < n; i++) built[i] = cov[i] || this.dCov[i] < 420 ? 1 : 0;
+    const g = yield* spread(built, w, h); for (let i = 0; i < n; i++) if (!cov[i] && g[i] <= 310) built[i] = 0; this.dRoof = yield* spread(built, w, h);
     const drop = this.drop = new Uint8Array(n); for (let i = w; i < n; i++) if (!built[i]) { const v = drop[i - w]; drop[i] = built[i - w] ? 1 : v && v < 96 ? v + 1 : 0; }
     const dark = this.dark = new Uint8Array(n); for (const c of casts) this.cast(c, (i) => { if (mask[i]) dark[i] = 1; });
     this.queue = []; for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE) this.queue.push([x / TILE, y / TILE]);
@@ -115,11 +129,12 @@ export class Building {
         amb[o] = dw < 3 ? dim : dw < 8 && bayer(x, y) > (dw - 2) / 7 ? deep : A;
         // moonlight: trace back up to the window it came through
         if (!dark[k]) { let yy = y, m = 0; while (m < 66 && yy > 0 && mask[yy * w + x - Math.round(m * 0.5)]) { yy--; m++; } const s = yy * w + x - Math.round(m * 0.5), z = Math.round(m * 0.62); if (m > 16 && m < 66 && face[s] >= 0 && outer[s] && faceH[s] === WALL_H) { const kk = (face[s] - 1 - z) * w + x - Math.round(m * 0.5), v = art.face(wallU[kk], z, WALL_H, 1, 0, 0, seed, 0); if (typeof v === 'object' && v[2]) amb[o] = m > 52 && bayer(x, y) > (66 - m) / 14 ? A : m > 40 ? pale : moon; } }
+        if (art.wash && dw < 36) { let m = 0; while (m < 36 && mask[k - m * w]) m++; const s = k - m * w, on = face[s] >= 0, q2 = art.wash(on ? wallU[s] : X * 0.8 + Y * 0.6), d = on ? m : dw * 1.5; if (d < q2[1]) { const v = (1 - d / q2[1]) ** 1.3 * q2[2] * (on ? 1 : 0.5); amb[o] = blend(amb[o], q2[0], Math.floor(v * 7 + bayer(x, y)) / 7); } }
         any = true; continue;
       }
       if (face[k] >= 0) {
         amb[o] = A; const z = face[k] - 1 - y, H = faceH[k], q = wallN[k] / 100, hit = art.face(wallU[k], z, H, outer[k], X, Y, seed, q); let r = W.face, t = hit, glow = 0; if (typeof hit === 'object') { r = hit[0]; t = hit[1]; glow = hit[2]; }
-        if (glow) { lit[o] = 0xffffffff; shines = true; } else { const s = -q * 1.25 + (bayer(x, y) - 0.5) * 0.8; if (s > 0.62) t++; else if (s < -0.62) t--; if (z >= H - 1) t = Math.max(t, 3); if (z < 1) t = 0; }
+        if (glow) { lit[o] = 0xffffffff; shines = true; } else { if (art.wash) { const q2 = art.wash(wallU[k]), d = Math.abs(z - q2[3]); if (d < 15) amb[o] = blend(A, q2[0], Math.floor((1 - d / 15) * q2[2] * 7 + bayer(x, y)) / 7); } const s = -q * 1.25 + (bayer(x, y) - 0.5) * 0.8; if (s > 0.62) t++; else if (s < -0.62) t--; if (z >= H - 1) t = Math.max(t, 3); if (z < 1) t = 0; }
         px[o] = typeof r === 'number' ? r : r[t < 0 ? 0 : t > 4 ? 4 : t]; any = true; continue;
       }
       if (built[k]) {
@@ -128,13 +143,15 @@ export class Building {
         const e = dRoof[k] / 5 + 0.5; if (e < 1.4) t = 4; else if (e < 5) t = 3; else if (e < 6.4) t = 0; else { const g = noise(X * 0.02, Y * 0.02, 3), s = Math.abs((d - CAP) % 28 - 14) > 13.4; t = s ? 0 : g > 0.62 && bayer(x, y) < 0.5 ? 2 : 1; if (d < CAP + 5 && bayer(x, y) > 0.35) t = 0; if (hash2(X, Y, 8) > 0.988) t++; }
         px[o] = W.roof[t]; continue;
       }
-      const g = drop[k]; if (g) { const v = art.outside(X, g - 1, Y - g + 1, seed); if (1 - g / 96 > bayer(x, y) * 0.9) { px[o] = v[0]; any = true; amb[o] = A; if (v[1]) { lit[o] = 0xffffffff; shines = true; } } }
+      const g = drop[k]; if (g) { const v = art.outside(X, g - 1, seed, !drop[k - 4] || !drop[k + 4] || Math.abs(drop[k - 4] - drop[k + 4]) > 5); if (1 - g / 96 > bayer(x, y) * 0.9) { px[o] = v[0]; any = true; amb[o] = A; if (v[1]) { lit[o] = 0xffffffff; shines = true; } } }
     } }
     const pic = (d) => { const q = this.make(tw, th), g = q.getContext('2d'), im = g.createImageData(tw, th); new Uint32Array(im.data.buffer).set(d); g.putImageData(im, 0, 0); return q; };
     return { x: x0 - PAD, y: y0 - PAD, w: tw, h: th, ground: any ? pic(px) : null, amb: pic(amb), lit: shines ? pic(lit) : null };
   }
   tile(tx, ty) { const k = ty * 64 + tx; let t = this.tiles.get(k); if (t) return t; const work = this.job?.k === k ? this.job.work : this.paint(tx, ty); if (this.job?.k === k) this.job = null; let r = work.next(); while (!r.done) r = work.next(); this.tiles.set(k, t = r.value); return t; }
-  each(x, y, w, h, fn) { const c = Math.ceil(this.w / TILE), r = Math.ceil(this.h / TILE); for (let j = Math.max(0, Math.floor((y + PAD) / TILE)); j < r && j * TILE - PAD < y + h; j++) for (let i = Math.max(0, Math.floor((x + PAD) / TILE)); i < c && i * TILE - PAD < x + w; i++) fn(this.tile(i, j)); }
+  each(x, y, w, h, fn, force = true) { const c = Math.ceil(this.w / TILE), r = Math.ceil(this.h / TILE); for (let j = Math.max(0, Math.floor((y + PAD) / TILE)); j < r && j * TILE - PAD < y + h; j++) for (let i = Math.max(0, Math.floor((x + PAD) / TILE)); i < c && i * TILE - PAD < x + w; i++) { const t = force ? this.tile(i, j) : this.tiles.get(j * 64 + i); if (t) fn(t); } }
+  // How far around a spot everything on screen is painted already.
+  ready(cx, cy, x, y, w, h) { const c = Math.ceil(this.w / TILE), r = Math.ceil(this.h / TILE); let far = Infinity; for (let j = Math.max(0, Math.floor((y + PAD) / TILE)); j < r && j * TILE - PAD < y + h; j++) for (let i = Math.max(0, Math.floor((x + PAD) / TILE)); i < c && i * TILE - PAD < x + w; i++) if (!this.tiles.has(j * 64 + i)) { const X = i * TILE - PAD, Y = j * TILE - PAD; far = Math.min(far, Math.hypot(Math.max(X - cx, 0, cx - X - TILE), Math.max(Y - cy, 0, cy - Y - TILE))); } return far; }
   // Paint squares that are not on screen yet, nearest first, for a few milliseconds.
   prewarm(x, y, budget, now) {
     const end = now() + budget;

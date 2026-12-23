@@ -103,6 +103,7 @@ export function drawHud(ui, h, o) {
   // Sleep patches: used by hand, so counted apart.
   if (h.patches) { const y = touch ? hy + 26 : ui.h - pad - 15, x = touch ? pad : hx + bw + 4; chip(ui, x, y, 26); ui.icon('patch', x + 3, y + 3); ui.text(String(h.patches), x + 21, y + 4, { align: 1, color: INK.soft }); }
   // What the hands can do is written on the thing itself; only the shove is said here.
+  if (h.tip && !o.watch && !h.prompt?.loud) { const w = sentenceWidth(ui, h.tip) + 14, y = ui.h - (touch ? 60 : 34); ui.box((ui.w - w) / 2, y, w, 17, INK.night, { alpha: 0.72 }); sentence(ui, h.tip, ui.w / 2, y + 5, { align: 0.5, color: INK.soft }); }
   if (h.prompt?.loud && !o.watch) {
     const say = h.prompt.say, w = sentenceWidth(ui, say) + 18, x = Math.round((ui.w - w) / 2), y = ui.h - (touch ? 60 : 34);
     ui.box(x, y, w, 21, INK.night, { edge: INK.coral, alpha: 0.88 }); sentence(ui, say, x + 9, y + 5);

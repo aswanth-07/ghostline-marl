@@ -29,7 +29,7 @@ export class HeistSim {
     this.tick = 0; this.time = 0; this.score = 0; this.done = false; this.outcome = null; this.events = []; this.pool = []; this.top = 0;
     this.nav = Uint8Array.from(this.world.open); this.navKey = 0;
     this.stats = { spotted: 0, screams: 0, notices: 0, reports: 0, told: 0, escapes: 0, dodges: 0, bursts: 0, hits: 0, hides: 0, vents: 0, takedowns: 0, dashes: 0, tools: 0, nearMisses: 0, cameraLocks: 0, rolls: 0, missed: 0, seenTicks: 0, huntTicks: 0 };
-    this.tallies = {}; this.seenAt = -99999; this.joltAt = 0; this.nearAt = 0; this.intel = 0; this.launched = false; this.lineAt = {};
+    this.tallies = {}; this.seenAt = -99999; this.joltAt = 0; this.racket = 0; this.racketAt = 0; this.nearAt = 0; this.intel = 0; this.launched = false; this.lineAt = {};
     this.objectives = level.objectives.map((o) => ({ ...o, taken: false, progress: 0 })); this.vault = this.objectives.find((o) => o.kind === 'vault') || null;
     this.exits = level.exits.map((e) => ({ ...e, open: false })); this.goal = { keys: 0, need: this.objectives.filter((o) => o.kind === 'key').length, vault: false, exit: false, left: this.T.shift, hold: 0 };
     this.roomIds = []; this.spotsIn = level.rooms.map((_, i) => level.spots.filter((s) => s.room === i)); this.spotBy = new Int16Array(level.spots.length).fill(-1);

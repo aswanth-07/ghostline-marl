@@ -1,0 +1,52 @@
+// The figures and the furniture: everything the rules and the maps can name has
+// a drawing of its own, in clean pixels.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Actors } from '../src/heist/art/actors.js';
+import { BEASTS } from '../src/heist/art/beasts.js';
+import { CAST } from '../src/heist/art/cast.js';
+import { POSE } from '../src/heist/art/poses.js';
+import { PROP_KINDS, propKind, propModel } from '../src/heist/art/props.js';
+import { THEME_IDS, themeOf } from '../src/heist/art/themes.js';
+import { ACTOR_KINDS, POSES } from '../src/heist/contract.js';
+import { PROPS } from '../src/heist/level/catalog.js';
+import { createCanvas } from './heist-art-canvas.js';
+
+const count = (px) => { let n = 0; for (const v of px) if (v) n++; return n; };
+const clean = (px) => px.every((v) => v === 0 || v >>> 24 === 255);
+
+test('every kind of person and machine has its own drawing', () => {
+  for (const kind of ACTOR_KINDS) assert.ok(CAST[kind] || BEASTS[kind], `${kind} has no drawing`);
+  assert.ok(CAST.runner);
+});
+
+test('every pose is drawn for everyone, facing every way', () => {
+  for (const pose of POSES) assert.ok(POSE[pose], `${pose} has no frames`);
+  const actors = new Actors(createCanvas);
+  for (const kind of ['runner', ...ACTOR_KINDS]) for (const pose of POSES) for (const dir of [0, 3, 6, 9, 12, 15]) {
+    const design = actors.design(kind, 1), f = actors.frame(design, pose, dir, 1);
+    const n = count(actors.out);
+    assert.ok(n > 60, `${kind} ${pose} facing ${dir} is nearly empty (${n} pixels)`);
+    assert.ok(clean(actors.out), `${kind} ${pose} has soft edges`);
+    assert.ok(f.anchors, `${kind} ${pose} has nowhere to hang things from`);
+  }
+});
+
+test('people of one kind are not copies of each other', () => {
+  const actors = new Actors(createCanvas), looks = new Set();
+  for (let id = 0; id < 8; id++) { actors.frame(actors.design('guard', id), 'idle', 4, 0); looks.add(actors.out.join()); }
+  assert.ok(looks.size >= 5, `only ${looks.size} different guards in 8`);
+});
+
+test('every piece of furniture on the maps has a drawing, in every style', () => {
+  for (const kind of Object.keys(PROPS)) assert.ok(PROP_KINDS.includes(propKind(kind)) && (propKind(kind) !== 'crate' || kind === 'crate'), `${kind} would be drawn as a crate`);
+  assert.deepEqual([...THEME_IDS].sort(), ['core', 'cryo', 'foundry', 'greenhouse', 'neon', 'skyline']);
+  Object.keys(PROPS).forEach((kind, i) => {
+    const { w, h: d } = PROPS[kind];
+    for (const [theme, angle] of [[THEME_IDS[i % THEME_IDS.length], 0], [THEME_IDS[(i + 3) % THEME_IDS.length], 0.6]]) {
+      const m = propModel(kind, w, d, themeOf(theme), i).render(angle);
+      assert.ok(count(m.px) > 20, `${kind} in ${theme} is empty`); assert.ok(clean(m.px), `${kind} has soft edges`);
+      assert.ok(m.w < w + d + 60 && m.h < w + d + 110, `${kind} is drawn far larger than it is: ${m.w} by ${m.h}`);
+    }
+  });
+});

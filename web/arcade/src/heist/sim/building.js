@@ -163,7 +163,7 @@ export function raiseAlarm(sim, phase, x, y) {
   if (phase === 3) { sim.emit('lockdown', x, y, 0, 1); a.backupAt = sim.tick + secs(sim.T.backup); }
 }
 export function stepAlarm(sim) {
-  const a = sim.alarm; a.t += 1 / HZ; a.quiet += 1 / HZ;
+  const a = sim.alarm; a.t += 1 / HZ; a.quiet += 1 / HZ; if (sim.racket > 0) sim.racket = Math.max(0, sim.racket - 0.09 / HZ);
   if (a.lockdownAt && sim.tick >= a.lockdownAt) { a.lockdownAt = 0; const v = sim.vault; raiseAlarm(sim, 3, v.x, v.y); sim.onLockdown(); }
   if (a.phase === 3) { if (a.backupAt && sim.tick >= a.backupAt) { a.waves++; a.backupAt = a.waves < 3 ? sim.tick + secs(sim.T.backup) : 0; sim.sendBackup(); } return; }
   if (a.phase > 0 && a.quiet > (a.phase === 2 ? sim.T.calmAfter : sim.T.calmAfter * 1.3)) {

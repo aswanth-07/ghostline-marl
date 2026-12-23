@@ -59,7 +59,7 @@ export class Fit {
 
   // ------------------------------------------------------------ is it free?
   // `wall` props lean on a wall and may touch their neighbours.
-  free(q, { wall = false, group = null, aisle = PASS } = {}) {
+  free(q, { wall = false, group = null, aisle = PASS, mates = null } = {}) {
     const { field: f, id } = this, hw = q.w / 2, hh = q.h / 2;
     if (f.in(q.x, q.y) !== id) return false;
     if (wall) {
@@ -74,7 +74,7 @@ export class Fit {
     for (const o of this.solids) {
       if (group && group.includes(o)) continue;
       const g = gapOf(o, q);
-      if (q.solid ? g < -0.3 || (g > SHUT || !wall) && g < aisle : g < (wall ? 3 : q.kind === 'rug' ? 9 : -1)) return false;
+      if (q.solid ? g < -0.3 || (g > SHUT || !wall && !(mates && mates.has(o))) && g < aisle : g < (wall ? 3 : q.kind === 'rug' ? 9 : -1)) return false;
     }
     if (!q.solid && wall) for (const o of this.props) if (!o.solid && !o.under && gapOf(o, q) < 6) return false;
     return true;
@@ -166,11 +166,17 @@ export class Fit {
       let s = center ? (o.a + o.b - total) / 2 : o.a + 1;
       const g = this.groups.push([]) - 1, out = [];
       list.forEach((kind, i) => {
-        const q = this.lean(o.wall, s + width(i) / 2, kind);
+        // Round a bend the next one slides along until their corners only touch.
+        const last = out.slice(-1);
+        let q = null;
+        for (let e = 0; e <= 27 && !q; e += 3) {
+          const c = this.lean(o.wall, s + e + width(i) / 2, kind), g = c && last.length ? gapOf(last[0], c) : 0;
+          if (c && g >= -1.5 && (g <= SHUT || g >= PASS) && this.free(c, { wall: true, group: last })) { q = c; s += e; } else if (!last.length) break;
+        }
         s += width(i);
-        if (!q || !this.free(q, { wall: true, group: out.slice(-1) })) return;
+        if (!q) return;
         const more = this.extras(q, extra);
-        if (more.some((e) => !this.free(e, { wall: true, group: [q, ...out.slice(-1)] }))) return;
+        if (more.some((e) => !this.free(e, { wall: true, group: [q, ...last] }))) return;
         this.add(q, typeof spot === 'function' ? spot(kind, i) : spot, g); for (const e of more) this.add(e, e.spot, g);
         out.push(q);
       });
@@ -189,6 +195,16 @@ export class Fit {
   fits(set, o) { const group = []; return set.every((q) => this.free(q, { ...o, group })); }
   commit(set) { const g = this.groups.push([]) - 1; for (const q of set) this.add(q, q.spot, g); return set; }
   place(items, x, y, angle, o) { const set = this.piece(items, x, y, angle); return this.fits(set, o) ? this.commit(set) : null; }
+  // Props end to end along a drawn line, with a way through every so often.
+  row({ kind = 'hedge', line, gate = 3 }) {
+    const w = PROPS[kind].w + 2;
+    let left = w / 2, k = this.r.int(gate);
+    for (let i = 1; i < line.length; i++) {
+      const [x0, y0] = line[i - 1], [x1, y1] = line[i], l = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0);
+      while (left <= l) { if (k++ % (gate + 1) < gate) { const q = box(kind, x0 + ((x1 - x0) * left) / l, y0 + ((y1 - y0) * left) / l, a); if (this.free(q, { group: this.solids.filter((o) => o.row) })) { q.row = true; this.add(q, null, this.groups.push([]) - 1); } } left += w; }
+      left -= l;
+    }
+  }
   // Best open place for a set piece. near: heart | day | wall | any
   float(items, { angles = [0], near = 'heart', n = 1, tries = 34, score = null, aisle } = {}) {
     const out = [], cells = this.p.cells, reach = Math.min(...items.map(([k]) => Math.min(PROPS[k].w, PROPS[k].h))) / 2 + 16;
@@ -264,8 +280,11 @@ export class Fit {
     }
     const kept = [];
     for (const s of this.spots) {
-      const i = state.near(s.x, s.y, 2);
+      const i = state.near(s.x, s.y, 3);
       if (i < 0) continue;
+      const [x, y] = this.field.at(i), off = Math.hypot(x - s.x, y - s.y), sat = s.of && SEATS.has(s.of.kind) && !s.of.solid;
+      if (off > 9 && (sat ? off > 17 : off > 26)) continue; // nobody could stand there
+      if (off > 9 && !sat) { s.x = x; s.y = y; }
       if (kept.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 16)) continue;
       kept.push(s);
     }

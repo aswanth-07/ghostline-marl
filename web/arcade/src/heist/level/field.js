@@ -74,21 +74,36 @@ export class Field {
     }
     return out;
   }
-  // Everywhere a person can walk to from a point, furniture in place.
+  // Everywhere a person of size R can walk to from a point, furniture in place.
+  // Asked twice: cell by cell as contract.walkable() does, and with enough to
+  // spare that the step between two cells is clear as well.
   roam(x, y, solids, R) {
-    const { wall, mark, w } = this, blocked = ++this.stamp, seen = ++this.stamp;
-    for (const q of solids) this.block(q, R, blocked);
+    const { mark } = this, loose = this.flood(x, y, solids, R, this.mark9 ||= new Int32Array(mark.length)), sure = this.flood(x, y, solids, Math.hypot(R, this.cell / 2), mark), seen = this.stamp, w = this.w;
+    if (!loose || !sure) return Object.assign(() => false, { room: () => 0 });
+    const can = (o) => loose(o) && sure(o);
+    // How many cells of a room somebody could stand on within `far` of a point.
+    can.room = (px, py, far, id) => {
+      const k = Math.ceil(far / this.cell), u = Math.floor(px / this.cell), v = Math.floor(py / this.cell);
+      let n = 0;
+      for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { const c = (v + j) * w + u + i; if (mark[c] === seen && this.room[c] === id && Math.hypot((u + i + 0.5) * this.cell - px, (v + j + 0.5) * this.cell - py) <= far) n++; }
+      return n;
+    };
+    return can;
+  }
+  flood(x, y, solids, R, mark) {
+    const { wall, w } = this, blocked = ++this.stamp, seen = ++this.stamp;
+    for (const q of solids) this.block(q, R, blocked, mark);
     const open = (i) => wall[i] >= R && mark[i] !== blocked, start = this.nearest(x, y, open, 3), queue = [start];
-    if (start < 0) return () => false;
+    if (start < 0) return null;
     mark[start] = seen;
     for (let k = 0; k < queue.length; k++) { const i = queue[k]; for (const n of [i + 1, i - 1, i + w, i - w]) if (mark[n] !== seen && open(n)) { mark[n] = seen; queue.push(n); } }
     return (o) => { const i = this.nearest(o.x, o.y, open, 3); return i >= 0 && mark[i] === seen; };
   }
-  block(q, R, stamp) {
+  block(q, R, stamp, mark = this.mark) {
     const { cell, w, h } = this, r = Math.hypot(q.w, q.h) / 2 + R, x0 = Math.max(0, Math.floor((q.x - r) / cell)), x1 = Math.min(w - 1, Math.floor((q.x + r) / cell)), y0 = Math.max(0, Math.floor((q.y - r) / cell)), y1 = Math.min(h - 1, Math.floor((q.y + r) / cell));
     for (let v = y0; v <= y1; v++) for (let u = x0; u <= x1; u++) {
       const dx = (u + 0.5) * cell - q.x, dy = (v + 0.5) * cell - q.y;
-      if (Math.abs(dx * q.c + dy * q.s) <= q.w / 2 + R && Math.abs(dy * q.c - dx * q.s) <= q.h / 2 + R) this.mark[v * w + u] = stamp;
+      if (Math.abs(dx * q.c + dy * q.s) <= q.w / 2 + R && Math.abs(dy * q.c - dx * q.s) <= q.h / 2 + R) mark[v * w + u] = stamp;
     }
   }
   ridge(i) { const D = this.wall, w = this.w; return Math.max(Math.min(D[i - 1], D[i + 1]), Math.min(D[i - w], D[i + w])) - 0.5; }

@@ -14,6 +14,10 @@ export class Plan {
   // The outline of the building. Several outlines make one joined building.
   outline(...loops) { this.shell.push(...loops); return loops[0]; }
   paint(cell, ...loops) { for (const loop of loops) this.zones.push({ loop, cell }); return cell; }
+  // Ground inside the outline that is open to the sky and cannot be walked on.
+  hole(...loops) { this.outside.push(...loops); return this.paint(null, ...loops); }
+  // One of several structural ideas. Buildings of a kind take turns through all of them.
+  opt(label, options) { return options[this.choice(label, options.length)]; }
   // The same, but only where the paint falls inside `mask`.
   paintIn(mask, cell, ...loops) { for (const loop of loops) this.zones.push({ loop, cell, mask }); return cell; }
   room(loop, o = {}) { return this.paint({ role: 'room', ...o }, ...(loop ? [loop] : [])); }
@@ -47,6 +51,9 @@ export class Plan {
     this.zones = this.zones.map((z) => ({ ...z, loop: once(z.loop), mask: z.mask && once(z.mask) }));
     this.shell = this.shell.map(once);
     for (const o of this.features) { if (o.loop) o.loop = once(o.loop); if (o.at) o.at = f(o.at); if (o.line) o.line = o.line.map(f); }
+    this.outside = this.outside.map(once);
+    const cells = new Set(this.zones.map((z) => z.cell));
+    for (const c of cells) if (c) { if (c.focus) c.focus = f(c.focus); if (c.rows) c.rows = c.rows.map((l) => l.map(f)); }
     if (this.door) this.door = f(this.door);
   }
 
@@ -65,14 +72,14 @@ export class Plan {
     // Unpainted ground inside the outline is solid building, not a view.
     for (const p of rooms) for (const { v, other } of p.loops) for (let i = 0; i < v.length; i++) if (!other[i]) {
       const a = v[i], b = v[(i + 1) % v.length], l = dist(a, b) || 1, x = (a[0] + b[0]) / 2 + ((b[1] - a[1]) / l) * 9, y = (a[1] + b[1]) / 2 - ((b[0] - a[0]) / l) * 9;
-      if (this.shell.some((s) => inLoop(s, x, y))) other[i] = core;
+      if (this.shell.some((s) => inLoop(s, x, y)) && !this.outside.some((s) => inLoop(s, x, y))) other[i] = core;
     }
     for (const p of rooms) build(p);
     this.rooms = rooms.filter((p) => { p.solid = !p.clear.length || p.clear.reduce((s, l) => s + area(l), 0) < 3000; return !p.solid; });
     this.rooms.forEach((p, i) => {
       p.id = i; p.doors = []; p.box = bounds(p.loops[0].v);
       p.hub = inside(p) ? p.c : heart(p);
-p.outer = p.runs.filter((q) => !q.to);
+      p.outer = p.runs.filter((q) => !q.to);
       p.day = p.outer.reduce((s, q) => s + q.length, 0);
       p.dayEdges = p.loops.map((l) => new Uint8Array(l.v.length)); // which stretches of wall could have windows
       for (const q of p.outer) for (let i = 0; i < q.count; i++) p.dayEdges[q.loop][(q.first + i) % p.dayEdges[q.loop].length] = 1;
@@ -101,6 +108,17 @@ export function heart(p) {
 // ------------------------------------------------------------------ openings
 export class Doors {
   constructor(plan) { this.plan = plan; this.list = []; this.panes = []; this.r = plan.r.fork('doors'); }
+  // Is there another opening of these two rooms right beside this one?
+  crowded(a, b, p0, p, p1, gap) {
+    for (const list of [this.list, this.panes]) for (const o of list) {
+      if (o.a !== a && o.b !== a && o.a !== b && o.b !== b) continue;
+      const l = dist(p0, p1), far = dist(o.at, p);
+      if (far > (l + o.w) / 2 + gap) continue;
+      if (far < Math.max(l, o.w) / 2 + gap) return true;
+      for (const q of [p0, p, p1]) for (const u of [o.p0, o.at, o.p1]) if (dist(q, u) < gap) return true;
+    }
+    return false;
+  }
   // Free places for a door of width w along the walls between a and b.
   places(a, b, w, { edge = WALL + 6, gap = 26, only = null } = {}) {
     const out = [];
@@ -113,7 +131,7 @@ export class Doors {
         const s = n === 1 ? (lo + hi) / 2 : lo + ((hi - lo) * i) / (n - 1);
         const p = onRun(run, s);
         if (bow(run, s - w / 2, s + w / 2) > 4) continue;
-        if ([...this.list, ...this.panes].some((o) => (o.a === a || o.b === a || o.a === b || o.b === b) && dist(o.at, p) < (w + o.w) / 2 + gap)) continue;
+        if (this.crowded(a, b, onRun(run, s - w / 2), p, onRun(run, s + w / 2), gap)) continue;
         out.push({ run, s, p, off: Math.min(s - lo, hi - s), n });
       }
     }
@@ -135,11 +153,11 @@ export class Doors {
     const runs = (only ? [only] : a.links.get(b) || []).slice().sort((p, q) => q.length - p.length);
     for (const run of runs) {
       const slack = this.r() - 0.5;
-      for (const margin of [WALL + 3, SHELL + 3]) {
-        const room = run.length - 2 * margin, w = Math.min(room, most);
+      for (const [m0, m1] of [[WALL + 3, WALL + 3], [SHELL + 2, WALL + 2], [WALL + 2, SHELL + 2], [SHELL + 3, SHELL + 3]]) {
+        const room = run.length - m0 - m1, w = Math.min(room, most);
         if (w < DOOR_WIDTH) continue;
-        const mid = run.length / 2 + (room - w) * slack, at = onRun(run, mid);
-        if ([...this.list, ...this.panes].some((o) => (o.a === a || o.b === a || o.a === b || o.b === b) && dist(o.at, at) < (w + o.w) / 2 + 20)) continue;
+        const mid = m0 + room / 2 + (room - w) * slack, at = onRun(run, mid);
+        if (this.crowded(a, b, onRun(run, mid - w / 2), at, onRun(run, mid + w / 2), 20)) continue;
         const cut = cutOpening(run, mid - w / 2, mid + w / 2);
         if (!cut) continue;
         const o = { ...cut, at, w, kind: glass ? 'glass' : 'open', lock: null, leaf: false };
@@ -148,6 +166,13 @@ export class Doors {
       }
     }
     return null;
+  }
+  // A balustrade between posts, all along an edge: you see across but cannot cross.
+  rail(a, b) {
+    for (const run of a.links.get(b) || []) {
+      const n = Math.max(1, Math.round((run.length - 20) / 96)), l = run.length / n;
+      for (let i = 0; i < n; i++) { const s0 = i * l + 12, s1 = (i + 1) * l - 12, cut = s1 - s0 > 30 && cutOpening(run, s0, s1); if (cut) this.panes.push({ ...cut, at: onRun(run, (s0 + s1) / 2), w: s1 - s0, kind: 'glass', lock: null, leaf: false }); }
+    }
   }
   // A doorway in the outer wall.
   exit(a, kind, near = null, taken = []) {
@@ -173,7 +198,7 @@ export class Doors {
 // -------------------------------------------------------------------- routes
 // Rooms are nodes and doors are edges. How many ways are there from a to b
 // that never use the same door twice?
-export function routes(doors, a, b, most = 3, shut = null) {
+export function routes(doors, a, b, most = 3, shut = null, side = null) {
   if (a === b) return most;
   const flow = new Map();
   let n = 0;
@@ -185,7 +210,7 @@ export function routes(doors, a, b, most = 3, shut = null) {
       if (from.has(v) || flow.get(o) === dir) continue;
       from.set(v, [q[i], o, dir]); q.push(v);
     }
-    if (!from.has(b)) break;
+    if (!from.has(b)) { if (side) for (const v of from.keys()) side.add(v); break; }
     for (let v = b; v !== a;) { const [u, o, dir] = from.get(v); flow.set(o, (flow.get(o) || 0) + dir); v = u; }
   }
   return n;

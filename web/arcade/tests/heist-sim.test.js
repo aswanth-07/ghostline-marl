@@ -1,0 +1,178 @@
+// The rules of the night, one at a time: moving, seeing, hearing, telling,
+// taking, hiding, and how it ends. Uses the hand-made sample building only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ACTOR_RADIUS, EVENTS, HZ } from '../src/heist/contract.js';
+import { sampleLevel } from '../src/heist/sample-level.js';
+import { HeistSim, PACE, tuningFor } from '../src/heist/sim/index.js';
+import { makeBot } from '../src/heist/sim/bots.js';
+import { setRoomLight } from '../src/heist/sim/building.js';
+import { addPerson } from '../src/heist/sim/people.js';
+import { sight } from '../src/heist/sim/senses.js';
+import { TUNING_KEYS } from '../src/heist/sim/tuning.js';
+
+const IDLE = { moveX: 0, moveY: 0, sneak: false, dash: false, interact: false, tool: null, aimX: 0, aimY: 0 };
+const press = (o) => ({ ...IDLE, ...o });
+const night = (d = 3, seed = 5, options = {}) => new HeistSim(sampleLevel(seed, d), { difficulty: d, seed, ...options });
+const empty = (d = 3, seed = 5) => night(d, seed, { people: 0, cameras: 0 });
+const put = (sim, x, y, facing = 0) => { Object.assign(sim.player, { x, y, vx: 0, vy: 0, facing }); sim.player.room = sim.world.roomAt(x, y); };
+function run(sim, input, ticks, seen = []) { for (let i = 0; i < ticks && !sim.done; i++) { sim.step(typeof input === 'function' ? input(i) : input); for (const e of sim.events) seen.push({ ...e }); } return seen; }
+const person = (sim, kind, x, y, facing) => { const a = addPerson(sim, kind, x, y, facing); a.beat = [Math.max(0, a.room)]; a.tired = 0; return a; };
+const lamps = (sim) => { for (let i = 0; i < sim.level.rooms.length; i++) setRoomLight(sim, i, true, 0, 0, false); };
+const watch = (a, x, y) => { a.x = x; a.y = y; a.vx = a.vy = 0; a.facing = a.face = 0; }; // stands and looks east
+const has = (events, type) => events.some((e) => e.type === type);
+// Everything that matters about a moment, as text.
+const print = (s) => JSON.stringify([s.tick, s.score, s.outcome, s.player, s.goal, s.alarm, s.actors.map((a) => [a.x, a.y, a.facing, a.mode, a.awareness, a.say, a.tired])]);
+const whole = (d, seed, bot = 'average') => { const sim = night(d, seed), b = makeBot(bot, seed); b.reset(sim); return { sim, b }; };
+
+// ---------------------------------------------------------------- the same night twice
+test('the same building, options and hands give the same night to the bit', () => {
+  const play = () => { const { sim, b } = whole(4, 11); let out = ''; while (!sim.done) { sim.step(b.act(sim)); if (sim.tick % 120 === 0) out += print(sim); } return out + print(sim); };
+  assert.equal(play(), play());
+  const other = whole(4, 12); run(other.sim, IDLE, 600); const same = whole(4, 11); run(same.sim, IDLE, 600);
+  assert.notEqual(print(other.sim), print(same.sim), 'another seed is another night');
+});
+test('a kept moment plays on exactly as it did', () => {
+  const sim = night(5, 21), hands = (i) => press({ moveX: Math.sin(i / 40), moveY: Math.cos(i / 55), dash: i % 200 === 0, tool: i === 300 ? 'coin' : null });
+  run(sim, hands, 700); const kept = sim.snapshot(); run(sim, hands, 900); const first = print(sim);
+  const again = night(5, 21); again.restore(kept); run(again, hands, 900);
+  assert.equal(print(again), first);
+});
+
+// ---------------------------------------------------------------- moving
+test('the runner answers at once and stops at once', () => {
+  const sim = empty(); put(sim, 200, 820); run(sim, press({ moveX: 1 }), 12);
+  assert.ok(sim.player.vx > PACE.walk * 0.9, `full pace inside a fifth of a second, got ${sim.player.vx}`);
+  run(sim, IDLE, 12); assert.ok(Math.hypot(sim.player.vx, sim.player.vy) < 6);
+  run(sim, press({ moveX: -1, sneak: true }), 20); assert.ok(Math.abs(Math.abs(sim.player.vx) - PACE.sneak) < 6);
+});
+test('half a push on the stick is half the pace', () => {
+  const sim = empty(); put(sim, 200, 820); run(sim, press({ moveX: 0.5 }), 40); assert.ok(Math.abs(sim.player.vx - PACE.walk / 2) < 3);
+});
+test('walls turn you aside, they never stop you dead or let you through', () => {
+  const sim = empty(); put(sim, 200, 840); run(sim, press({ moveX: 0.7, moveY: 0.7 }), 60);
+  assert.ok(sim.player.x > 255, `slides along the south wall, got to ${sim.player.x}`);
+  for (const [x, y] of [[200, 820], [480, 200], [950, 230], [670, 700], [1000, 820]]) for (let k = 0; k < 16; k++) {
+    put(sim, x, y); sim.player.energy = 1; const a = k * Math.PI / 8; run(sim, press({ moveX: Math.cos(a), moveY: Math.sin(a), dash: true }), 40);
+    assert.equal(sim.world.resolve(sim.player.x, sim.player.y, ACTOR_RADIUS - 1.5, sim.shut, sim.pane), false, `inside something at ${sim.player.x},${sim.player.y}`);
+  }
+});
+test('a dash is quick, costs breath and cannot be chained', () => {
+  const sim = empty(); put(sim, 150, 800); const events = run(sim, press({ moveX: 1, dash: true }), 15);
+  assert.ok(has(events, 'dash')); assert.ok(sim.player.x > 205); assert.ok(sim.player.energy < 0.7);
+  let dashes = 0; put(sim, 150, 800); sim.player.energy = 1; for (let i = 0; i < 180; i++) { sim.step(press({ moveX: i % 60 < 30 ? 1 : -1, dash: i % 2 === 0 })); dashes += sim.events.some((e) => e.type === 'dash') ? 1 : 0; }
+  assert.ok(dashes >= 2 && dashes <= 4, `${dashes} dashes in three seconds`);
+});
+test('a press a moment too early still counts', () => {
+  const sim = empty(); put(sim, 150, 800); run(sim, press({ moveX: 1, dash: true }), 1); sim.player.energy = 1; run(sim, press({ moveX: 1 }), 20);
+  const seen = run(sim, (i) => press({ moveX: 1, dash: i === 0 }), 10); assert.ok(has(seen, 'dash'));
+});
+
+// ---------------------------------------------------------------- eyes and ears
+test('people see what is in front of them, in the light, and not through walls', () => {
+  const sim = empty(); put(sim, 300, 800); sim.player.light = 1; const a = person(sim, 'guard', 200, 800, 0);
+  const plain = sight(sim, a); assert.ok(plain > 0.4);
+  a.facing = Math.PI; assert.equal(sight(sim, a), 0, 'nothing behind'); a.facing = 0;
+  sim.player.light = 0.05; put(sim, 330, 800); const dark = sight(sim, a); sim.player.light = 1; assert.ok(dark < sight(sim, a), 'dark is safer');
+  put(sim, 670, 690); a.x = 400; a.y = 700; assert.equal(sight(sim, a), 0, 'a wall is a wall');
+  put(sim, 300, 800); a.x = 200; a.y = 800; sim.player.hidden = true; assert.equal(sight(sim, a), 0, 'nobody sees into a locker');
+});
+test('being seen takes a moment, and starts with a word, not a sprint', () => {
+  const sim = empty(3); lamps(sim); put(sim, 290, 760); const a = person(sim, 'guard', 200, 760, 0); let first = -1, sure = -1, ran = -1;
+  for (let i = 0; i < 400 && ran < 0; i++) { sim.step(IDLE); if (a.mode === 'routine') watch(a, 200, 760); if (first < 0 && a.awareness > 0.05) first = i; if (sure < 0 && a.awareness >= 1) sure = i; if (sure >= 0 && ran < 0 && a.mode === 'pursue') ran = i; }
+  assert.ok(sure - first > 0.35 * HZ, `sure after ${(sure - first) / HZ} s`);
+  assert.ok(ran < 0 || ran - sure > 0.4 * HZ, `ran after ${(ran - sure) / HZ} s`);
+});
+test('out of sight, nobody knows where you are any more', () => {
+  const sim = empty(4); lamps(sim); put(sim, 290, 760); const a = person(sim, 'guard', 200, 760, 0); for (let i = 0; i < 300 && a.awareness < 1; i++) { if (a.mode === 'routine') watch(a, 200, 760); sim.step(IDLE); }
+  assert.equal(a.awareness, 1); put(sim, 1000, 820); run(sim, IDLE, 90);
+  assert.ok(Math.hypot(a.fx - 1000, a.fy - 820) > 400, 'they still believe the last thing they saw'); assert.ok(a.x < 700);
+});
+test('a dash is heard behind you, soft steps are not', () => {
+  const listen = (input) => { const sim = empty(3, 9); put(sim, 330, 800); const a = person(sim, 'guard', 230, 800, Math.PI); a.ears = 1; let heard = 0; for (let i = 0; i < 24; i++) { sim.step(input(i)); if (a.mode !== 'routine') heard++; if (a.mode === 'routine') a.facing = Math.PI; } return heard; };
+  assert.ok(listen((i) => press({ moveX: 1, dash: i === 0 })) > 0); assert.equal(listen(() => press({ moveX: 1, sneak: true })), 0);
+});
+test('a coin is something to look at', () => {
+  const sim = empty(3, 4); put(sim, 120, 860); sim.player.tools.coin = 1; const a = person(sim, 'guard', 330, 700, 0); a.careful = 1; a.curious = 1;
+  const events = run(sim, (i) => press({ tool: i === 0 ? 'coin' : null, aimX: 280, aimY: 850 }), 360);
+  assert.ok(has(events, 'throw')); assert.ok(has(events, 'clink')); assert.ok(has(events, 'notice')); assert.equal(sim.player.tools.coin, 0); assert.ok(Math.hypot(a.fx - 280, a.fy - 850) < 90, 'and they look there, not at you');
+});
+
+// ---------------------------------------------------------------- telling each other
+test('news travels by radio, and a pulse keeps it from going out', () => {
+  const sim = night(4, 3), g = sim.actors.find((a) => a.kind === 'guard'), news = { kind: 'seen', x: g.x, y: g.y, vx: 0, vy: 0, sure: 0.9, by: g.id };
+  sim.pulse(g.x, g.y); assert.equal(sim.report({ ...news }), false); assert.equal(sim.alarm.phase, 0);
+  sim.jam = null; assert.equal(sim.report({ ...news }), true); assert.equal(sim.alarm.phase, 2);
+  const told = sim.actors.filter((a) => a !== g && a.fkind === 'radio'); assert.ok(told.length >= 1, 'somebody else now has an idea of where you are');
+});
+test('one missing key is odd, not proof, and the building calms down again', () => {
+  const sim = night(3, 3, { cameras: 0 }), k = sim.objectives.find((o) => o.kind === 'key'); sim.report({ kind: 'theft', x: k.x, y: k.y, vx: 0, vy: 0, sure: 0.5, by: -1 });
+  assert.equal(sim.alarm.phase, 1); put(sim, sim.level.spawn.x, sim.level.spawn.y); sim.player.hidden = true;
+  for (const a of sim.actors) a.gone = true; const events = run(sim, IDLE, HZ * 40); assert.ok(has(events, 'alarm_down')); assert.equal(sim.alarm.phase, 0);
+});
+
+// ---------------------------------------------------------------- the job
+test('keys in any order, then the vault, then any way out', () => {
+  for (const order of [[0, 1], [1, 0]]) {
+    const sim = empty(3), keys = sim.objectives.filter((o) => o.kind === 'key'); const take = (o) => { put(sim, o.x, o.y + 4); return run(sim, press({ interact: true }), HZ * 14); };
+    const v = sim.vault; take(v); assert.equal(sim.goal.vault, false, 'the vault wants its keys first'); run(sim, IDLE, 2);
+    for (const i of order) { const e = take(keys[i]); assert.ok(has(e, 'key')); run(sim, IDLE, 2); } assert.equal(sim.goal.keys, 2); assert.equal(sim.exits.some((e) => e.open), false);
+    const e = take(v); assert.ok(has(e, 'vault_open')); assert.ok(sim.exits.every((x) => x.open)); run(sim, IDLE, HZ * 12); assert.equal(sim.alarm.phase, 3, 'the building wakes up');
+    const out = sim.exits[order[0]]; put(sim, out.x, out.y); run(sim, IDLE, 2); assert.equal(sim.outcome, 'escaped'); assert.equal(sim.done, true); assert.ok(sim.score > 1000);
+  }
+});
+test('letting go of the vault keeps the work you did', () => {
+  const sim = empty(2); sim.goal.keys = sim.goal.need; const v = sim.vault; put(sim, v.x, v.y + 4); run(sim, press({ interact: true }), HZ * 3); const done = v.progress; assert.ok(done > 0.2 && done < 1);
+  run(sim, IDLE, HZ); assert.equal(v.progress, done); const loud = sim.player.noise; run(sim, press({ interact: true }), 30); const fast = v.progress - done; run(sim, press({ interact: true, sneak: true }), 30); const soft = v.progress - done - fast;
+  assert.ok(soft < fast * 0.75, 'quiet hands are slower'); assert.ok(sim.player.noise < 1 && loud < 0.2);
+});
+test('morning is a real end', () => {
+  const sim = empty(6); sim.T.shift = 3; const events = run(sim, IDLE, HZ * 5); assert.equal(sim.done, true); assert.equal(sim.outcome, 'timeout'); assert.ok(has(events, 'timeout'));
+  const t = sim.tick; run(sim, IDLE, 1); sim.step(IDLE); assert.equal(sim.tick, t, 'nothing moves after the end'); assert.equal(sim.events.length, 0);
+});
+test('three hits, with a breath between them', () => {
+  const sim = empty(3); put(sim, 250, 800); const a = person(sim, 'guard', 215, 800, 0);
+  assert.equal(sim.hurtBy(a), true); assert.equal(sim.player.health, 2); assert.equal(sim.hurtBy(a), false, 'mercy right after'); sim.player.safe = 0; sim.hurtBy(a); sim.player.safe = 0; sim.hurtBy(a); sim.step(IDLE);
+  assert.equal(sim.outcome, 'caught');
+});
+
+// ---------------------------------------------------------------- hiding and people on the floor
+test('a locker hides you, and lets you out again', () => {
+  const sim = empty(3), h = sim.hides[0]; put(sim, h.sx, h.sy); run(sim, press({ interact: true }), 3); run(sim, IDLE, 20); assert.equal(sim.player.hide, h.id); assert.equal(sim.player.hidden, true);
+  run(sim, press({ interact: true }), 3); assert.equal(sim.player.hide, -1); assert.ok(Math.hypot(sim.player.x - h.sx, sim.player.y - h.sy) < 14);
+});
+test('from behind a person can be put to sleep, moved, and wakes up later', () => {
+  const sim = empty(3); sim.player.tools.patch = 1; put(sim, 176, 800, 0); const a = person(sim, 'guard', 200, 800, 0); a.ears = 0; run(sim, press({ interact: true }), 2);
+  assert.equal(a.down, true); assert.equal(sim.player.tools.patch, 0); assert.ok(sim.evidence.some((e) => e.kind === 'body'));
+  run(sim, IDLE, 20); run(sim, press({ interact: true }), 2); assert.equal(sim.player.carrying, a.id); const x = a.x; run(sim, press({ moveX: -1 }), 60); assert.ok(a.x < x - 15);
+  run(sim, press({ interact: true }), 2); sim.player.hidden = true; run(sim, IDLE, Math.ceil(HZ * sim.T.downFor * 1.3)); assert.equal(a.down, false, 'nobody sleeps all night');
+});
+test('someone finds a colleague on the floor and says so', () => {
+  const sim = night(4, 6, { cameras: 0 }), g = sim.actors.filter((a) => a.kind === 'guard'); assert.ok(g.length >= 2); sim.player.hidden = true; const a = g[0], b = g[1]; sim.knockOut(a.id); a.upAt = 1e9;
+  Object.assign(b, { x: a.x - 60, y: a.y, facing: 0 }); if (!sim.world.clear(a.x, a.y, b.x, b.y, sim.shut)) Object.assign(b, { x: a.x + 14, y: a.y, facing: Math.PI });
+  const events = run(sim, IDLE, HZ * 8); assert.ok(has(events, 'radio')); assert.ok(sim.alarm.peak >= 1);
+});
+
+// ---------------------------------------------------------------- the dial
+test('the dial moves every number a little at a time, one way only', () => {
+  for (const k of TUNING_KEYS) if (k !== 'rollCall') { // 0 there means nobody thinks of it
+    const v = Array.from({ length: 51 }, (_, i) => tuningFor(1 + i / 10)[k]), up = v[50] >= v[0], spread = Math.abs(v[50] - v[0]) || 1;
+    for (let i = 1; i < v.length; i++) { assert.ok(up ? v[i] >= v[i - 1] - 1e-9 : v[i] <= v[i - 1] + 1e-9, `${k} turns round at ${1 + i / 10}`); assert.ok(Math.abs(v[i] - v[i - 1]) < 0.09 * spread, `${k} jumps at ${1 + i / 10}`); }
+  }
+});
+test('whole nights: known events only, everyone stands on the floor, and they end', () => {
+  const known = new Set(EVENTS);
+  for (const [d, seed, bot] of [[1, 31, 'expert'], [2.5, 32, 'average'], [4, 33, 'novice'], [6, 34, 'average'], [6, 35, 'rusher']]) {
+    const { sim, b } = whole(d, seed, bot); const modes = new Set();
+    while (!sim.done) {
+      sim.step(b.act(sim)); for (const e of sim.events) assert.ok(known.has(e.type), e.type);
+      if (sim.tick % 30 === 0) for (const a of sim.actors) { if (a.gone || a.down || a.kind === 'drone') continue; modes.add(a.mode); assert.ok(Number.isFinite(a.x + a.y) && sim.world.nearOpen(sim.world.open, a.x, a.y, 2) >= 0, `${a.name} is in a wall at ${a.x},${a.y}`); }
+    }
+    assert.ok(['escaped', 'caught', 'timeout'].includes(sim.outcome)); assert.ok(sim.time <= sim.T.shift + 1); assert.ok(modes.has('routine'));
+  }
+});
+test('left alone, the night goes on without you', () => {
+  const sim = night(3, 8, { cameras: 0 }); sim.player.hidden = true; const from = sim.actors.map((a) => [a.x, a.y]), events = []; let chats = 0;
+  for (let i = 0; i < HZ * 120; i++) { sim.player.hidden = true; sim.step(IDLE); for (const e of sim.events) events.push(e.type); if (i % 60 === 0) chats += sim.count('chat'); }
+  assert.ok(events.includes('say'), 'people talk'); assert.ok(chats > 0, 'and stop for a word'); assert.equal(sim.alarm.phase, 0); assert.ok(sim.actors.filter((a, i) => Math.hypot(a.x - from[i][0], a.y - from[i][1]) > 40).length >= 3, 'and get about');
+});

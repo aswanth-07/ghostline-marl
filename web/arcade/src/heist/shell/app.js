@@ -5,10 +5,10 @@ import { Agent, AGENTS } from './agent.js';
 import { snapDifficulty, suggest } from './dial.js';
 import { Coach, News, corner, drawHud, drawTouch } from './hud.js';
 import { Input } from './input.js';
-import { makeAudio, makeRenderer, readHud, replay } from './parts.js';
+import { makeAudio, makeRenderer, nextSeed, readHud } from './parts.js';
 import { Run } from './run.js';
 import { SCREENS, mapScreen, watchBar } from './screens.js';
-import { missionCode, missionLink, randomSeed, readMission } from './share.js';
+import { missionCode, missionLink, readMission } from './share.js';
 import { Store } from './store.js';
 import { INK, NAMES, Ui, uiScale } from './ui.js';
 
@@ -18,20 +18,20 @@ const nothing = () => {};
 
 export class App {
   // host: { copy(text), link(), setUrl(query), buzz(ms), reducedMotion }
-  constructor({ store = new Store(), host = {}, seed = randomSeed(), renderer = makeRenderer(), audio = makeAudio() } = {}) {
+  constructor({ store = new Store(), host = {}, seed, renderer = makeRenderer(), audio = makeAudio() } = {}) {
     this.host = { copy: nothing, link: () => 'https://ghostline.example/', setUrl: nothing, buzz: nothing, ...host };
     this.store = store; this.ui = new Ui(); this.input = new Input(); this.renderer = renderer; this.audio = audio;
     this.news = new News(); this.coach = new Coach(store);
-    this.mission = { seed, difficulty: snapDifficulty(store.get('difficulty')) };
+    seed ??= nextSeed(store.get('recent')); this.mission = { seed, difficulty: snapDifficulty(store.get('difficulty')) };
     this.screen = 'title'; this.screenT = 0; this.under = []; this.run = null; this.attract = null; this.stale = 0; this.veil = 1; this.veilTo = 0;
     this.typed = ''; this.typedBad = false; this.copied = 0; this.speed = 1; this.sight = false; this.agentId = AGENTS[0].id; this.tool = 0; this.map = false; this.mapT = 0;
     this.goalT = 9; this.goalKey = ''; this.hurt = 0; this.stop = 0; this.ending = 0; this.result = null; this.nudge = null; this.beat = null; this.wasWatching = false; this.shownRun = null; this.counted = 0;
-    this.follow = -1; this.level = null; this.work = null; this.done = 0; this.slice = 12; // painting a new building, a few milliseconds a frame
+    this.follow = -1; this.level = null;
     this.applySettings();
   }
   get watching() { return Boolean(this.run?.driver); }
   // Watching, you can look over anyone's shoulder: the agent, then each person in the building.
-  get followed() { const a = this.watching && !this.work && this.follow >= 0 ? this.run.shown.actors.find((q) => q.id === this.follow) : null; return a && !a.gone ? a : null; }
+  get followed() { const a = this.watching && this.ready && this.follow >= 0 ? this.run.shown.actors.find((q) => q.id === this.follow) : null; return a && !a.gone ? a : null; }
   followNext() { const list = this.run.sim.actors.filter((a) => !a.gone && a.kind !== 'drone').map((a) => a.id); this.follow = list[list.indexOf(this.follow) + 1] ?? -1; this.sight = false; }
   get playing() { return this.screen === 'play'; }
   get menu() { return !this.playing; }
@@ -51,30 +51,22 @@ export class App {
   back() { const to = this.under.pop() || (this.run ? 'pause' : 'title'); this.go(to); if (to === 'pause') this.screenT = 1; }
 
   // ------------------------------------------------------------- the runs
-  show(run) {
-    if (!run || this.shownRun === run) return; this.shownRun = run;
-    if (this.level === run.level) { if (!this.work) replay(this.renderer, run.sim); return; }
-    this.level = run.level; this.work = this.renderer.load(run.level); this.done = 0; this.veil = this.veilTo = 1;
-  }
-  // Paints on while the shutter is down. True once there is something to show.
-  ready(run) {
-    if (!this.work) return true;
-    const end = performance.now() + this.slice; let step;
-    do step = this.work.next(); while (!step.done && performance.now() < end);
-    if (!step.done) { this.done = step.value; return false; }
-    this.work = null; this.renderer.last = run.sim; this.veilTo = 0; return true;
-  }
+  // A new building is painted over the next frames; the same one again is there at once.
+  show(run) { if (run && this.shownRun !== run) { this.shownRun = run; this.level = run.level; this.renderer.setLevel(run.level, run.sim); } }
+  get ready() { return this.shownRun !== null && this.renderer.ready !== false; }
   makeAgent() { const a = new Agent(this.agentId); a.label = AGENTS.find((x) => x.id === this.agentId).name; return a; }
   // The building already on screen, when it is the one asked for: the one behind the title is the one you get.
   same() { const l = this.level, m = this.mission; return l && l.seed === m.seed && l.difficulty === m.difficulty ? l : null; }
   start(watch = false) {
     this.run = new Run(this.mission, { level: this.same(), driver: watch ? this.makeAgent() : null });
     this.attract = null; this.under.length = 0; this.go('play'); this.news.clear(); this.coach.reset(); this.speed = 1; this.sight = false; this.follow = -1; this.tool = 0; this.map = false; this.ending = 0; this.result = null; this.hurt = 0; this.stop = 0; this.goalKey = ''; this.goalT = 9; this.wasWatching = watch;
-    this.veil = 1; this.veilTo = 0; this.show(this.run);
+    this.veil = 0; this.show(this.run); this.met();
     this.audio.start(this.run.level); this.host.setUrl(`?b=${missionCode(this.mission)}${watch ? '&watch=1' : ''}`);
   }
   toTitle() { this.run = null; this.attract = null; this.audio.stop(); this.under.length = 0; this.go('title'); this.veil = 1; this.veilTo = 0; this.host.setUrl(''); }
-  freshBuilding() { this.mission = { ...this.mission, seed: randomSeed() }; }
+  freshBuilding() { this.mission = { ...this.mission, seed: nextSeed(this.store.get('recent')) }; this.met(); }
+  // The last few buildings, so the next one can be different.
+  met() { const { seed } = this.mission, list = this.store.get('recent').filter((q) => q !== seed); this.store.set('recent', [...list, seed].slice(-6)); }
   setDifficulty(d) {
     const v = snapDifficulty(clampDifficulty(d)); if (v === this.mission.difficulty) return;
     this.mission = { ...this.mission, difficulty: v }; this.store.set('difficulty', v); this.audio.ui('slider');
@@ -195,8 +187,8 @@ export class App {
   idle(dt) {
     if (this.stale > 0) { this.stale -= dt; if (this.stale < 0.1) this.veilTo = 1; /* the old building stays up while the slider moves */ if (this.stale > 0 || this.veil < 0.95) { if (this.stale <= 0) this.stale = 1e-3; } else { this.stale = 0; this.attract = null; } }
     if (!this.attract) { this.attract = new Run(this.mission, { level: this.same(), driver: new Agent('careful') }); this.veilTo = 0; this.show(this.attract); }
-    const a = this.attract; if (this.work) return 0;
-    if (a.over) { this.ending += dt; if (this.ending > 1.6) { this.ending = 0; const level = a.level; this.attract = new Run(this.mission, { level, driver: new Agent('careful') }); this.veil = 1; this.show(this.attract); } return dt; }
+    const a = this.attract; if (!this.ready) return 0;
+    if (a.over) { this.ending += dt; if (this.ending > 1.6) { this.ending = 0; const level = a.level; this.attract = new Run(this.mission, { level, driver: new Agent('careful') }); this.show(this.attract); } return dt; }
     const alpha = a.loop.advance(dt, () => { this.renderer.ingest(a.tick(null), a.sim); return !a.over; }); a.shown = a.view.at(alpha);
     return dt;
   }
@@ -205,32 +197,30 @@ export class App {
     this.copied = Math.max(0, this.copied - dt); this.goalT += dt; this.hurt = Math.max(0, this.hurt - dt * 2.4);
     for (const s of this.input.poll(pads, dt, this.menu)) { this.audio.unlock(); this.step(s); }
     if (this.input.pad.on && this.input.device === 'pad') ui.device = 'pad'; if (this.input.device === 'touch') ui.device = 'touch';
-    const world = this.screen === 'play' ? (this.work ? 0 : this.play(dt)) : this.run ? 0 : this.idle(dt), run = this.run || this.attract, scale = uiScale(W / dpr, H / dpr, dpr);
+    const world = this.screen === 'play' ? (this.ready ? this.play(dt) : 0) : this.run ? 0 : this.idle(dt), run = this.run || this.attract, scale = uiScale(W / dpr, H / dpr, dpr);
     this.veil += Math.max(-dt * 3.2, Math.min(dt * 7, this.veilTo - this.veil)); if (ui.still && this.veil < 0.6) this.veil = Math.min(this.veil, this.veilTo);
     const tall = H > W * 1.05, onTitle = !this.run, bar = this.watching && this.playing ? 25 * scale : 0;
     const opts = { reducedMotion: ui.still, shake: this.store.get('shake'), sight: this.sight, title: onTitle, focus: null, prompt: !this.watching, promptLabel: NAMES[ui.device].interact, insets: onTitle ? (tall ? { top: 70 * scale, bottom: 232 * scale, left: 0, right: 0 } : { top: 0, bottom: 0, left: Math.round(W * 0.36), right: 0 }) : { top: 0, bottom: bar, left: 0, right: 0 } };
     const who = this.playing ? this.followed : null; if (who) { opts.focus = { x: who.x, y: who.y - 14, zoom: 1 }; opts.sight = opts.title = true; opts.prompt = false; }
-    this.show(run); const up = this.ready(run);
-    if (up) { this.renderer.update(world, run.shown, opts); this.renderer.draw(ctx, W, H, run.shown, opts); } else { ctx.fillStyle = INK.night; ctx.fillRect(0, 0, W, H); }
+    this.show(run); const up = this.ready; this.renderer.update(up ? world : dt, run.shown, opts); this.renderer.draw(ctx, W, H, run.shown, opts);
     if (up && this.sight && this.watching && !this.ending) this.drawSight(ctx, W, H, opts.insets);
     if (this.playing && up) this.audio.update(dt, who ? Object.create(run.sim, { player: { value: { ...run.sim.player, x: who.x, y: who.y } } }) : run.sim); // you hear from where you look
     ui.begin(ctx, W, H, scale);
-    if (!up && !onTitle) this.loading(ui);
+    if (!up && !onTitle) this.loading(ui, run.level);
     else if (this.playing) {
       const h = (this.hud = readHud(run.sim)), o = { tool: this.tool, goalT: this.goalT, hurt: this.hurt, coaching: Boolean(this.coach.now), watch: this.watching, px: 1 / scale };
       this.news.update(dt);
       if (!this.ending) {
         const base = ui.h; if (this.watching) ui.h -= 25; drawHud(ui, h, o); ui.h = base;
         if (ui.device === 'touch' && !this.watching) drawTouch(ui, h, o, this.input); else if (ui.device === 'touch') corner(ui);
-        this.news.draw(ui, ui.tall ? 62 : 8); if (!this.watching) this.coach.draw(ui, ui.h - (ui.device === 'touch' ? 122 : 58));
+        this.news.draw(ui, ui.tall ? 62 : 8); if (!this.watching && !h.tip) this.coach.draw(ui, ui.h - (ui.device === 'touch' ? 122 : 58));
         if (this.map) mapScreen(ui, this); if (this.watching) watchBar(ui, this);
       } else { const k = Math.min(1, this.ending * 4); ui.rect(0, 0, ui.w, 18 * k, INK.night); ui.rect(0, ui.h - 18 * k, ui.w, 18 * k, INK.night); }
     } else {
-      if (onTitle && this.veil > 0.01) ui.rect(0, 0, ui.w, ui.h, INK.night, this.veil); // buildings change behind the words
+      if (onTitle && !up) this.veil = 1; if (onTitle && this.veil > 0.01) ui.rect(0, 0, ui.w, ui.h, INK.night, this.veil); // buildings change behind the words
       SCREENS[this.screen](ui, this);
       if (this.screen === 'results' && !ui.still) { const n = Math.floor((this.screenT - 0.35) / 0.22); if (n >= this.counted && this.counted < 4) { this.counted = n + 1; this.audio.ui('count'); } }
     }
-    if (this.veil > 0.01 && !onTitle && up) this.curtain(ui, this.veil);
     if (ui.focus && !ui.items.some((i) => i.id === ui.focus)) ui.focus = null;
     ui.end();
   }
@@ -240,7 +230,7 @@ export class App {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.42; ctx.fillStyle = INK.night; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
     ctx.setTransform(z, 0, 0, z, (W + i.left - i.right) / 2 - c.x * z, (H + i.top - i.bottom) / 2 - c.y * z); this.run.driver.drawView(ctx, this.run.shown.player); ctx.restore();
   }
-  loading(ui) { const w = 90, x = Math.round((ui.w - w) / 2), y = Math.round(ui.h / 2); ui.rect(0, 0, ui.w, ui.h, INK.night); ui.text(this.run.level.name || 'Casing the building', ui.w / 2, y - 14, { align: 0.5, color: INK.soft }); ui.rect(x, y, w, 3, '#2a254f'); ui.rect(x, y, w * this.done, 3, INK.mint); }
+  // While a building is painted: the runner on the way to it, and what is known about tonight.
+  loading(ui, level) { const y = Math.round(ui.h / 2) + 34; ui.text(level.name, ui.w / 2, y, { align: 0.5 }); if (level.event) ui.para(level.event.text, ui.w / 2, y + 14, Math.min(230, ui.w - 24), { align: 0.5, color: INK.soft }); }
   // A shutter of slats rather than a plain fade.
-  curtain(ui, k) { const n = 12, h = Math.ceil(ui.h / n); for (let i = 0; i < n; i++) ui.rect(0, i * h, ui.w, Math.ceil(h * Math.min(1, k * 1.15)), INK.night); }
 }

@@ -82,8 +82,15 @@ export function wallArt(T) {
   const city = T.weather === 'city' || T.weather === 'rain', body = blend(hex(T.fog), W.roof[3], 0.55), rib = blend(hex(T.fog), W.roof[4], 0.6), pane = blend(hex(T.fog), hex(T.lamp), 0.72), cool = blend(hex(T.fog), hex(T.moon), 0.5);
   return {
     ...(styles[T.walls] || styles.panel),
+    // what a lit strip in the wall throws on the floor before it: [colour, reach, strength, height of the strip]
+    wash: WASH[T.walls]?.(T),
     // storeys below: ribs, dark panes and a few lit ones, dissolving into the haze
-    outside(x, k, y, seed) { if (k < 2) return [W.roof[0], 0]; const f = floor((k - 2) / 12), r = (k - 2) % 12, q = mod(x, 11), id = hash2(floor(x / 11), f + floor(y / 40) * 3, seed); if (r < 3 || q < 2) return [r === 0 ? rib : body, 0]; if (!city && T.weather !== 'shaft') return [body, 0]; return id > 0.8 ? [pane, 1] : id > 0.68 ? [cool, 1] : [blend(body, 0xff000000, 0.35), 0]; },
+    outside(x, k, seed, steep) { if (k < 2) return [W.roof[0], 0]; const f = floor((k - 2) / 12), r = (k - 2) % 12, q = mod(x, 11), id = hash2(floor(x / 11), f, seed); if (steep) return [blend(body, 0xff000000, 0.2), 0]; if (r < 3 || q < 2) return [r === 0 ? rib : body, 0]; if (!city && T.weather !== 'shaft') return [body, 0]; return id > 0.8 ? [pane, 1] : id > 0.68 ? [cool, 1] : [blend(body, 0xff000000, 0.35), 0]; },
   };
 }
+const WASH = {
+  neon: (T) => { const blue = hex('#5ce8ff'), pink = hex(T.accent); return (u) => [floor(u / 96) % 3 ? blue : pink, 34, 0.62, 34]; },
+  slab: (T) => { const c = hex(T.accent); return () => [c, 22, 0.6, 10]; },
+  ice: (T) => { const c = hex(T.accent); return () => [c, 20, 0.34, 41]; },
+};
 const ACC = (T) => (T.accRamp ||= ramp('0c3c3c 1c8468 3ccc98 8cf8cc f0fff8'));

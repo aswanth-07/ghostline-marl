@@ -5,10 +5,6 @@ import { snapDifficulty, formatDifficulty } from './dial.js';
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // no I, L, O or U
 const SEEDS = 32 ** 6; // six letters: 30 bits
 export const cleanSeed = (n) => ((Math.trunc(Number(n)) % SEEDS) + SEEDS) % SEEDS || 0;
-export const randomSeed = () => {
-  const c = globalThis.crypto;
-  return cleanSeed(c?.getRandomValues ? c.getRandomValues(new Uint32Array(1))[0] : Date.now() * 7919);
-};
 export function seedCode(seed) {
   let n = cleanSeed(seed), out = '';
   for (let i = 0; i < 6; i++) { out = ALPHABET[n % 32] + out; n = Math.floor(n / 32); }
