@@ -23,6 +23,7 @@ const ART = {
   door: ['.ddddddd.', '.d.....d.', '.d.mmm.d.', '.d.mmm.d.', '.d.mmm.d.', '.d.mmw.d.', '.d.mmm.d.', '.d.mmm.d.', '.ddddddd.'],
   vault: ['.ggggggg.', 'g.......g', 'g..yyy..g', 'g.y.w.y.g', 'g.ywwwy.g', 'g.y.w.y.g', 'g..yyy..g', 'g.......g', '.ggggggg.'],
   dice: ['wwwwwwwww', 'w.......w', 'w.m...m.w', 'w.......w', 'w...m...w', 'w.......w', 'w.m...m.w', 'w.......w', 'wwwwwwwww'],
+  people: ['..ww.....', '..ww.bb..', '.wwwwbb..', 'wwwwwwbb.', 'w.ww.wb.b', '..ww.bb..', '.w..wb.b.', '.w..wb.b.', '.........'],
   play: ['.m.......', '.mmm.....', '.mmmmm...', '.mmmmmmm.', '.mmmmmmmm', '.mmmmmmm.', '.mmmmm...', '.mmm.....', '.m.......'],
   eye: ['.........', '..wwwww..', '.w.....w.', 'w..bbb..w', 'w..bwb..w', 'w..bbb..w', '.w.....w.', '..wwwww..', '.........'],
   gear: ['...ddd...', '.d.ddd.d.', '.ddddddd.', 'ddd...ddd', 'ddd...ddd', 'ddd...ddd', '.ddddddd.', '.d.ddd.d.', '...ddd...'],

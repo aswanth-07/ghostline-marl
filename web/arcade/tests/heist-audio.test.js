@@ -84,13 +84,13 @@ test('the music climbs with the scene, holds its breath at the vault and stops w
   for (const theme of Object.keys(KEYS)) {
     let t = 0; const played = [], held = new Set(); const buses = Object.fromEntries(['pad', 'low', 'keys', 'lead', 'drums', 'tense'].map((n) => [n, {}]));
     const mix = { buses, brightness: () => 1, duck() {}, play(clip, o) { assert.ok(Number.isFinite(o.gain) && Number.isFinite(o.rate) && o.delay >= 0, `${theme} ${clip.n}`); if (clip.r.gap) assert.ok(Math.abs(Math.log2(o.rate) * 12) <= clip.r.gap / 2 + 0.01, 'bent no further than to the next drawn note'); const v = { on: true, life: 1, stop() { this.on = false; held.delete(this); } }; if (clip.r.held) held.add(v); played.push([t, o.bus, clip.n]); return v; } };
-    const asked = new Set(), core = { theme, key: KEYS[theme], sr: 48000, tension: 0, volumes: { music: 1 }, quiet: 0, space: {}, over: null, mix, need: (names) => names.forEach((n) => asked.add(n)), clip: (n) => { const r = INSTRUMENTS[n.split('@')[0]]; assert.ok(r, n); return { n, r }; } };
+    const asked = new Set(), core = { theme, key: KEYS[theme], sr: 48000, tension: 0, volumes: { music: 0.8 }, quiet: 0, space: {}, over: null, mix, need: (names) => names.forEach((n) => asked.add(n)), clip: (n) => { const r = INSTRUMENTS[n.split('@')[0]]; assert.ok(r, n); return { n, r }; } };
     const score = new Score(); score.core = core; score.setLevel({ seed: 3 }); const run = (seconds) => { const from = played.length; for (const end = t + seconds; t < end; t += 128 / 48000) score.tick(128 / 48000); return played.slice(from); };
     const calm = run(60), rate = (list, s) => list.length / s; assert.equal(score.level, 0); assert.ok(rate(calm, 60) > 0.3 && rate(calm, 60) < 5, `${theme} calm ${rate(calm, 60)}`);
     core.tension = 0.3; run(1.2); assert.equal(score.level, 1); const wary = run(20); core.tension = 0.5; run(1.2); assert.equal(score.level, 2); const hunted = run(20);
     core.tension = 0.9; run(0.8); assert.equal(score.level, 3, 'a chase is heard within a beat'); const chase = run(20); assert.ok(rate(calm, 60) < rate(wary, 20) && rate(wary, 20) < rate(hunted, 20) && rate(hunted, 20) < rate(chase, 20), theme);
     core.tension = 0; run(5); assert.equal(score.level, 0, 'calm again once the bar is out');
-    score.event({ type: 'vault_open' }); const hush = run(3.1); assert.ok(hush.length <= 1 && hush.every((n) => n[2] === 'rise'), 'only the riser'); assert.ok(run(6).length > 60, 'then the way out');
+    score.event({ type: 'vault_open' }); const hush = run(1.6); assert.ok(hush.length <= 1 && hush.every((n) => n[2] === 'rise'), 'only the riser'); assert.ok(run(6).length > 60, 'then the way out');
     for (const [, , n] of played) assert.ok(asked.has(n), `${theme} never asked for ${n}`);
     core.over = 'escaped'; run(0.1); assert.equal(run(5).length, 0); assert.equal(held.size, 0, 'nothing left hanging');
   }

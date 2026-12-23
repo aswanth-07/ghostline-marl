@@ -19,7 +19,7 @@ function difficulty(ui, app, x, y, w, { detail = true } = {}) {
 }
 
 function title(ui, app) {
-  const { mission, attract } = app, t = app.screenT, level = attract?.level, info = level ? census(level, attract.sim) : null, slide = ui.still ? 0 : Math.round((1 - ease(t * 1.8)) * -26);
+  const { mission, attract } = app, t = app.screenT, level = app.stale > 0 || app.work ? null : attract?.level, info = level ? census(level, attract.sim) : null, slide = ui.still ? 0 : Math.round((1 - ease(t * 1.8)) * -26);
   if (ui.tall) {
     const m = 13, w = ui.w - m * 2, s = Math.max(1, Math.floor((ui.w - 20) / LOGO_W)), top = Math.max(18, Math.round(ui.h * 0.045));
     ui.scrim(0, 0, ui.w, 74, 'top', 0.85); logo(ui, Math.round((ui.w - LOGO_W * s) / 2), top, s, ui.t, ui.still);
@@ -43,8 +43,8 @@ function title(ui, app) {
   // The building itself: its plan, its name, what is in it.
   const cw = 150, ch = 134, cx = ui.w - cw - 10, cy = ui.h - ch - 10;
   ui.panel(cx, cy, cw, ch, 0.93);
-  if (attract) attract.plan.draw(ui, cx + 7, cy + 7, cw - 14, 60, { sim: attract.sim, me: null });
-  ui.text(level?.name || '', cx + 8, cy + 72); 
+  if (level) attract.plan.draw(ui, cx + 7, cy + 7, cw - 14, 60, { sim: attract.sim, me: null });
+  ui.text(level?.name || 'Moving the walls...', cx + 8, cy + 72, level ? {} : { color: INK.dim });
   if (info) ui.para(censusLine(info), cx + 8, cy + 72 + LINE, cw - 14, { color: INK.dim });
   ui.button('new', 'New', cx + 7, cy + ch - 25, 52, { glyph: 'dice', say: `New building. ${chance}`, h: 18 }); ui.button('code', missionCode(mission), cx + 62, cy + ch - 25, cw - 69, { say: 'Enter or copy a building code', h: 18 });
   ui.button('settings', '', ui.w - 32, 10, 22, { glyph: 'gear', say: 'Settings', h: 20 });
@@ -129,8 +129,8 @@ export function watchBar(ui, app) {
   ui.rect(0, y, ui.w, h, INK.night, 0.88); ui.rect(0, y, ui.w, 1, INK.edge);
   let x = ui.w - 5; const put = (id, label, w, o) => { x -= w + 3; ui.button(id, label, x, y + 4, w, { h: 17, ...o }); };
   put('take', 'Take over', 60, { glyph: '', say: 'Take over from the agent', kind: 'main' }); put('speed', `${app.speed}x`, 24, { say: `Speed, now ${app.speed} times` });
-  put('sight', tall ? '' : 'Its view', tall ? 20 : 52, { say: 'Show what the agent sees', glyph: tall ? 'eye' : '' }); if (!tall) { put('agent', a.label, 52, { say: `Agent: ${a.label}. Change agent` }); put('watch-new', '', 20, { glyph: 'dice', say: 'Next building' }); }
-  const words = a.doing ? a.doing[0].toUpperCase() + a.doing.slice(1) : ''; ui.icon('eye', 7, y + 8); 
+  put('sight', tall ? '' : 'Its view', tall ? 20 : 52, { say: 'Show what the agent sees', glyph: tall ? 'eye' : '' }); if (!tall) { put('follow', '', 20, { say: 'Follow the next person', glyph: 'people' }); put('agent', a.label, 52, { say: `Agent: ${a.label}. Change agent` }); put('watch-new', '', 20, { glyph: 'dice', say: 'Next building' }); }
+  const who = app.followed, said = who ? `${who.name}: ${who.thought || 'on shift'}` : a.doing, words = said ? said[0].toUpperCase() + said.slice(1) : ''; ui.icon('eye', 7, y + 8); 
   const room = x - 26; let show = words; while (show && textWidth(show) > room) show = show.replace(/,?\s*\S+$/, ''); ui.text(show, 21, y + 9);
 }
 export function mapScreen(ui, app) {

@@ -2,7 +2,7 @@
 // picture of its state; answers with voices on the mixer. The same object runs
 // in the audio worklet and in Node, so a run can be rendered to a file exactly
 // as it is heard.
-import { clamp, dB, hash, random } from './dsp.js';
+import { clamp, dB, hash, random, taper } from './dsp.js';
 import { FLOORS, floorKind } from './foley.js';
 import { BLOCK, Mixer } from './mixer.js';
 import { Space } from './space.js';
@@ -18,7 +18,7 @@ const isPlayer = (e) => e.id === undefined || e.id === null || e.id === 'player'
 
 export class Core {
   constructor(sr, { want = () => {} } = {}) {
-    this.sr = sr; this.mix = new Mixer(sr); this.clips = new Map(); this.want = want; this.space = null; this.key = 45; this.theme = 'skyline'; this.rand = random(1); this.time = 0; this.last = new Map(); this.turn = new Map(); this.h = {}; this.s = null; this.people = new Map(); this.quiet = 9; this.tension = 0; this.heat = 0; this.escape = false; this.over = null; this.muted = false; this.volumes = { master: 0.9, sfx: 1, ambience: 1, voice: 1, music: 1, ui: 1 }; this.parts = [];
+    this.sr = sr; this.mix = new Mixer(sr); this.clips = new Map(); this.want = want; this.space = null; this.key = 45; this.theme = 'skyline'; this.rand = random(1); this.time = 0; this.last = new Map(); this.turn = new Map(); this.h = {}; this.s = null; this.people = new Map(); this.quiet = 9; this.tension = 0; this.heat = 0; this.escape = false; this.over = null; this.muted = false; this.volumes = { master: 0.8, sfx: 0.8, ambience: 0.8, voice: 0.8, music: 0.8, ui: 0.8 }; this.parts = [];
     this.mix.buses.voice.trim = dB(-4.5); this.mix.buses.amb.trim = dB(-1.5);
   }
   use(part) { this.parts.push(part); part.core = this; return this; } // life and score attach here
@@ -92,9 +92,9 @@ export class Core {
   leave() { this.space = null; this.level = null; this.s = null; this.heat = 0; this.escape = false; this.over = null; this.siren = null; this.people.clear(); for (const v of this.mix.voices) if (v.on && v.bus !== this.mix.buses.ui) v.stop(0.6, this.sr); for (const p of this.parts) p.leave?.(); }
   setVolume(bus, v) { this.volumes[bus] = clamp(v, 0, 1.5); }
   process(L, R, at = 0) {
-    const dt = BLOCK / this.sr, { mix, volumes: V } = this; this.time += dt; this.quiet += dt; const asleep = this.paused || this.quiet > 0.5, b = mix.buses, taper = (v) => v * v;
+    const dt = BLOCK / this.sr, { mix, volumes: V } = this; this.time += dt; this.quiet += dt; const asleep = this.paused || this.quiet > 0.5, b = mix.buses;
     this.space?.work(260); this.tension += (this.heat - this.tension) * (1 - Math.exp(-dt / (this.heat > this.tension ? 0.7 : 5)));
-    mix.wantMaster = this.muted ? 0 : taper(V.master) * 1.24; b.sfx.want = asleep && !this.over ? 0 : taper(V.sfx); b.voice.want = asleep && !this.over ? 0 : taper(V.voice); b.amb.want = taper(V.ambience) * (asleep ? 0.35 : 1); b.ui.want = taper(V.ui);
+    mix.wantMaster = this.muted ? 0 : taper(V.master); b.sfx.want = asleep && !this.over ? 0 : taper(V.sfx); b.voice.want = asleep && !this.over ? 0 : taper(V.voice); b.amb.want = taper(V.ambience) * (asleep ? 0.35 : 1); b.ui.want = taper(V.ui);
     for (const p of this.parts) p.tick?.(dt); mix.process(L, R, at);
   }
 }
@@ -121,7 +121,7 @@ const EVENTS_HEARD = {
   door_open(e, x, y) { if (this.gate(`door${e.id}`, 0.3)) this.at(`door/${door(e, this)}_open`, x, y, push(e) - 2.5, { reach: 1.5 }); const i = this.level.doors.findIndex((v) => v.id === e.id); if (i >= 0) this.space.setDoor(i, true); },
   door_close(e, x, y) { if (this.gate(`door${e.id}`, 0.3)) this.at(`door/${door(e, this)}_close`, x, y, push(e) - 3.5, { reach: 1.6 }); const i = this.level.doors.findIndex((v) => v.id === e.id); if (i >= 0) this.space.setDoor(i, false); },
   door_locked(e, x, y) { this.at('door/locked', x, y, -2, { prio: 2 }); },
-  vault_open(e, x, y) { this.me(this.sig('vault'), 2, { prio: 3, vary: 0, send: 0.35 }); this.mix.duck(LIFE, 12, 4, 2); this.escape = true; },
+  vault_open(e, x, y) { this.me(this.sig('vault'), 2, { prio: 3, vary: 0, send: 0.35 }); this.mix.duck(LIFE, 12, 2.6, 1.6); this.escape = true; },
   glass_break(e, x, y) { this.at('glass', x, y, 1, { reach: 2.2, floor: -14, prio: 3 }); this.mix.duck([...SONG, ...LIFE], 5, 0.3); },
   light_off(e, x, y) { this.at('switch', x, y, 0); this.at('light/off', x, y, 0, { delay: 0.02, reach: 1.3 }); },
   light_on(e, x, y) { this.at('switch', x, y, 0); this.at('light/on', x, y, 0, { delay: 0.02, reach: 1.3 }); },

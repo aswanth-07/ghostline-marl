@@ -3,6 +3,8 @@
 // same samples in a browser worker and in Node, so a clip can be measured.
 
 export const TAU = Math.PI * 2;
+// A volume slider: 0.8 plays things as they were mixed, 1 is 4 dB more, 0 is silence.
+export const taper = (v) => (v / 0.8) ** 2;
 export const clamp = (v, lo = 0, hi = 1) => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const dB = (v) => 10 ** (v / 20);

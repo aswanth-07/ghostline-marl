@@ -9,7 +9,7 @@
 //   audio.ingest(sim.events, listener);    after every tick; listener is { x, y }
 //   audio.update(dt, sim);                 every frame, while not paused
 //   audio.ui('select');                    move select back slider open count win lose
-//   audio.setVolumes(0.8, 0.6); audio.setEnabled(false); audio.pause(true); audio.stop();
+//   audio.setVolumes(0.8, 0.8); audio.setEnabled(false); audio.pause(true); audio.stop();
 const PLAIN = { number: 1, string: 1, boolean: 1 };
 const flat = (o) => { const out = {}; for (const k in o) if (PLAIN[typeof o[k]]) out[k] = o[k]; return out; };
 const ajar = (d) => (typeof d.open === 'number' ? d.open > 0.35 : d.open === true || d.state === 'open');

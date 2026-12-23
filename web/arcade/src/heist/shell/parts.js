@@ -9,7 +9,19 @@ import { Ribbon } from '../render/ribbon.js';
 
 export const makeLevel = (seed, difficulty) => generateLevel(seed, difficulty);
 export const makeSim = (level, options) => new HeistSim(level, options);
-export const makeRenderer = () => new HeistRenderer();
+// A lamp is slow to work out again (30 ms or so), and a swinging door asks for all
+// the lamps near it at every step. Here a lamp waits until its doors are at rest,
+// one lamp at a time, and remembers what it looked like with each door open or shut.
+class Pictures extends HeistRenderer {
+  update(dt, sim, opts) { this.shone = false; super.update(dt, sim, opts); }
+  shine(q) {
+    q.near ??= this.doors.filter(({ d }) => Math.hypot((d.a[0] + d.b[0]) / 2 - q.l.x, (d.a[1] + d.b[1]) / 2 - q.l.y) < q.l.radius + 24);
+    const rest = q.near.every((v) => v.open === 0 || v.open === 1), key = q.near.map((v) => Math.round(v.open)).join(''); q.kept ??= new Map();
+    if (q.pic) { if (!rest) return q.pic; if (q.kept.has(key)) { q.stale = false; return (q.pic = q.kept.get(key)); } if (this.shone) return q.pic; this.shone = true; }
+    const pic = super.shine(q); if (rest) q.kept.set(key, pic); return pic;
+  }
+}
+export const makeRenderer = () => new Pictures();
 // The same building again: everything painted stays, everything that happened goes.
 export function replay(r, sim) {
   r.cam.reset(); r.marks.reset(); r.fx.reset(themeOf(r.level.theme)); r.walk = new Map(); r.scarf = new Ribbon(); r.scarfT = 0; r.ghosts = []; r.alert = 0; r.last = sim;

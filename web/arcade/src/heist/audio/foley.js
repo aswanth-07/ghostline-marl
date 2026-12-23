@@ -67,15 +67,15 @@ function clunk(c, at, g, size = 1, pan = 0) { // a heavy bolt finding its seat
 export function vaultOpen(c, key) {
   const r = c.rand, f = 440 * 2 ** ((key - 69) / 12);
   click(c, 0.02, 1700, 0.5); c.modal(0.02, metal(r, 420, 5, 0.12), { gain: 0.35, contact: 0.0004 }); // the last pin falls
-  let t = 0.3, step = 0.032; while (t < 1.42) { const g = 0.2 + 0.12 * r(); click(c, t, r.vary(1250, 0.12), g, 0.25 * Math.sin(t * 9)); c.modal(t, [[r.vary(380, 0.06), g * 0.5, 0.03]], { contact: 0.0005 }); t += step; step *= 1.07; } // the wheel spins down
-  const bolts = [1.62, 1.86, 2.06, 2.23, 2.37, 2.49]; bolts.forEach((b, i) => clunk(c, b, 0.55 + i * 0.08, 1 - i * 0.03, i % 2 ? 0.55 : -0.55));
-  clunk(c, 2.78, 1.15, 0.78);
-  c.noise(2.8, 1.5, { band: (x) => [1400 + 900 * x, 9000 - 3500 * x], amp: (x) => 0.2 * Math.min(1, x / 0.03) * Math.exp(-2.6 * x), pan: 0.2 }); // pressure
-  c.rub(3.0, 1.75, { rate: (x) => 15 + 17 * smooth(x / 1.7), rough: 0.3, amp: swell(0.5, 0.5, 0.75, 0.34), modes: [[57, 1.2, 0.35], [92, 1, 0.3], [171, 0.7, 0.2], [310, 0.5, 0.12], [540, 0.28, 0.07]], contact: 0.0012 }); // the door moves
-  c.noise(3.0, 1.9, { band: [40, 210], amp: swell(0.6, 0.5, 0.8, 0.42) });
-  c.thump(4.72, 104, 40, 1, 0.95); c.modal(4.72, metal(r, 74, 9, 1.5, 0.82), { gain: 0.42, contact: 0.0016, noise: 0.2 });
-  [[0, 3.05], [7, 3.2], [14, 3.4], [19, 3.62], [26, 3.9], [31, 4.2]].forEach(([n, at], i) => { const h = f * 2 ** ((n + 12) / 12); for (const s of [-1, 1]) c.tone(at, 2.9, { freq: h * (1 + s * 0.0014), amp: swell(0.5, 0.5, 1.8, 0.085 - i * 0.008), pan: s * 0.6, lp: (x) => 500 + 2600 * smooth(x / 1.5), type: 'saw' }); }); // gold light
-  for (let i = 0; i < 14; i++) { const n = r.pick([24, 26, 31, 36, 38]); c.modal(3.7 + i * 0.13 + r() * 0.08, [[f * 2 ** (n / 12), 0.05, 1.2], [f * 2 ** (n / 12) * 2.76, 0.02, 0.5]], { contact: 0.0002, pan: r.s() * 0.8 }); }
+  let t = 0.22, step = 0.024; while (t < 0.92) { const g = 0.2 + 0.12 * r(); click(c, t, r.vary(1250, 0.12), g, 0.25 * Math.sin(t * 9)); c.modal(t, [[r.vary(380, 0.06), g * 0.5, 0.03]], { contact: 0.0005 }); t += step; step *= 1.07; } // the wheel spins down
+  const bolts = [0.98, 1.13, 1.26, 1.37, 1.47, 1.56]; bolts.forEach((b, i) => clunk(c, b, 0.55 + i * 0.08, 1 - i * 0.03, i % 2 ? 0.55 : -0.55));
+  clunk(c, 1.75, 1.2, 0.78); // the big one: the music comes back on it
+  c.noise(1.77, 1.5, { band: (x) => [1400 + 900 * x, 9000 - 3500 * x], amp: (x) => 0.2 * Math.min(1, x / 0.03) * Math.exp(-2.6 * x), pan: 0.2 }); // pressure
+  c.rub(1.9, 1.4, { rate: (x) => 15 + 17 * smooth(x / 1.35), rough: 0.3, amp: swell(0.35, 0.45, 0.6, 0.34), modes: [[57, 1.2, 0.35], [92, 1, 0.3], [171, 0.7, 0.2], [310, 0.5, 0.12], [540, 0.28, 0.07]], contact: 0.0012 }); // the door moves
+  c.noise(1.9, 1.5, { band: [40, 210], amp: swell(0.4, 0.4, 0.7, 0.28) });
+  c.thump(3.25, 104, 40, 0.8, 0.75); c.modal(3.25, metal(r, 74, 9, 1.5, 0.82), { gain: 0.42, contact: 0.0016, noise: 0.2 });
+  [[0, 1.85], [7, 1.95], [14, 2.08], [19, 2.24], [26, 2.42], [31, 2.62]].forEach(([n, at], i) => { const h = f * 2 ** ((n + 12) / 12); for (const s of [-1, 1]) c.tone(at, 2.4, { freq: h * (1 + s * 0.0014), amp: swell(0.35, 0.45, 1.5, 0.085 - i * 0.008), pan: s * 0.6, lp: (x) => 500 + 2600 * smooth(x / 1.5), type: 'saw' }); }); // gold light
+  for (let i = 0; i < 14; i++) { const n = r.pick([24, 26, 31, 36, 38]); c.modal(2.3 + i * 0.12 + r() * 0.08, [[f * 2 ** (n / 12), 0.05, 1.2], [f * 2 ** (n / 12) * 2.76, 0.02, 0.5]], { contact: 0.0002, pan: r.s() * 0.8 }); }
 }
 
 const R = {};
@@ -100,7 +100,7 @@ def('hack/cancel', 0.3, -23, (c) => { const f = 900; c.tone(0, 0.2, { freq: (t) 
 def('impact/clunk', 0.7, -18, (c) => clunk(c, 0.004, 0.8, 1.5), { variants: 2 });
 def('coins', 0.5, -24, (c) => { const r = c.rand; let t = 0.003; for (let i = 0; i < 9; i++) { const f = r.range(3300, 5200); c.modal(t, [[f, 0.3, 0.18], [f * 1.59, 0.22, 0.14], [f * 2.4, 0.1, 0.09]], { contact: 0.0001, gain: 0.9 ** i }); t += r.range(0.018, 0.06); } c.noise(0, 0.12, { band: [900, 3600], amp: hit(0.01, 0.1, 0.05) }); }, { variants: 4 });
 def('paper', 0.36, -26, (c) => { c.noise(0, 0.3, { band: (t) => [1500 + 3000 * Math.abs(Math.sin(t * 21)), 9000], amp: (t) => 0.3 * Math.abs(Math.sin(t * 13)) ** 3 }); c.grains(0, 0.3, { rate: 300, band: [2000, 7000], decay: [0.0004, 0.0015], amp: 0.5 }); }, { variants: 3 });
-def('vault', 7.2, -15, (c, v, key) => { vaultOpen(c, key); c.drive(1.3); }, { stereo: true, tonal: true, peak: 0.95 });
+def('vault', 5.4, -15, (c, v, key) => { vaultOpen(c, key); c.drive(1.3); }, { stereo: true, tonal: true, peak: 0.95 });
 
 def('dash', 0.42, -22, (c) => { c.noise(0, 0.36, { band: (t) => { const x = Math.sin(Math.min(1, t / 0.32) * 3.14); return [240 + 500 * x, 900 + 3600 * x]; }, amp: swell(0.07, 0.03, 0.24, 0.5) }); c.grains(0, 0.16, { rate: 600, band: [700, 3600], decay: [0.0005, 0.002], amp: swell(0.03, 0.02, 0.1, 0.4) }); c.thump(0, 120, 60, 0.12, 0.3); }, { variants: 3 });
 def('land', 0.4, -19, (c) => { c.thump(0.003, 150, 52, 0.26, 1); c.noise(0.003, 0.12, { band: [150, 1800], amp: hit(0.002, 0.1, 0.45) }); c.grains(0.02, 0.14, { rate: 300, band: [800, 4000], amp: 0.16 }); }, { variants: 2 });

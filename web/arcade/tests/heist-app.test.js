@@ -24,7 +24,7 @@ for (const [name, size] of Object.entries(SIZES)) test(`every screen fits on ${n
   run(0.4); fits(app, 'title');
   for (const s of ['settings', 'controls', 'code']) { app.press(s); run(0.1); assert.equal(app.screen, s); fits(app, s); app.press('back'); run(0.02); assert.equal(app.screen, 'title'); }
   app.press('play'); run(0.3); assert.equal(app.screen, 'play'); fits(app, 'play'); app.map = true; run(0.1); fits(app, 'map'); app.map = false; app.pause(); run(0.1); fits(app, 'pause');
-  app.press('title'); run(0.1); app.press('watch'); run(0.2); fits(app, 'watch'); app.press('sight'); run(0.1);
+  app.press('title'); run(0.1); app.press('watch'); run(0.2); fits(app, 'watch'); for (let i = 0; i < 3; i++) { app.press('follow'); run(0.1); } assert.ok(app.followed.name); fits(app, 'following'); app.press('sight'); run(0.1);
   app.finish(); run(3); fits(app, 'results after watching'); app.wasWatching = false; app.nudge = { to: 2.5, why: 'You got out.' }; run(0.1); fits(app, 'results after playing');
   assert.equal(calls.bad, 0, 'something was drawn at a broken position');
 });

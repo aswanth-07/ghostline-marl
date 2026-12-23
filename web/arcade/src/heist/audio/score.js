@@ -3,7 +3,7 @@
 // what each player in the band does next. Climbs land on the next beat, a chase
 // starts its bar over with a blow, and calm returns only when a bar has ended.
 // Left alone it thins out, varies and falls silent on purpose.
-import { clamp, dB, hash, random } from './dsp.js';
+import { clamp, dB, hash, random, taper } from './dsp.js';
 import { INSTRUMENTS } from './instruments.js';
 
 const BUSES = ['pad', 'low', 'keys', 'lead', 'drums', 'tense'];
@@ -119,7 +119,7 @@ export class Score {
   event(e) {
     if (!this.song) return;
     // The vault: everything stops, the room holds its breath, then the way out has its own music.
-    if (e.type === 'vault_open') { this.leave(0.12); this.hush = 3.3; this.level = 4; this.step = this.bar = 0; this.rises = 1.05; }
+    if (e.type === 'vault_open') { this.leave(0.12); this.hush = 1.75; this.level = 4; this.step = this.bar = 0; this.rises = 0.3; }
     if (e.type === 'start') { this.leave(0.4); this.wait = 2.2; this.level = this.step = this.bar = 0; this.ended = false; }
   }
   // Every four bars: which four, and who plays. Seeded, so a building always plays its own set.
@@ -181,7 +181,7 @@ export class Score {
     if (this.prep) this.scout();
     for (let i = this.rel.length - 1; i >= 0; i--) { const r = this.rel[i]; if ((r.t -= dt) <= 0) { if (r.v.on && r.v.life === r.life) r.v.stop(r.fade, core.sr); this.rel.splice(i, 1); } }
     // The desk follows the scene between the steps: brighter as it tightens, muffled inside a locker, low while paused.
-    const size = V * V * (asleep ? 0.35 : hidden ? 0.72 : 1), open = asleep ? 700 : hidden ? 1100 : 0; for (const n of BUSES) { const b = B[n]; b.want = size * dB(DESK[n][L]); b.wantCut = mix.brightness(open ? (n === 'low' ? 500 : open) : n === 'pad' || n === 'keys' ? 2400 + 9000 * T + (L === 4 ? 5000 : 0) : n === 'drums' && L < 2 ? 7000 : 16000); }
+    const size = taper(V) * (asleep ? 0.35 : hidden ? 0.72 : 1), open = asleep ? 700 : hidden ? 1100 : 0; for (const n of BUSES) { const b = B[n]; b.want = size * dB(DESK[n][L]); b.wantCut = mix.brightness(open ? (n === 'low' ? 500 : open) : n === 'pad' || n === 'keys' ? 2400 + 9000 * T + (L === 4 ? 5000 : 0) : n === 'drums' && L < 2 ? 7000 : 16000); }
     if (this.pumped !== undefined && (this.pumped -= dt) <= 0) { mix.duck(['pad', 'keys'], S.pump, 0.05, 0.16); this.pumped = undefined; }
     if (core.over) { if (!this.ended) { this.ended = true; this.leave(core.over === 'escaped' ? 0.35 : 0.12); } return; }
     if (this.hush > 0) { this.hush -= dt; if (this.rises !== undefined && (this.rises -= dt) <= 0) { this.put('rise', 0, 'tense', -2); this.rises = undefined; } if (this.hush > 0) return; this.wait = 0; this.count = 0; this.section(0); }

@@ -50,15 +50,16 @@ pad('brass', -22, (c, d, f) => { c.tone(0, d, { type: 'saw', freq: f, voices: 4,
 note('spic', 4, 0.34, -21, (c, f, m, v) => { c.tone(0, 0.33, { type: 'saw', freq: f, voices: 3, detune: 10, lp: close(700, 2700, 0.07), amp: hit(0.007, 0.36, 0.45) }); c.noise(0, 0.05, { band: [1100, 4200], amp: hit(0.002, 0.03, 0.09) }); }, { variants: 2 });
 note('stab', 4, 0.8, -18, (c, f) => { c.tone(0, 0.78, { type: 'saw', freq: f, voices: 4, detune: 12, width: 0.7, lp: close(400, 3300, 0.14), q: 0.9, amp: hit(0.008, 0.8, 0.5) }); c.drive(1.4); }, { stereo: true });
 held('tremolo', 4, 2.2, -25, (c, d, f) => { c.tone(0, d, { type: 'saw', freq: (t) => f * (1 + 0.004 * Math.sin(t * 31)), voices: 3, detune: 11, width: 0.8, lp: 2300, amp: (t) => 0.4 * (0.55 + 0.45 * Math.sin(TAU * 11.5 * t)) }); c.high(200); }, { stereo: true });
-drum('rise', 1, 2.3, -20, (c) => { c.noise(0, 2.25, { band: (t) => [220 + 900 * (t / 2.25) ** 2, 900 + 5200 * (t / 2.25) ** 2], amp: (t) => 0.5 * (t / 2.25) ** 2.4 * Math.min(1, (2.25 - t) / 0.04) }); }, { stereo: true, half: true });
+drum('rise', 1, 1.5, -20, (c) => { c.noise(0, 1.45, { band: (t) => [220 + 900 * (t / 1.45) ** 2, 900 + 5200 * (t / 1.45) ** 2], amp: (t) => 0.5 * (t / 1.45) ** 2.4 * Math.min(1, (1.45 - t) / 0.04) }); }, { stereo: true, half: true });
 drum('drop', 1, 1.8, -16, (c) => { c.thump(0.002, 118, 36, 1.5, 1); c.noise(0.002, 0.7, { band: [70, 700], amp: hit(0.002, 0.6, 0.3) }); c.noise(0.002, 0.03, { band: [900, 4000], amp: hit(0.0005, 0.02, 0.3) }); c.drive(1.7); }, { half: true });
 
 // ---- drums. Office: brushes. Neon: machines. Greenhouse: hands. Cryo: ice. Foundry: iron. Core: data.
-const ring = [[3170, 1, 1.1], [4430, 0.8, 0.9], [5790, 0.7, 0.8], [7340, 0.5, 0.6], [2210, 0.4, 0.9], [9100, 0.3, 0.4]];
 drum('kick/felt', 2, 0.4, -20, (c, v, r) => { c.thump(0.001, r.range(96, 104), 48, 0.3, 1); c.noise(0, 0.02, { band: [200, 1400], amp: hit(0.001, 0.014, 0.16) }); c.drive(1.4); });
 drum('brush/swish', 3, 0.42, -23, (c, v, r) => { c.noise(0, 0.4, { band: (t) => [1300 + 900 * t, 7200], amp: swell(r.range(0.12, 0.18), 0.02, 0.22, 0.4) }); });
 drum('brush/tap', 3, 0.26, -20, (c, v, r) => { c.noise(0.001, 0.2, { band: [1200, 7600], amp: hit(0.001, 0.13, 0.5) }); c.modal(0.001, [[r.range(178, 192), 0.6, 0.1], [331, 0.3, 0.06]], { contact: 0.0012 }); });
-drum('ride', 3, 1.1, -22, (c, v, r) => { c.modal(0.001, ring.map(([f, g, d]) => [r.vary(f, 0.01), g * 0.4, d]), { contact: 0.0002, noise: 0.3 }); c.high(1500); });
+drum('ride', 5, 1.1, -22, (c, v, r) => { // a crowd of partials, new for every stroke, so that no single one sings on through the song
+  const many = []; for (let i = 0; i < 26; i++) { const f = 1900 * 1.066 ** (i + r()); many.push([f, 0.16 * r.range(0.5, 1) * (f < 5200 ? 1 : 0.6), (900 / f) ** 0.5 * r.range(0.7, 1.5)]); }
+  c.modal(0.001, many, { contact: 0.0002, noise: 0.25 }); c.noise(0.001, 0.9, { band: [4200, 10500], amp: hit(0.002, 0.5, 0.12) }); c.modal(0.001, [[r.vary(2650, 0.12), 0.3, 0.04]], { contact: 0.0002 }); c.high(1500); });
 drum('rim', 2, 0.12, -22, (c) => { c.modal(0.001, [[1720, 0.6, 0.03], [820, 0.5, 0.04], [2900, 0.2, 0.02]], { contact: 0.0004, noise: 0.1 }); });
 drum('kick/808', 1, 0.5, -19, (c) => { c.thump(0.001, 190, 47, 0.42, 1); c.noise(0, 0.006, { band: [1200, 5000], amp: hit(0.0003, 0.005, 0.4) }); c.drive(1.9); });
 drum('snare/gate', 2, 0.32, -17, (c) => { c.thump(0.001, 260, 176, 0.14, 0.6); c.noise(0.001, 0.26, { band: [900, 6800], amp: (t) => 0.45 * (t < 0.17 ? Math.exp(-t * 4) : Math.exp(-0.68 - (t - 0.17) * 60)) }); c.drive(1.4); });
