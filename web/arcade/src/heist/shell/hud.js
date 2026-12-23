@@ -27,6 +27,7 @@ export class News {
       else if (e.type === 'lockdown') this.say('Doors are locking down', INK.violet, 4);
       else if (e.type === 'backup') this.say('Backup is here', INK.coral, 4);
       else if (e.type === 'door_locked') this.say(h.keys < h.keysNeeded ? 'The vault wants every key.' : 'Sealed by the alarm. Force it or go round.', INK.gold);
+      else if (e.type === 'spot') this.say('Seen! Break away and hide.', INK.coral, 3);
       else if (e.type === 'near_miss') this.say(CLOSE[e.text] || 'That was close.', INK.sky);
     }
   }
@@ -47,7 +48,7 @@ const LESSONS = [
   { id: 'dark', when: (c) => c.h.dark && c.near < 300, done: () => false, say: ['It is dark here. They see you much later.'] },
   { id: 'crowd', when: (c) => c.h.crowd, done: () => false, say: ['Walk calmly among the staff and you blend in'] },
   { id: 'throw', when: (c) => c.near < 260 && c.h.tools.some((t) => t.count > 0), done: (c) => c.threw, say: [{ key: 'tool' }, ' throws a coin. People go and look.'] },
-  { id: 'dash', when: (c) => c.h.watched && c.h.seen > 0.6, done: (c) => c.dashed, say: [{ key: 'dash' }, ' to dash. It is loud.'] },
+  { id: 'dash', when: (c) => c.swing, done: (c) => c.dashed, say: [{ key: 'dash' }, ' out of the red before the swing lands'] },
   { id: 'map', when: (c) => c.dist > 700, done: (c) => c.mapped, say: [{ key: 'map' }, ' for the floor plan'] },
 ];
 export class Coach {
@@ -56,8 +57,9 @@ export class Coach {
   update(dt, run, h, input) {
     const { sim } = run, p = sim.player, c = this.c;
     c.h = h; c.dist = run.stats.dist; if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true;
-    c.near = Infinity; for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true;
+    c.near = Infinity; c.swing = sim.actors.some((a) => a.pose === 'windup' && !a.down); for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true;
     c.hide = run.level.props.some((q) => q.hide && Math.hypot(q.x - p.x, q.y - p.y) < 110);
+    if (c.swing && this.now?.id !== 'dash' && !this.store.seen('dash')) { this.now = LESSONS.find((l) => l.id === 'dash'); this.t = 0; } // this one cannot wait
     if (this.now) {
       this.t += dt;
       if (this.now.done(c) || this.t > 9) { this.store.remember(this.now.id); this.now = null; this.rest = 1.4; }

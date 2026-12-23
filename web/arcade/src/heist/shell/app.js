@@ -4,6 +4,7 @@ import { clampDifficulty } from '../contract.js';
 import { Agent, AGENTS } from './agent.js';
 import { snapDifficulty, suggest } from './dial.js';
 import { Coach, News, corner, drawHud, drawTouch } from './hud.js';
+import { Threat } from './threat.js';
 import { Input } from './input.js';
 import { makeAudio, makeRenderer, nextSeed, readHud } from './parts.js';
 import { Run } from './run.js';
@@ -21,7 +22,7 @@ export class App {
   constructor({ store = new Store(), host = {}, seed, renderer = makeRenderer(), audio = makeAudio() } = {}) {
     this.host = { copy: nothing, link: () => 'https://ghostline.example/', setUrl: nothing, buzz: nothing, ...host };
     this.store = store; this.ui = new Ui(); this.input = new Input(); this.renderer = renderer; this.audio = audio;
-    this.news = new News(); this.coach = new Coach(store);
+    this.news = new News(); this.threat = new Threat(); this.coach = new Coach(store);
     seed ??= nextSeed(store.get('recent')); this.mission = { seed, difficulty: snapDifficulty(store.get('difficulty')) };
     this.screen = 'title'; this.screenT = 0; this.under = []; this.run = null; this.attract = null; this.stale = 0; this.veil = 1; this.veilTo = 0;
     this.typed = ''; this.typedBad = false; this.copied = 0; this.speed = 1; this.sight = false; this.agentId = AGENTS[0].id; this.tool = 0; this.map = false; this.mapT = 0;
@@ -59,7 +60,7 @@ export class App {
   same() { const l = this.level, m = this.mission; return l && l.seed === m.seed && l.difficulty === m.difficulty ? l : null; }
   start(watch = false) {
     this.run = new Run(this.mission, { level: this.same(), driver: watch ? this.makeAgent() : null });
-    this.attract = null; this.under.length = 0; this.go('play'); this.news.clear(); this.coach.reset(); this.speed = 1; this.sight = false; this.follow = -1; this.tool = 0; this.map = false; this.ending = 0; this.result = null; this.hurt = 0; this.stop = 0; this.goalKey = ''; this.goalT = 9; this.wasWatching = watch;
+    this.attract = null; this.under.length = 0; this.go('play'); this.news.clear(); this.threat.clear(); this.coach.reset(); this.speed = 1; this.sight = false; this.follow = -1; this.tool = 0; this.map = false; this.ending = 0; this.result = null; this.hurt = 0; this.stop = 0; this.goalKey = ''; this.goalT = 9; this.wasWatching = watch;
     this.veil = 0; this.show(this.run); this.met();
     this.audio.start(this.run.level); this.host.setUrl(`?b=${missionCode(this.mission)}${watch ? '&watch=1' : ''}`);
   }
@@ -163,7 +164,7 @@ export class App {
     const k = Math.min(1, l / 170) / l; return { x: dx * k, y: dy * k };
   }
   react(events) {
-    const h = (this.hud = readHud(this.run.sim)); this.news.read(events, h); this.renderer.ingest(events, this.run.sim); this.audio.ingest(events, this.followed || this.run.sim.player);
+    const h = (this.hud = readHud(this.run.sim)); this.news.read(events, h); this.threat.read(events); this.renderer.ingest(events, this.run.sim); this.audio.ingest(events, this.followed || this.run.sim.player);
     for (const e of events) {
       if (e.type === 'spot' && !this.ui.still) this.stop = Math.max(this.stop, 0.07);
       if (e.type === 'hit') { this.hurt = 1; if (!this.ui.still) this.stop = Math.max(this.stop, 0.09); this.host.buzz(60); }
@@ -204,6 +205,8 @@ export class App {
     const who = this.playing ? this.followed : null; if (who) { opts.focus = { x: who.x, y: who.y - 14, zoom: 1 }; opts.sight = opts.title = true; opts.prompt = false; }
     this.show(run); const up = this.ready; this.renderer.update(up ? world : dt, run.shown, opts); this.renderer.draw(ctx, W, H, run.shown, opts);
     if (up && this.sight && this.watching && !this.ending) this.drawSight(ctx, W, H, opts.insets);
+    const i = opts.insets, place = (x, y) => { const c = this.renderer.camera, z = c.zoom; return { x: (W + i.left - i.right) / 2 + (x - c.x) * z, y: (H + i.top - i.bottom) / 2 + (y - c.y) * z }; }; place.zoom = this.renderer.camera?.zoom || 1;
+    const danger = this.playing && up && !this.ending; if (danger) this.threat.world(ctx, run.shown, place, world);
     if (this.playing && up) this.audio.update(dt, who ? Object.create(run.sim, { player: { value: { ...run.sim.player, x: who.x, y: who.y } } }) : run.sim); // you hear from where you look
     ui.begin(ctx, W, H, scale);
     if (!up && !onTitle) this.loading(ui, run.level);
@@ -213,7 +216,7 @@ export class App {
       if (!this.ending) {
         const base = ui.h; if (this.watching) ui.h -= 25; drawHud(ui, h, o); ui.h = base;
         if (ui.device === 'touch' && !this.watching) drawTouch(ui, h, o, this.input); else if (ui.device === 'touch') corner(ui);
-        this.news.draw(ui, ui.tall ? 62 : 8); if (!this.watching && !h.tip) this.coach.draw(ui, ui.h - (ui.device === 'touch' ? 122 : 58));
+        this.threat.draw(ui, run.shown, place); this.news.draw(ui, ui.tall ? 62 : 8); if (!this.watching && !h.tip && !(this.threat.t < 0.9)) this.coach.draw(ui, ui.h - (ui.device === 'touch' ? 122 : 58));
         if (this.map) mapScreen(ui, this); if (this.watching) watchBar(ui, this);
       } else { const k = Math.min(1, this.ending * 4); ui.rect(0, 0, ui.w, 18 * k, INK.night); ui.rect(0, ui.h - 18 * k, ui.w, 18 * k, INK.night); }
     } else {
