@@ -61,7 +61,7 @@ export class Coach {
     const { sim } = run, p = sim.player, c = this.c;
     c.h = h; c.dist = run.stats.dist; if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true;
     c.near = Infinity; c.swing = sim.actors.some((a) => a.attack && a.attackIn > 0 && Math.hypot(a.x - p.x, a.y - p.y) < a.attackReach); for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true;
-    c.hide = run.level.props.some((q) => q.hide && Math.hypot(q.x - p.x, q.y - p.y) < 110);
+    c.hide = run.sim.hides.some((q) => !(q.blown > run.sim.tick) && Math.hypot(q.x - p.x, q.y - p.y) < 110);
     if (c.swing && this.now?.id !== 'dash' && !this.store.seen('dash')) { this.now = LESSONS.find((l) => l.id === 'dash'); this.t = 0; } // this one cannot wait
     if (this.now) {
       this.t += dt;
