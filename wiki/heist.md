@@ -54,7 +54,8 @@ fault, cleaning, a delivery or a late shift. The seed picks the style unless you
 
 ## Links
 
-- `/?b=3.0-00005A` opens one building at one difficulty. Add `&watch=1` to watch an agent there.
+- `/?b=3.0-00005A` opens one building at one difficulty. Add `&watch=1` to watch an agent there,
+  and `&fps=1` to see how smooth it runs (also in `ghostline.frames`; `ghostline.meter.clear()` starts over).
 - Links made for the earlier studio (`map`, `level`, `seed`, `mode`, `layout`, `embed`, `autoplay`, `debug`) open it at `classic.html`,
   where the released policy and the benchmark layouts still run.
 

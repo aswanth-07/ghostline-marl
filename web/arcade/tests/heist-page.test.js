@@ -23,6 +23,11 @@ test('the built page starts, plays, pauses and shares', () => {
   const old = browser({ search: '?seed=9&mode=x' }); script.runInContext(old.g); assert.deepEqual(old.moved, ['classic.html?seed=9&mode=x']);
 });
 
+test('the smoothness readout is off unless the address asks for it', () => {
+  const b = browser({ search: '?b=3.0-ABC' }); script.runInContext(b.g); b.run(1); assert.equal(b.g.ghostline.frames, undefined); assert.equal(b.ids.stage.kids.length, 0);
+  const m = browser({ search: '?b=3.0-ABC&fps=1' }); script.runInContext(m.g); m.run(2); const r = m.g.ghostline.frames; assert.ok(Math.abs(r.fps - 60) < 0.2, `${r.fps}`); assert.equal(r.gap.worst, 16.7); assert.equal(r.late, 0); assert.match(m.ids.stage.kids[0].textContent, /60 fps over \d+ frames, 0 late/);
+});
+
 test('the built page never sends a canvas a number that is not one', () => {
   const b = browser({ search: '?b=3.0-ABC&watch=1' }); script.runInContext(b.g); b.run(0.5); b.settle(); b.run(12); assert.ok(b.g.ghostline.ready); assert.deepEqual(b.bad, []);
 });
