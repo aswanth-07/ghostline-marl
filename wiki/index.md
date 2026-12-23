@@ -47,6 +47,8 @@ name without touching the fingerprinted bytes, and reports the old label as
 
 - `implementation.md`: simulation, generator, presentation, and the public
   contract.
+- `heist.md`: the browser game on the site's front page, its rules, code and
+  training environment.
 - `training.md`: teacher, imitation lineage, seed namespaces, and evaluation.
 - `setup.md`: install, play, verify, train, record, and package.
 - `assets.md`: visual and audio workflow, with authorship disclosure.

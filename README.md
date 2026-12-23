@@ -25,13 +25,13 @@ Ghostline is a single-player pixel-art stealth game set in procedurally generate
 | `Space` | Use the disruption pulse, available from Level 2 |
 | `Esc` | Pause |
 
-The browser release supports portrait and landscape play with a fixed on-screen stick and labeled Dash and Pulse buttons, plus focus-free keyboard play (`WASD` or arrows, `Shift`, `Space`/`E`) and scroll-wheel tactical zoom on desktop. The local game also supports remappable controls, contrast options, reduced motion, sound captions, and an optional timer assist.
+### In the browser
 
-The browser release adds a heist mode, Tactical. Every sector is its own irregular building, from twin towers with skybridges to the octagonal vault of Ghostline Core. Link every access key in any order. The last key opens the central vault and wakes the building, so plan your way out before you take it. Every building has two separate escapes. Play starts a six-sector campaign at Skyline Offices, and any other seed builds a new version of a sector's building. Watch AI opens Ghostline Core, the hardest one, where the released policy takes about 152 seconds. The v1 Benchmark switch keeps the original game and its recorded times.
+The [browser game](https://ghostline-rho.vercel.app) is a heist of its own. Take the keys, open the vault and get out of a building where people are at work: they fetch coffee, gossip, walk the dog, and notice when something is out of place. Buildings have curved wings, courtyards and air ducts instead of tiles, and every seed deals another one in one of six styles. A single slider sets the difficulty anywhere from 1.0 to 6.0.
 
-The 5.8 MB policy downloads only when you request AI play or AI Ghost Racing; human play starts without it. The Neural Policy Inspector displays the live 15×15 local tensor (with channel filters), 24-ray LiDAR overlay (`V`), strict Agent Sight Only mode (`O`), 36-action probability compass, rolling Critic value trajectory, 384-unit GRU hidden activations, and active masked entity slots. During manual play, AI Ghost (`G`) races a translucent hologram of the trained policy on the identical facility seed. Research & Benchmarks (`/#research`) documents the network architecture, 3,000-episode held-out results, and limitations. Agent Lab provides the local inspection view.
+Play with a keyboard and mouse, a gamepad or a touch screen. Or watch an agent play, look over the shoulder of anyone in the building, and take over whenever you like. [The heist](wiki/heist.md) explains the controls, the rules and the code.
 
-Press Take Control (or `T`) to finish an AI run yourself, or hand your mission to the policy. Mixed runs are labeled Mixed Run (`hybrid`) and excluded from personal bests and human/AI comparisons. Only a complete, successful human run on an identical level and seed receives a direct comparison with a recorded AI reference. Share Mission copies or shares a link to that exact facility.
+The earlier browser studio, with the released neural policy, its live inspector and the six recorded benchmark missions, is still there at `/classic.html`. Links made for it keep working.
 
 ## Six security levels
 
@@ -88,7 +88,8 @@ The policy receives structured versions of information shown through the player'
 | [Environment](src/ghostline/env_v1.py) | Provides the public `GhostlineEnv-v1` Gymnasium interface |
 | [Model](src/ghostline/model.py) | Combines a local-grid convolution, masked entity attention, and a 384-unit gated recurrent unit |
 | [Presentation](src/ghostline/presentation.py) and [app](src/ghostline/app.py) | Draws the game and handles controls, progression, menus, and Agent Lab |
-| [Browser arcade](web/arcade/) | Runs a JavaScript port of the rules, observations and policy in the page, checked against the Python package, with a pixel-art renderer and synthesised sound |
+| [Heist](web/arcade/src/heist/) | The browser game: its own buildings, rules, art, sound and training environment |
+| [Browser studio](web/arcade/) | Runs a JavaScript port of the rules, observations and policy in the page, checked against the Python package, with a pixel-art renderer and synthesised sound |
 | [Benchmarks](benchmarks/) | Stores episode records, training history, export parity results, and the final-test ledger |
 
 The design follows four release constraints:
@@ -136,6 +137,7 @@ Historical APIs and evidence use the field name `tier` for the level number. The
 
 - [Architecture](wiki/implementation.md): simulation boundaries and the observation contract
 - [Training and evaluation](wiki/training.md): data collection, rejected experiments, and evidence
+- [The heist](wiki/heist.md): the browser game, its controls, rules and code
 - [Browser deployment](wiki/web-deployment.md): the browser arcade, how its port is verified, and the classic Pygbag build
 - [Contributing](CONTRIBUTING.md): bug reports, development setup, and compatibility requirements
 - [Changelog](CHANGELOG.md): release history

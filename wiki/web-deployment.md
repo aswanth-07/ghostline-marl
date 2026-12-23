@@ -1,6 +1,8 @@
 # Web and Vercel deployment
 
-Ghostline's website target is the static browser studio in `web/arcade`: a dependency-free JavaScript build that runs the released rules and policy entirely in the page. Its initial interface is under 200 KiB (about 193 KiB counting gzip-compressed HTML, JavaScript, and CSS plus the self-hosted Manrope and JetBrains Mono variable fonts). The build rejects an interface above 200 KiB and parses both output bundles before writing. Cleaned release sprite atlases load asynchronously with content-hashed immutable URLs. The earlier Pygbag build remains available locally and is described at the end of this page.
+The site is one static build of `web/arcade` with two pages. `index.html` is [the heist](heist.md), the game people land on. `classic.html` is the earlier browser studio with the released rules and policy, described below. An address made for the studio (`map`, `level`, `seed`, `mode`, `layout`, `embed`, `autoplay` or `debug` in the query) is sent on to `classic.html`. The heist may weigh 256 KiB gzip at first load and fetches its sound at the first press; the studio keeps its 200 KiB limit. Nothing of the studio, the policy included, loads with the heist.
+
+The browser studio in `web/arcade` is a dependency-free JavaScript build that runs the released rules and policy entirely in the page. Its initial interface is under 200 KiB (about 193 KiB counting gzip-compressed HTML, JavaScript, and CSS plus the self-hosted Manrope and JetBrains Mono variable fonts). The build rejects an interface above 200 KiB and parses both output bundles before writing. Cleaned release sprite atlases load asynchronously with content-hashed immutable URLs. The earlier Pygbag build remains available locally and is described at the end of this page.
 
 ## Browser studio (`web/arcade`)
 
@@ -102,6 +104,8 @@ How the AI works is addressable at `/#research`. It presents the held-out result
 - Campaign clears count only signature heists. Custom seeds, v1 runs and earlier Tactical layouts keep separate records (`heist-2`, `heist-2-custom`, `heist-1`, `v1`) and are never compared with each other. A sector cleared on an earlier layout stays cleared in the campaign.
 
 ### Links and embedding
+
+These open the studio, from `/` as well as from `/classic.html`.
 
 - `/?map=cryo&mode=watch` opens a sector directly; `mode=play` starts the player on it. Sector ids are `skyline`, `neon`, `greenhouse`, `cryo`, `foundry` and `core`.
 - `/?level=4&seed=123456&mode=play` opens any generated contract.
