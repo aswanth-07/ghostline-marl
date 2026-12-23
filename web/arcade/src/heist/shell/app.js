@@ -54,7 +54,7 @@ export class App {
   // ------------------------------------------------------------- the runs
   // A new building is painted over the next frames; the same one again is there at once.
   show(run) { if (run && this.shownRun !== run) { this.shownRun = run; this.level = run.level; this.renderer.setLevel(run.level, run.sim); } }
-  get ready() { return this.shownRun !== null && this.renderer.ready !== false; }
+  get ready() { return this.shownRun !== null && this.renderer.ready !== false && this.run?.driver?.ready !== false; } // the building is painted, and the agent has arrived
   makeAgent() { const a = new Agent(this.agentId); const { name, trained } = AGENTS.find((x) => x.id === this.agentId); a.label = name; a.sort = trained ? 'Trained agent' : 'Scripted agent'; return a; }
   // The building already on screen, when it is the one asked for: the one behind the title is the one you get.
   same() { const l = this.level, m = this.mission; return l && l.seed === m.seed && l.difficulty === m.difficulty ? l : null; }
@@ -198,6 +198,7 @@ export class App {
     this.copied = Math.max(0, this.copied - dt); this.goalT += dt; this.hurt = Math.max(0, this.hurt - dt * 2.4);
     for (const s of this.input.poll(pads, dt, this.menu)) { this.audio.unlock(); this.step(s); }
     if (this.input.pad.on && this.input.device === 'pad') ui.device = 'pad'; if (this.input.device === 'touch') ui.device = 'touch';
+    if (this.watching && this.run.driver.lost) { this.run.takeOver(); this.news.say('The agent could not be fetched. Your turn.', INK.gold, 5); }
     const world = this.screen === 'play' ? (this.ready ? this.play(dt) : 0) : this.run ? 0 : this.idle(dt), run = this.run || this.attract, scale = uiScale(W / dpr, H / dpr, dpr);
     this.veil += Math.max(-dt * 3.2, Math.min(dt * 7, this.veilTo - this.veil)); if (ui.still && this.veil < 0.6) this.veil = Math.min(this.veil, this.veilTo);
     const tall = H > W * 1.05, onTitle = !this.run, bar = this.watching && this.playing ? 25 * scale : 0;

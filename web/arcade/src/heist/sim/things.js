@@ -33,8 +33,10 @@ function stepShots(sim) {
   const p = sim.player; for (let i = sim.shots.length - 1; i >= 0; i--) {
     const s = sim.shots[i]; let gone = ++s.t > 42; for (let k = 0; k < 2 && !gone; k++) {
       const x = s.x + s.vx / 120, y = s.y + s.vy / 120; if (!sim.world.clear(s.x, s.y, x, y, sim.shut)) { gone = true; sim.emit('clink', s.x, s.y, -1, 0.15); break; } s.x = x; s.y = y;
-      const d = Math.hypot(p.x - x, p.y - y); if (d < 13 && !p.hidden) { if (p.ghost > 0 || !zap(sim, s.by)) { if (!s.near) { if (p.ghost > 0) sim.slip(s); s.near = true; sim.stats.dodges++; sim.nearMiss(s, 'dodge'); } } else gone = true; } else if (d < 26 && !s.near && !p.hidden) { s.near = true; sim.nearMiss(s, 'dodge'); }
-    } if (gone) sim.shots.splice(i, 1);
+      if (s.past || p.hidden) continue; const d = Math.hypot(p.x - x, p.y - y);
+      if (d < 13) { if (p.ghost > 0) { s.past = true; sim.stats.dodges++; sim.slip(s); } else if (zap(sim, s.by)) { s.past = gone = true; } else s.past = true; } // through you once is through you for good
+      else if (d < s.low) s.low = d; else if (s.low < 26 && d > s.low + 3) { s.past = true; sim.stats.dodges++; sim.nearMiss(s, 'dodge'); } // it is only a miss once it has gone by
+    } if (gone) { if (!s.past && s.low < 26 && !p.hidden) sim.nearMiss(s, 'dodge'); sim.shots.splice(i, 1); }
   }
 }
 export function stepThings(sim) {
@@ -73,6 +75,13 @@ export function take(sim, id) {
     for (const e of sim.exits) { e.open = far[e.id] >= least; if (e.open) sim.emit('exit_open', e.x, e.y, e.id, 0.5); }
     sim.lockdown(sim.alarm.phase >= 2 || sim.vault.called || sim.stats.spotted + sim.stats.screams > 0 ? Math.min(2.5, sim.T.grace) : sim.T.grace);
   }
+}
+
+// Light fingers. A guard without a radio cannot call for help, and does not answer when somebody checks.
+export function lift(sim, id) {
+  const a = sim.actors[id], what = a.pocket, p = sim.player; if (!what) return; a.pocket = null; sim.stats.lifts++; sim.tally('fingers', 40);
+  a.robX = a.x; a.robY = a.y; a.missAt = sim.tick + secs(sim.range(20, 45)); if (what === 'radio') a.mute = true; else p.tools[what]++;
+  sim.emit('loot', a.x, a.y, a.id, 0.12, what === 'radio' ? 'Their radio. No calling for help now.' : what === 'coin' ? 'A coin from their pocket.' : 'Their phone. It rings where you throw it.');
 }
 
 // ----------------------------------------------------------------- people

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { dirOf } from '../src/heist/art/actors.js';
 import { THEME_IDS as THEMES } from '../src/heist/art/themes.js';
 import { EVENTS } from '../src/heist/contract.js';
 import { generateLevel } from '../src/heist/level/index.js';
@@ -101,9 +102,37 @@ test('somebody knocked out falls, lies, is hauled by the shoulders and sits up d
   p.carrying = null; a.dragged = false; p.x += 4000; const was = r.walk.get(a.id).lies.at; a.upAt = sim.tick; step(12); assert.equal(pose(), 'down'); assert.equal(r.walk.get(a.id).lies.at, was, 'no spinning on the floor'); step(34); assert.equal(a.mode, 'wake'); assert.equal(pose(), 'daze');
 });
 
+test('a dog sleeps curled up with its face in view, a frightened cleaner hides their head, and a dog at heel still sits', () => {
+  const { level, sim } = start(3, 3, 'skyline'), r = new HeistRenderer({ createCanvas }); r.setLevel(level, sim); const as = (kind, mode, id = 2) => r.stance({ id, kind, mode, pose: 'sit', facing: 1, mood: 'calm' }, false, {}, sim);
+  for (let id = 0; id < 9; id++) { const [pose, look] = as('hound', 'sleep', id); assert.equal(pose, 'nap'); assert.ok(dirOf(look) >= 9 && dirOf(look) <= 12); }
+  assert.equal(as('hound', 'routine')[0], 'sit'); assert.equal(as('cleaner', 'cower')[0], 'cower'); assert.equal(as('worker', 'routine')[0], 'sit');
+});
+
 test('the words over a thing step aside while a blow is coming, and the progress stays', () => {
   const { level, sim } = start(3, 3, 'skyline'), r = new HeistRenderer({ createCanvas }); r.setLevel(level, sim);
   const p = { x: 100, y: 100, vx: 0, vy: 0, hold: 0.4, prompt: { kind: 'vault', id: 1, x: 110, y: 90, need: 3 } }, calm = r.marks.ask(r, p, {}, 0, 0); assert.ok(calm.word);
   r.blows.closing = blowOf(guard()); const tense = r.marks.ask(r, p, {}, 0, 0); assert.equal(tense.word, undefined); assert.equal(tense.hold, 0.4); assert.ok(tense.y > p.y - 20, 'under the feet');
   r.update(1 / 60, sim, {}); assert.equal(r.blows.closing, null, 'forgotten once the blow has gone');
+});
+
+test('no speech stands on the runner or on the warning of a blow, and it is nearly always still said', () => {
+  const { level, sim } = start(4, 5, 'skyline'), r = new HeistRenderer({ createCanvas }), p = sim.player, men = sim.actors.filter((a) => a.kind === 'guard').slice(0, 3); r.setLevel(level, sim);
+  const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h, SAY = ['Stop right there!', 'Got you!', 'Over here, by the vault!', 'Nowhere left to run!']; let said = 0, asked = 0;
+  for (const a of sim.actors) { a.gone = !men.includes(a); a.say = ''; }
+  for (let n = 0; n < 48; n++) {
+    men.forEach((a, i) => { const f = (n * Math.PI) / 8 + i * 2.1, d = 30 + (n % 5) * 8; Object.assign(a, { x: p.x + Math.cos(f) * d, y: p.y + Math.sin(f) * d, facing: f + Math.PI, pose: i ? 'run' : 'windup', mode: 'strike', mood: 'hunting', awareness: 1, attack: i ? null : ['swing', 'lunge', 'aim'][n % 3], attackIn: 0.3, attackFor: 0.5, say: i > n % 3 ? '' : SAY[(n + i) % 4] }); });
+    for (let k = 0; k < 6; k++) { r.update(1 / 60, sim, {}); r.camera.x = p.x; r.camera.y = p.y; r.draw(screen, 1280, 720, sim, { zoom: 2 }); }
+    const c = r.marks, X = c.at.X, Y = c.at.Y, me = { x: p.x - X - 9, y: p.y - Y - 42, w: 18, h: 44 }; asked += men.filter((a) => a.say).length; said += c.said.length;
+    for (const v of c.said) {
+      assert.ok(!over(v, me), `words over the runner, turn ${n}`);
+      for (const a of men) { const q = blowOf(a); if (q) for (let u = 14; u < q.reach; u += 10) assert.ok(!over(v, { x: a.x + Math.cos(a.facing) * u - X - 3, y: a.y + Math.sin(a.facing) * u - Y - 3, w: 6, h: 6 }), `words over a ${q.kind}, turn ${n}`); }
+    }
+  }
+  assert.ok(said > asked * 0.9, `only ${said} of ${asked} said`);
+});
+
+test('the key to press never covers the runner, from any side of the vault', () => {
+  const { level, sim } = start(4, 5, 'skyline'), r = new HeistRenderer({ createCanvas }), p = sim.player, v = sim.objectives.find((o) => o.kind === 'vault'); r.setLevel(level, sim); for (const a of sim.actors) a.gone = true;
+  for (let n = 0; n < 24; n++) for (const d of [12, 26, 40]) { const f = (n * Math.PI) / 12; p.x = v.x + Math.cos(f) * d; p.y = v.y + Math.sin(f) * d; p.prompt = { kind: 'vault', id: v.id ?? 0, x: v.x, y: v.y, need: 5 }; p.hold = 0.4; r.update(1 / 60, sim, {}); r.camera.x = p.x; r.camera.y = p.y; r.draw(screen, 1280, 720, sim, { zoom: 2 });
+    const c = r.marks, q = c.taken[0], x = p.x - c.at.X, y = p.y - c.at.Y; assert.ok(q.word, 'no prompt'); assert.ok(q.x > x + 9 || q.x + q.w < x - 9 || q.y + q.h < y - 42 || q.y > y, `over the runner from ${n}, ${d}`); }
 });

@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { browser, built } from './heist-browser.js';
+import { browser, built, late } from './heist-browser.js';
 
 const out = mkdtempSync(join(tmpdir(), 'ghostline-page-')), script = built(out); rmSync(out, { recursive: true, force: true });
 test('the built page starts, plays, pauses and shares', () => {
@@ -21,6 +21,15 @@ test('the built page starts, plays, pauses and shares', () => {
   assert.equal(b.win.fire('keydown', { code: 'KeyR', ctrlKey: true }).stopped, false, 'the browser keeps its own shortcuts');
   const w = browser({ search: '?b=2.0-ABC&watch=1', w: 390, h: 844, dpr: 3 }); script.runInContext(w.g); w.run(0.5); w.settle(); assert.ok(w.g.ghostline.watching); w.g.ghostline.finish(); w.run(0.1); w.control('Share').fire('click'); assert.equal(w.live.copied, 'https://x.test/?b=2.0-000ABC&watch=1');
   const old = browser({ search: '?seed=9&mode=x' }); script.runInContext(old.g); assert.deepEqual(old.moved, ['classic.html?seed=9&mode=x']);
+});
+
+test('the agent comes in a file of its own: the page waits for it, and does without it', () => {
+  // Slow: the runner behind the title stands still, then sets off. Nobody presses anything.
+  const [name, file] = [...late][0], slow = browser(), wait = []; slow.doc.head.append = (n) => wait.push(n); script.runInContext(slow.g); slow.run(0.1); slow.settle(); slow.run(1);
+  assert.equal(wait.length, 1); assert.equal(wait[0].src, name); const title = slow.g.ghostline.attract, p = title.sim.player, x = [p.x, p.y]; assert.deepEqual([p.x, p.y], x); assert.equal(title.driver.ready, false);
+  file.runInContext(slow.g); wait[0].onload(); slow.run(8); assert.ok(title.stats.dist > 20, 'the agent never set off');
+  // Watching waits behind the loading picture instead of showing somebody who does nothing.
+  const w = browser({ search: '?b=2.0-ABC&watch=1' }), q = []; w.doc.head.append = (n) => q.push(n); script.runInContext(w.g); w.run(3); const app = w.g.ghostline; assert.equal(app.ready, false); assert.equal(app.run.sim.tick, 0); file.runInContext(w.g); q[0].onload(); w.settle(); w.run(1); assert.ok(app.run.sim.tick > 30); assert.ok(app.watching);
 });
 
 test('the smoothness readout is off unless the address asks for it', () => {
@@ -57,4 +66,9 @@ test('on the built page a guard who sees you comes, swings and hits, and darts c
   let shot = null; for (let i = 0; i < 60 && !shot && !sim.done; i++) { p.health = 3; p.safe = p.slow = 0; const a = face(170); if (a) { a.armed = true; a.shotAt = 0; } for (let k = 0; k < 80 && !shot && !sim.done; k++) { b.run(1 / 60); shot = sim.shots.find((s) => s.t > 3) || null; } }
   assert.ok(shot, 'nobody ever fired'); const ctx = b.ids.screen.getContext('2d'), look = () => { r.draw(ctx, W, H, sim, {}); return ctx.getImageData(0, 0, W, H).data; }, one = look(); sim.shots.length = 0; const two = look(), c = r.camera, X = (shot.x - c.x) * c.zoom + W / 2, Y = (shot.y - shot.z - c.y) * c.zoom + H / 2; let n = 0;
   for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const k = (Math.round(Y + j) * W + Math.round(X + i)) * 4; if (one[k] - two[k] + one[k + 1] - two[k + 1] + one[k + 2] - two[k + 2] > 60) n++; } assert.ok(n > 12, `the dart changes only ${n} dots`);
+});
+
+test('when the agent cannot be fetched, the run is yours instead of stuck', async () => {
+  const w = browser({ search: '?b=2.0-ABC&watch=1' }); w.doc.head.append = (n) => n.onerror(new Error('offline')); script.runInContext(w.g); await new Promise((r) => { setTimeout(r, 5); });
+  w.run(0.2); w.settle(); w.run(0.5); const app = w.g.ghostline; assert.equal(app.watching, false); assert.equal(app.screen, 'play'); assert.ok(app.run.sim.tick > 5);
 });

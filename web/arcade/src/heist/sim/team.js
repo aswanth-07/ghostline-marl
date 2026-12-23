@@ -16,7 +16,7 @@ export const jammed = (sim, x, y) => !!sim.jam && sim.jam.until > sim.tick && Ma
 const idle = (a) => (a.kind === 'guard' || a.kind === 'captain') && !a.down && !a.gone && (a.mode === 'routine' || a.mode === 'chat' || a.mode === 'sleep' || a.mode === 'notice' || a.mode === 'inspect' || a.mode === 'fix' || a.mode === 'hold');
 
 export function report(sim, r) {
-  const by = r.by >= 0 ? sim.actors[r.by] : null; if (by && jammed(sim, by.x, by.y)) return false;
+  const by = r.by >= 0 ? sim.actors[r.by] : null; if (by && (by.mute || jammed(sim, by.x, by.y))) return false;
   const last = sim.lastReport; if (last && sim.tick - last.tick < 150 && last.kind === r.kind && Math.hypot(last.x - r.x, last.y - r.y) < 160) return true;
   if (last && r.kind === 'seen' && last.kind === 'seen' && sim.tick - last.tick < 480 && Math.hypot(last.x - r.x, last.y - r.y) < 280) { last.x = r.x; last.y = r.y; sim.alarm.quiet = 0; belief(sim, r.x, r.y); return true; } // everyone knows already
   const T = sim.T, room = roomOf(sim, r.x, r.y); sim.lastReport = { ...r, room, tick: sim.tick }; sim.radioAt = sim.tick; sim.stats.reports++;
@@ -24,17 +24,20 @@ export function report(sim, r) {
   sim.emit('radio', by ? by.x : r.x, by ? by.y : r.y, r.by, 0.5);
   if (r.kind === 'vault') { sim.lockdown(sim.T.grace * 0.15); }
   // One odd thing is odd. The same kind of thing twice is somebody.
-  const soft = r.kind === 'odd' || r.kind === 'shake' || r.kind === 'told' || (sim.alarm.phase === 0 && (r.kind === 'camera' || r.kind === 'running')) || (r.kind === 'theft' && (++sim.thefts < 2 || (sim.thefts < 4 && !sim.stats.spotted)));
-  raiseAlarm(sim, soft ? 1 : 2, r.x, r.y); sim.alarm.quiet = 0;
+  // A gap where a key used to be is old news: it puts people on their guard, and somebody by what is left, but it is not a sighting.
+  const cold = r.kind === 'theft' && sim.tick - sim.seenAt > secs(20), was = sim.alarm.quiet;
+  if (r.kind === 'theft') { sim.thefts++; for (const e of sim.evidence) if (e.kind === 'gone' && Math.hypot(e.x - r.x, e.y - r.y) < 60) e.known = -1; } // and one call tells everybody
+  const soft = cold || r.kind === 'odd' || r.kind === 'shake' || r.kind === 'told' || (sim.alarm.phase === 0 && (r.kind === 'camera' || r.kind === 'running')) || (r.kind === 'theft' && sim.thefts < 2);
+  raiseAlarm(sim, soft ? 1 : 2, r.x, r.y); if (cold && sim.alarm.phase === 2) sim.alarm.quiet = was;
   if (r.kind !== 'odd') belief(sim, r.x + r.vx, r.y + r.vy);
   const team = [];
   for (const a of sim.actors) {
-    if (!RADIO[a.kind] || a.down || a.gone || a === by || jammed(sim, a.x, a.y)) continue;
+    if (!RADIO[a.kind] || a.mute || a.down || a.gone || a === by || jammed(sim, a.x, a.y)) continue;
     a.nerves = Math.max(a.nerves, r.kind === 'odd' ? 0.4 : 0.7); if (!a.sees && r.sure >= a.sure * 0.7) believe(sim, a, r.x, r.y, r.vx, r.vy, r.sure * 0.8, 'radio');
     if (idle(a) && (a.kind === 'guard' || sim.T.d > 4.5)) team.push(a);
   }
   team.sort((p, q) => Math.hypot(p.x - r.x, p.y - r.y) - Math.hypot(q.x - r.x, q.y - r.y) || p.id - q.id);
-  if (sim.alarm.phase === 2 && r.kind !== 'odd') cover(sim, team, !!by && by.kind === 'guard' && by.sees);
+  if ((sim.alarm.phase === 2 && r.kind !== 'odd') || (cold && sim.thefts > 1)) cover(sim, team, !!by && by.kind === 'guard' && by.sees);
   const n = Math.min(team.length, Math.max(1, Math.floor(T.responders * (r.kind === 'odd' ? 0.45 : r.kind === 'camera' ? 0.7 : 1) + sim.rand())));
   for (let i = 0; i < n; i++) {
     const a = team[i], spread = i === 0 ? 0 : 60 + 30 * i;
@@ -122,7 +125,7 @@ export function corner(sim, a) { const p = sim.player; let best = { x: a.x, y: a
 // "Frank, check in." Silence travels fast.
 function rollCall(sim) {
   if (sim.roll) { const r = sim.roll, b = sim.actors[r.who], c = sim.actors[r.by]; if (sim.tick < r.until) return; sim.roll = null; if (!c || c.down) return;
-    if (b.down || jammed(sim, b.x, b.y)) { sim.say(c, 'roll_silent', { name: b.name }, true); const f = openNear(sim, b.x, b.y, 0, 110); sim.stats.missed++; c.fx = f.x; c.fy = f.y; sim.report({ kind: 'odd', x: f.x, y: f.y, vx: 0, vy: 0, sure: 0.5, by: c.id }); } else { sim.say(b, 'roll_ok'); sim.emit('radio', b.x, b.y, b.id, 0.2); } return; }
+    if (b.down || b.mute || jammed(sim, b.x, b.y)) { sim.say(c, 'roll_silent', { name: b.name }, true); const f = openNear(sim, b.x, b.y, 0, 110); sim.stats.missed++; c.fx = f.x; c.fy = f.y; sim.report({ kind: 'odd', x: f.x, y: f.y, vx: 0, vy: 0, sure: 0.5, by: c.id }); } else { sim.say(b, 'roll_ok'); sim.emit('radio', b.x, b.y, b.id, 0.2); } return; }
   if (!sim.rollAt || sim.tick < sim.rollAt || sim.alarm.phase > 1) return; sim.rollAt = sim.tick + secs(sim.T.rollCall);
   const c = sim.actors.find((a) => a.kind === 'captain' && !a.down && !a.gone && a.mode === 'routine'), team = sim.actors.filter((a) => (a.kind === 'guard' || a.kind === 'sentry') && !a.gone && (a.down || a.mode === 'routine' || a.mode === 'chat')); if (!c || !team.length || jammed(sim, c.x, c.y)) return;
   const b = team[(sim.stats.rolls++) % team.length]; sim.say(c, 'roll_call', { name: b.name }, true); sim.emit('radio', c.x, c.y, c.id, 0.3); sim.roll = { who: b.id, by: c.id, until: sim.tick + 110 };

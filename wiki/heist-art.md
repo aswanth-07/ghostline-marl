@@ -51,6 +51,12 @@ On the body, where each kind has its own wind-up. And as a ring that closes on t
 A dart in flight has a blue tail and a shadow. Blue is for being slowed, red is for losing a heart. A new kind of blow needs one line in `KINDS`, and a test fails without it.
 
 **Nobody lies standing up.** Somebody knocked out falls over backwards and stays as they fell: `tip` in a pose turns the whole puppet over, light and all, so one lying pose serves every direction and every build. They are hauled head first and sit up holding their head.
+
+**People use the furniture.** Somebody resting is drawn on the seat (`SEATS` in `render/index.js` says where each kind is sat on) while the game keeps them standing beside it, so nothing about play changes.
+
+**Nothing covers what matters.** Speech, prompts and marks look for a free place in a fixed order, and none may stand on the runner or on the mark of a coming blow. If there is no room, words give way.
+
+**The vault shows its nerves.** A half-round dial climbs from green to red while it is forced and flashes once it has called for help.
 **A duct is cut open.** The runner crawls in a lit strip of tin over a dark building, and sees only what the far grating shows.
 
 ## Six buildings

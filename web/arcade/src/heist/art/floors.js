@@ -100,7 +100,7 @@ const pale = (c, F) => { // ivory sheets, with lines of light that keep the shap
 // name -> [ramp, painter, own light]. The maps may use any of these for `room.floor`.
 export const FLOORS = {
   void: ['metal', concrete], sand: ['sand', sand], deck: ['wood', deck], brick: ['brick', bricks], grass: ['grass', grass], neon: ['metal', discs, 0.34], dark: ['metal', gloss, 0.16], stage: ['wood', stage], plate: ['metal', riveted], glass: ['tile', pale, 0.14],
-  marble: ['stone', marble], parquet: ['wood', parquet], wood: ['wood', boards], carpet: ['cloth', carpet], checker: ['tile', checker], tile: ['tile', tiles], grate: ['metal', grate], brass: ['brass', inlay],
-  concrete: ['stone', concrete], terrazzo: ['tile', terrazzo], moss: ['stone', moss], soil: ['soil', soil], ice: ['stone', ice], hazard: ['stone', hazard], hex: ['metal', (c) => { const q = hexes(c, 15); return q.edge < 0.9 ? 1 : step(0.28 + q.id * 0.36, c.x, c.y); }], steel: ['metal', plates], stone: ['stone', paving], paving: ['stone', paving], planks: ['wood', boards], rubber: ['metal', rubber],
+  marble: ['stone', marble], parquet: ['wood', parquet], carpet: ['cloth', carpet], checker: ['tile', checker], tile: ['tile', tiles], grate: ['metal', grate], brass: ['brass', inlay],
+  concrete: ['stone', concrete], terrazzo: ['tile', terrazzo], moss: ['stone', moss], soil: ['soil', soil], ice: ['stone', ice], hazard: ['stone', hazard], steel: ['metal', plates], paving: ['stone', paving], planks: ['wood', boards], rubber: ['metal', rubber],
 };
 export const floorOf = (kind) => FLOORS[kind] || FLOORS.concrete;

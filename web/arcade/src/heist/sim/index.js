@@ -28,7 +28,7 @@ export class HeistSim {
     this.scale = Math.min(1.9, Math.max(0.7, Math.sqrt(this.world.area / AREA)));
     this.tick = 0; this.time = 0; this.score = 0; this.done = false; this.outcome = null; this.events = []; this.pool = []; this.top = 0;
     this.nav = Uint8Array.from(this.world.open); this.navKey = 0;
-    this.stats = { spotted: 0, screams: 0, notices: 0, reports: 0, told: 0, escapes: 0, dodges: 0, bursts: 0, hits: 0, hides: 0, vents: 0, takedowns: 0, dashes: 0, tools: 0, nearMisses: 0, cameraLocks: 0, blows: 0, slips: 0, zaps: 0, mends: 0, rolls: 0, missed: 0, seenTicks: 0, huntTicks: 0 };
+    this.stats = { spotted: 0, screams: 0, notices: 0, reports: 0, told: 0, escapes: 0, dodges: 0, bursts: 0, hits: 0, hides: 0, vents: 0, takedowns: 0, dashes: 0, tools: 0, nearMisses: 0, cameraLocks: 0, blows: 0, slips: 0, zaps: 0, lifts: 0, mends: 0, rolls: 0, missed: 0, seenTicks: 0, huntTicks: 0 };
     this.tallies = {}; this.seenAt = -99999; this.joltAt = 0; this.racket = 0; this.racketAt = 0; this.nearAt = 0; this.intel = 0; this.launched = false; this.lineAt = {};
     this.objectives = level.objectives.map((o) => ({ ...o, taken: false, progress: 0, shake: 0, called: 0 })); this.vault = this.objectives.find((o) => o.kind === 'vault') || null;
     this.exits = level.exits.map((e) => ({ ...e, open: false })); this.goal = { keys: 0, need: this.objectives.filter((o) => o.kind === 'key').length, vault: false, exit: false, left: this.T.shift, hold: 0 };
@@ -68,7 +68,9 @@ export class HeistSim {
     if (outcome === 'escaped') { p.pose = 'cheer'; p.poseT = 0; this.tally('time', Math.round(this.goal.left)); if (!s.spotted && !s.screams && !s.cameraLocks) this.tally('ghost', 750); else if (!s.reports) this.tally('quiet', 300); if (!s.takedowns) this.tally('gentle', 200); if (p.health === 3) this.tally('untouched', 200); this.tally('level', Math.round(100 * (this.difficulty - 1))); }
   }
   tally(name, points) { this.tallies[name] = (this.tallies[name] || 0) + points; this.score += points; }
-  nearMiss(a, kind) { if (this.tick < this.nearAt) return; this.nearAt = this.tick + 150; this.stats.nearMisses++; this.emit('near_miss', a.x, a.y, a.id, 0.3, kind); if ((this.tallies.style || 0) < 500) this.tally('style', kind === 'burst' || kind === 'dodge' ? 50 : 25); }
+  // Said once a thing has missed, never while it still might not. A dart speaks for whoever fired it.
+  nearMiss(a, kind) { if (this.tick < this.nearAt || (kind === 'dodge' && this.player.safe > 0)) return; this.close(a.x, a.y, a.by ?? a.id, 0.3, kind); }
+  close(x, y, id, loud, kind) { this.nearAt = this.tick + 150; this.stats.nearMisses++; this.emit('near_miss', x, y, id, loud, kind); if ((this.tallies.style || 0) < 500) this.tally('style', kind === 'locker' || kind === 'behind' ? 25 : 50); }
 
   // Nobody stands inside anybody else: they give way first, and you do if they cannot.
   apart(a, p) {
@@ -77,7 +79,7 @@ export class HeistSim {
   }
 
   // Straight through a blow at the last moment: the best feeling in the building, and it gives you your breath back.
-  slip(a) { const p = this.player; p.energy = Math.min(1, p.energy + 0.36); this.stats.slips++; this.emit('near_miss', p.x, p.y, a.by ?? a.id, 0.5, 'slip'); }
+  slip(a) { const p = this.player; p.energy = Math.min(1, p.energy + 0.36); this.stats.slips++; this.close(p.x, p.y, a.by ?? a.id, 0.5, 'slip'); }
 
   // Rooms people can walk into tonight; the vault joins them once it is open.
   openRooms() { const w = this.world, s = this.level.spawn, far = w.field(this.nav, s.x, s.y); this.roomIds = this.level.rooms.map((_, i) => i).filter((i) => w.heart[i] && far[w.cellOf(w.heart[i].x, w.heart[i].y)] !== 65535); }
@@ -129,5 +131,5 @@ export class HeistSim {
 // The rest of the building's habits live in their own files; these are the
 // doors between them.
 for (const k of ['report', 'order', 'nextDuty', 'claim', 'placesNear', 'choke', 'corner', 'somewhere', 'likelyRoom', 'belief']) HeistSim.prototype[k] = function (...a) { return team[k](this, ...a); };
-for (const k of ['addEvidence', 'clearEvidence', 'moveEvidence', 'removeThing', 'scentNear', 'take', 'knockOut', 'stash', 'found', 'shoved', 'sawHide', 'hideNear', 'pulse']) HeistSim.prototype[k] = function (...a) { return things[k](this, ...a); };
+for (const k of ['addEvidence', 'clearEvidence', 'moveEvidence', 'removeThing', 'scentNear', 'take', 'lift', 'knockOut', 'stash', 'found', 'shoved', 'sawHide', 'hideNear', 'pulse']) HeistSim.prototype[k] = function (...a) { return things[k](this, ...a); };
 HeistSim.prototype.pickUp = function (e) { things.removeThing(this, e.ref); };

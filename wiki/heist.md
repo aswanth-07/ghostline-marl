@@ -94,4 +94,4 @@ node web/arcade/tools/share-card.mjs web/arcade/public/og.png         # the pict
 ```
 
 The films and the picture need `@napi-rs/canvas` in a folder named by `GHOSTLINE_CANVAS`; films also need ffmpeg.
-The game's first load may weigh 256 KiB gzip. Sound (47 KiB) loads at the first press.
+The game's first load may weigh 256 KiB gzip; it is about 238. Sound (47 KiB) loads at the first press, and the agents (`rl/`, 20 KiB, `shell/mind.js`) in a file of their own right after the title shows. Without that file you can still play.

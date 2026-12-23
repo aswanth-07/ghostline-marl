@@ -402,7 +402,12 @@ function build() {
   new Script(soundCode, { filename: 'heist-sound.js' });
   const soundName = `heist-sound.${hash(soundCode).slice(0, 12)}.js`;
   writeFileSync(join(OUT, soundName), soundCode);
-  const heistCode = compact(`globalThis.GHOSTLINE_RELEASE=${JSON.stringify({ heistAudio: soundName })};\n${link(join(HERE, 'src', 'heist', 'shell', 'main.js'))}`);
+  // So are the agents' minds: only someone who watches, and the picture behind the title, need them.
+  const mindCode = compact(link(join(HERE, 'src', 'heist', 'shell', 'mind.js')));
+  new Script(mindCode, { filename: 'heist-mind.js' });
+  const mindName = `heist-mind.${hash(mindCode).slice(0, 12)}.js`;
+  writeFileSync(join(OUT, mindName), mindCode);
+  const heistCode = compact(`globalThis.GHOSTLINE_RELEASE=${JSON.stringify({ heistAudio: soundName, heistMind: mindName })};\n${link(join(HERE, 'src', 'heist', 'shell', 'main.js'))}`);
   new Script(heistCode, { filename: 'heist.js' });
   const heistName = `heist.${hash(heistCode).slice(0, 12)}.js`;
   writeFileSync(join(OUT, heistName), heistCode);
@@ -422,13 +427,14 @@ function build() {
   };
   report.heist = { file: heistName, bytes: heistCode.length, gzip: gzipSync(heistCode).length, html: gzipSync(heistHtml).length };
   report.heist.sound = { file: soundName, bytes: soundCode.length, gzip: gzipSync(soundCode).length };
+  report.heist.mind = { file: mindName, bytes: mindCode.length, gzip: gzipSync(mindCode).length };
   report.heist.firstLoadGzip = report.heist.gzip + report.heist.html;
   if (report.heist.firstLoadGzip > GAME_LOAD_LIMIT) throw new Error(`the game's first load exceeds ${GAME_LOAD_LIMIT / 1024} KiB (${report.heist.firstLoadGzip} B)`);
   report.firstLoadGzip = report.app.gzip + report.html.gzip + report.css.gzip + report.font.bytes;
   if (report.firstLoadGzip > FIRST_LOAD_LIMIT) throw new Error(`initial interface exceeds ${FIRST_LOAD_LIMIT / 1024} KiB (${report.firstLoadGzip} B)`);
   writeFileSync(join(OUT, 'build-report.json'), JSON.stringify(report, null, 2));
   console.log(`built in ${relative(REPO, OUT)}`);
-  console.log(`game: heist ${report.heist.bytes} B, first load ${(report.heist.firstLoadGzip / 1024).toFixed(1)} KiB gzip; sound ${(report.heist.sound.gzip / 1024).toFixed(1)} KiB at the first press`);
+  console.log(`game: heist ${report.heist.bytes} B, first load ${(report.heist.firstLoadGzip / 1024).toFixed(1)} KiB gzip; sound ${(report.heist.sound.gzip / 1024).toFixed(1)} KiB at the first press, agents ${(report.heist.mind.gzip / 1024).toFixed(1)} KiB after the title`);
   console.log('classic studio:');
   console.log(`  html ${report.html.bytes} B, app ${report.app.bytes} B (${report.app.gzip} B gzip), worker ${report.worker.gzip} B gzip`);
   console.log(`  first load ~${(report.firstLoadGzip / 1024).toFixed(1)} KiB gzip; atlases ${(atlasBytes / 1048576).toFixed(2)} MiB async; policy ${(weights.length / 1048576).toFixed(2)} MiB lazy`);

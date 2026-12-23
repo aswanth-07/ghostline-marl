@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 const { createCanvas } = createRequire(`${process.env.GHOSTLINE_CANVAS || '/opt/node-tools/node_modules'}/`)('@napi-rs/canvas');
 globalThis.document = { createElement: () => createCanvas(1, 1) };
 globalThis.OffscreenCanvas ??= class { constructor(w, h) { return createCanvas(w, h); } };
+await import('../src/heist/shell/mind.js');
 const { App } = await import('../src/heist/shell/app.js'), { Store } = await import('../src/heist/shell/store.js'), { HeistAudio } = await import('../src/heist/audio/index.js');
 const { Core } = await import('../src/heist/audio/core.js'), { Life } = await import('../src/heist/audio/life.js'), { Score } = await import('../src/heist/audio/score.js'), { renderClip, variantsOf } = await import('../src/heist/audio/bank.js');
 

@@ -52,10 +52,10 @@ export class Blows {
       const dx = p.x - a.x, dy = p.y - a.y; if (inside(q, dx, dy)) this.near(due(q, dx, dy), q.k); if (q.left <= 0) continue; // let go: the sweep shows the rest
       const k = q.k, tone = HOT[min(2, floor(k * 3))], soon = q.left < 0.1, C = soon && !still && floor(t * 40) % 2 ? WHITE : tone, c = cos(q.facing), s = sin(q.facing), ax = round(it.x), ay = round(it.y), run = still ? 0 : t * 60;
       if (q.shape === 'line') { this.line(g, lit, q, C, it.show, ax, ay, c, s, base, run, X, Y); continue; }
-      const full = pack(...C, 235), body = pack(...C, 120), pale = pack(...C, 70), rim = pack(38, 10, 40, 150), front = 8 + (q.reach - 8) * k, lane = q.shape === 'lane';
+      const full = pack(...C, 235), body = pack(...C, 120), pale = pack(...C, 70), rim = pack(38, 10, 40, 190), dim = pack(38, 10, 40, 110), edge = pack(...C.map((v) => v + (255 - v) * 0.45), 255), front = 8 + (q.reach - 8) * k, lane = q.shape === 'lane';
       const fn = (x, y) => {
-        const e = depth(q, c, s, x, y); if (e < -1.4) return 0; const u = x * c + y * s, d = lane ? u : hypot(x, y); if (d < 8 || !base.solid(ax + x, ay + y)) return 0; if (e < 0) return rim; if (e < 1.3 || abs(d - front) < 1.2) return full; const th = bayer(ax + x, ay + y);
-        if (lane) { const w = (u + abs(y * c - x * s) * 0.8 - run) % 20; if ((w < 0 ? w + 20 : w) < 3) return d < front ? full : body; } return d < front ? (th < 0.62 ? body : pale) : th < 0.18 ? body : 0;
+        const e = depth(q, c, s, x, y); if (e < -1.4) return 0; const u = x * c + y * s, d = lane ? u : hypot(x, y); if (d < 8 || !base.solid(ax + x, ay + y)) return 0; if (e < 0) return rim; if (e < 1.3) return edge; if (abs(d - front) < 1.2) return full; const th = bayer(ax + x, ay + y);
+        if (lane) { const w = (u + abs(y * c - x * s) * 0.8 - run) % 20; if ((w < 0 ? w + 20 : w) < 3) return d < front ? full : body; } return d < front ? (th < 0.62 ? body : pale) : th < 0.18 ? body : dim;
       };
       const w = q.wide + 3, r = q.reach + 3, box = lane ? [min(0, c * r) - w, min(0, s * r) - w, max(0, c * r) + w, max(0, s * r) + w] : null;
       this.stamp(ceil(r), fn, (m, o) => { g.globalAlpha = lit.globalAlpha = it.show; g.drawImage(m, ax - o - X, ay - o - Y); lit.globalCompositeOperation = 'source-over'; lit.drawImage(m, ax - o - X, ay - o - Y); g.globalAlpha = lit.globalAlpha = 1; }, box);

@@ -5,6 +5,7 @@ import { rng } from '../contract.js';
 import { wrap } from './building.js';
 import { PACE } from './tuning.js';
 import { SECURITY } from './senses.js';
+import { POCKET } from './runner.js';
 
 // look: ticks between glances at the room. react: ticks before a surprise lands.
 // care: how far out of the way they go to stay unseen. patience: seconds spent
@@ -197,7 +198,9 @@ export function makeBot(skill = 'average', seed = 1) {
     // ---- the job
     if (!M.goal || sim.tick - M.goalAt > 45 || (M.goal.kind === 'key' && sim.objectives[M.goal.id].taken)) { const n = nextGoal(sim); if (!n) return input; if (!M.goal || n.x !== M.goal.x || n.y !== M.goal.y) M.planAt = -999; M.goal = n; M.goalAt = sim.tick; }
     const G = M.goal, q = p.prompt, late = sim.goal.left < 80, lock = sim.alarm.phase === 3;
-    if (q && (q.kind === 'key' || q.kind === 'vault' || (q.kind === 'loot' && S.care > 2 && !lock))) {
+    if (q && q.kind === 'loot' && q.id >= POCKET) { // a hand in a pocket: stay in their footsteps
+      if (S.care > 2 && !lock && p.heat < 0.3) { input.interact = input.sneak = true; const a = sim.actors[q.id - POCKET]; if (Math.hypot(a.x - p.x, a.y - p.y) > 23) steer(a.x - p.x, a.y - p.y); return input; }
+    } else if (q && (q.kind === 'key' || q.kind === 'vault' || (q.kind === 'loot' && S.care > 2 && !lock))) {
       const left = q.need * (1 - p.hold) * 60, wary = p.seen > 0 && (S.care > 2 ? p.heat + Math.max(0, p.heat - M.warm) / 12 * left > (S.care > 6 ? 0.92 : 0.75) : p.heat > S.leave); if (!wary || (q.kind === 'vault' && p.hold > 0.75)) { input.interact = true; if (q.kind === 'vault') input.sneak = softly(p, live, sim.vault); return input; }
     }
     if (q && q.kind === 'pick' && (G.kind !== 'exit' || crosses(sim, q.id))) { input.interact = true; return input; }

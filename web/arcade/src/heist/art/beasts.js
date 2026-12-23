@@ -12,8 +12,18 @@ const DOG = {
   startle: () => ({ chest: -1, rump: 1, head: 2, ears: 1.8, back: 1.5 }), windup: () => ({ chest: -3.4, rump: 1.6, head: -3.4, ears: -1, back: 2, jaw: 1, tail: 0.1 }), strike: (u) => ({ chest: 3.4, rump: -0.4, lift: 3 * sin(u * Math.PI), head: 1.4, reach: 3, jaw: 2, leap: 1 }),
   point: () => ({ head: 1, reach: 1, jaw: 1, ears: 1, tail: 0.2 }), yawn: (u) => ({ chest: -3.6 * sin(u * Math.PI), head: 1, jaw: 2 * sin(u * Math.PI) }), stunned: (u) => ({ rump: -5.4, seat: 1, head: -1, yaw: sin(u * TAU) * 0.6, ears: -1, dizzy: 1 }), down: () => ({ rump: -7.6, chest: -8, head: -9.4, reach: 1.6, ears: -1, flat: 1, shut: 1 }),
 };
+// Asleep: nose to tail in a ring on the floor, the back rising and falling, one ear twitching now and then.
+function ring(st, d, u) {
+  const [c, k] = d.coat, b = sin(u * TAU) * 0.5, g = st.group(), on = (deg, r, z) => [cos(deg * TAU / 360) * r, sin(deg * TAU / 360) * r, z];
+  const S = [[-118, 5.6, 4.2, 4.4], [-62, 5.6, 4.7 + b, 4.8], [-6, 5.4, 4.9 + b, 4.9], [48, 5.6, 4.6 + b * 0.6, 4.6], [92, 6, 4, 3.8]].map(([a, r, z, w]) => [on(a, r, z), w]);
+  for (let i = 1; i < 5; i++) st.limb(S[i - 1][0], S[i][0], S[i - 1][1], S[i][1], c, g); for (let i = 1; i < 4; i++) st.limb([S[i - 1][0][0] * 1.06, S[i - 1][0][1] * 1.06, S[i - 1][0][2] + 2.7], [S[i][0][0] * 1.06, S[i][0][1] * 1.06, S[i][0][2] + 2.7], 3, 3, i === 3 ? FUR : k, g, 0.05);
+  st.limb(on(74, 8.6, 1.3), on(118, 9.6, 1.2), 1.5, 1.3, c); st.limb(on(-126, 7.4, 2), on(-162, 7.6, 1.8), 1.7, 1.5, k); st.limb(on(-162, 7.6, 1.8), on(-196, 6.6, 1.8), 1.5, 0.9, c);
+  const H = on(140, 7.6, 5.4 + b * 0.3), y = -2.7, cy = cos(y), sy = sin(y), at = (s, f, z) => [H[0] + s * cy + f * sy, H[1] + f * cy - s * sy, H[2] + z], hg = st.group(); st.ball(H, 4.7, c, hg, 0.05); st.limb(at(0, 2.6, -1.2), at(0, 7, -2.2), 2.6, 1.8, c, hg, 0.15); st.dot(at(0, 8.5, -1.4), [sy, cy, 0.3], ink, 2, 2, 3.2);
+  for (const s of [-1, 1]) { st.limb(at(s * 2.8, -0.8, 2.4), at(s * 5, -2, u > 0.7 && u < 0.78 && s > 0 ? 6.4 : 3.4), 2.1, 0.9, k); st.dot(at(s * 2.3, 4, 0.9), [s * 0.5 + sy, cy, 0.5], ink, 2, 1, 3); }
+  st.anchor('head', [H[0], H[1], H[2] + 7]); st.anchor('neck', S[4][0]);
+}
 function dog(st, d, pose, frame) {
-  const [n] = POSE[pose] || POSE.idle, u = (frame % n) / n, going = pose in STRIDE, fast = pose === 'run' || pose === 'dash', q = going ? (fast ? { chest: 1.6 * sin(u * TAU), rump: -1.6 * sin(u * TAU), head: 1.2 * sin(u * TAU + 0.6), reach: 1.6, ears: -1, back: 0, tail: 0.1 } : { head: 0.7 * sin(u * TAU * 2), tail: 0.35 * sin(u * TAU * 2) }) : (DOG[pose] || DOG.idle)(u);
+  const [n] = POSE[pose] || POSE.idle, u = (frame % n) / n; if (pose === 'nap') return ring(st, d, u); const going = pose in STRIDE, fast = pose === 'run' || pose === 'dash', q = going ? (fast ? { chest: 1.6 * sin(u * TAU), rump: -1.6 * sin(u * TAU), head: 1.2 * sin(u * TAU + 0.6), reach: 1.6, ears: -1, back: 0, tail: 0.1 } : { head: 0.7 * sin(u * TAU * 2), tail: 0.35 * sin(u * TAU * 2) }) : (DOG[pose] || DOG.idle)(u);
   const [c, k] = d.coat, chest = 12.4 + (q.chest || 0), rump = 11.8 + (q.rump || 0), g = st.group(); st.lift = q.lift || 0;
   const A = [0, 6 + (q.leap || 0) * 2, chest], B = [0, -7, rump], seat = q.seat, flat = q.flat;
   // four legs: a walk crosses them, a run gathers and stretches

@@ -17,7 +17,6 @@
 import { HeistEnv } from './env.js';
 import { OBS_SIZE } from './observe.js';
 import { BOTS } from './bots.js';
-import { drawChoice, drawSenses } from './overlay.js';
 import { Policy } from './policy.js';
 import { replayActions } from './replay.js';
 import { plan } from './tasks.js';
@@ -58,8 +57,4 @@ export class Pilot {
     if (this.still > 5) return 'waiting for a gap';
     return this.choice[1] === 1 ? `sneaking, ${goal}` : goal;
   }
-  // A trained agent's mind: how likely it thinks each of the eight headings is. False if it has none to show.
-  drawMind(ctx, x, y, r) { const p = this.player.probs; if (p) drawChoice(ctx, x, y, r, { move: p[0] }); return !!p; }
-  // Draws only what the agent itself knows. ctx is already in world units.
-  drawView(ctx) { drawSenses(ctx, this.seen, V.eyeX(this.env.sim), V.eyeY(this.env.sim)); }
 }

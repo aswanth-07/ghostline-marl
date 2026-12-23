@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { memory, stubContext } from './heist-stub.js';
+import '../src/heist/shell/mind.js'; // here at once, where the page fetches it
 import { App } from '../src/heist/shell/app.js';
 import { Store } from '../src/heist/shell/store.js';
 

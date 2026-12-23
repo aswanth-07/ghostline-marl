@@ -6,6 +6,7 @@ import { blockDoor, lightAt, pushDoor, secs, setRoomLight, shutDoor, turnTo, wra
 
 const EASE_IN = 1 - Math.exp(-15 * DT), EASE_OUT = 1 - Math.exp(-21 * DT), BUFFER = 9;
 const DASH_COST = 0.34, REACH = 30, THROW = 230;
+export const POCKET = 1000; // a 'loot' prompt with an id from here up is a hand in the pocket of actor id - POCKET
 const PROBE = [7, -7, 13, -13, 19, -19];
 
 export function makeRunner(sim) {
@@ -40,11 +41,12 @@ export function stepRunner(sim, input) {
   // What is in reach, and is a hand on it?
   p.sneaking = !!input.sneak && p.dash === 0;
   if (sim.tick % 3 === 0 || p.wantUse === BUFFER) p.prompt = p.dash ? null : reach(sim, p);
-  if (use(sim, p, input)) { p.vx *= 1 - EASE_OUT; p.vy *= 1 - EASE_OUT; shift(sim, p, p.vx * DT, p.vy * DT, false); after(sim, p, 0); return; }
-  if (tool) useTool(sim, p, tool, +input.aimX || 0, +input.aimY || 0);
+  const busy = use(sim, p, input), shadow = busy && p.holdId >= POCKET; if (shadow) p.sneaking = true; // walk in their footsteps while you do it
+  if (busy && !shadow) { p.vx *= 1 - EASE_OUT; p.vy *= 1 - EASE_OUT; shift(sim, p, p.vx * DT, p.vy * DT, false); after(sim, p, 0); return; }
+  if (tool && !shadow) useTool(sim, p, tool, +input.aimX || 0, +input.aimY || 0);
 
   // The dash is a promise: a short burst you mostly cannot steer, and it is heard.
-  if (p.wantDash && p.dash === 0 && p.recover === 0 && p.energy >= DASH_COST && p.carrying === null) {
+  if (p.wantDash && !shadow && p.dash === 0 && p.recover === 0 && p.energy >= DASH_COST && p.carrying === null) {
     p.wantDash = 0; p.energy -= DASH_COST; p.dash = PACE.dashTicks; p.ghost = 13; p.sneaking = false; // nothing lands while ghost lasts, wall or no wall
     if (push > 0.2) { p.dashX = mx / push; p.dashY = my / push; } else { p.dashX = Math.cos(p.facing); p.dashY = Math.sin(p.facing); }
     sim.emit('dash', p.x, p.y, -1, 0.7); make(sim, p, NOISE.dash, 'dash'); sim.stats.dashes++;
@@ -130,7 +132,11 @@ function reach(sim, p) {
     if (s < score) { score = s; best = { kind, id, x, y, need }; }
   };
   if (p.carrying !== null) { for (const h of sim.hides) if (h.actor < 0 && boxGap(h, p.x, p.y) < 24) return { kind: 'stash', id: h.id, x: h.x, y: h.y, need: 0 }; return { kind: 'drop', id: p.carrying, x: p.x, y: p.y, need: 0 }; }
-  if (p.tools.patch > 0) for (const a of sim.actors) if (a.kind !== 'hound' && a.kind !== 'drone' && !a.down && !a.gone && behind(sim, p, a)) offer('takedown', a.id, a.x, a.y, 0, -40, 32);
+  for (const a of sim.actors) {
+    if (a.kind === 'hound' || a.kind === 'drone' || a.down || a.gone || Math.abs(a.x - p.x) > 32 || !behind(sim, p, a)) continue;
+    // Out of patches, a guard still has a radio to lose. Staff have phones and small change.
+    if (a.pocket && (a.pocket !== 'radio' || p.tools.patch < 1)) offer('loot', POCKET + a.id, a.x, a.y, sim.T.lift, -40, 32); else if (p.tools.patch > 0) offer('takedown', a.id, a.x, a.y, 0, -40, 32);
+  }
   for (const o of sim.objectives) if (!o.taken && (o.kind !== 'vault' || sim.goal.keys >= sim.goal.need) && world.clear(p.x, p.y, o.x, o.y, sim.shut)) offer(o.kind, o.id, o.x, o.y, o.kind === 'vault' ? sim.T.crack * (sim.alarm.phase === 2 ? 2 : 1) : o.kind === 'key' ? sim.T.pick : 0.35, p.heat < 0.9 ? -60 : -20, o.kind === 'vault' ? 38 : REACH);
   for (const s of sim.consoles) if (s.until < sim.tick) offer('console', s.id, s.x, s.y, 1.5, 0, REACH);
   for (const h of sim.hides) { if (h.actor >= 0) continue; const d = boxGap(h, p.x, p.y); if (d < 20) offer('hide', h.id, p.x + (h.x - p.x) * 0.01, p.y + (h.y - p.y) * 0.01, 0, d - 6, 99); }
@@ -147,7 +153,7 @@ export function boxGap(h, x, y) {
 }
 function behind(sim, p, a) {
   const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy); if (d > 32 || a.awareness > 0.75) return false;
-  return Math.abs(wrap(Math.atan2(dy, dx) - a.facing)) > 1.75 && sim.world.clear(p.x, p.y, a.x, a.y, sim.shut);
+  return (a.mode === 'sleep' || Math.abs(wrap(Math.atan2(dy, dx) - a.facing)) > 1.75) && sim.world.clear(p.x, p.y, a.x, a.y, sim.shut);
 }
 
 function use(sim, p, input) {
@@ -178,7 +184,7 @@ function work(sim, p, q, soft) {
 }
 function act(sim, p, q) {
   switch (q.kind) {
-    case 'key': case 'loot': case 'vault': sim.take(q.id); break;
+    case 'key': case 'loot': case 'vault': if (q.id >= POCKET) sim.lift(q.id - POCKET); else sim.take(q.id); break;
     case 'door': { const d = sim.doors[q.id]; if (d.want) { let clear = true; const m = sim.world.door[q.id]; if (Math.abs((p.x - m.x) * m.nx + (p.y - m.y) * m.ny) < 14) clear = false; if (clear) shutDoor(sim, q.id, -1); } else { pushDoor(sim, q.id, -1, 40); d.until = sim.tick + 90; } break; }
     case 'pick': { const d = sim.doors[q.id]; d.locked = false; d.broken = true; pushDoor(sim, q.id, -1, 40); d.until = sim.tick + 60; break; }
     case 'switch': { const s = sim.switches[q.id]; setRoomLight(sim, s.room, !sim.roomLit[s.room], s.x, s.y, true); setPose(p, 'interact'); break; }

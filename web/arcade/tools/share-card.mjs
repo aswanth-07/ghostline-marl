@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 
 const { createCanvas } = createRequire(`${process.env.GHOSTLINE_CANVAS || '/opt/node-tools/node_modules'}/`)('@napi-rs/canvas');
 globalThis.document = { createElement: () => createCanvas(1, 1) };
+await import('../src/heist/shell/mind.js');
 const { App } = await import('../src/heist/shell/app.js'), { Store } = await import('../src/heist/shell/store.js');
 const { Ui, INK } = await import('../src/heist/shell/ui.js'), { logo } = await import('../src/heist/shell/logo.js');
 

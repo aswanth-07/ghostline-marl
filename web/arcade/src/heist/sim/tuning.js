@@ -62,6 +62,7 @@ const TABLE = {
   wayOut:     [420, 560, 700, 820, 850, 1000], // a door nearer the vault than this locks itself behind you
   crack:      [8, 8.5, 9, 9.3, 9.4, 10],  // seconds of work on the vault
   shake:      [5.4, 4.6, 3.9, 3.3, 3.1, 2.4],  // seconds of fast work before the vault itself calls for help
+  lift:       [0.4, 0.45, 0.5, 0.57, 0.6, 0.7],  // seconds with your hand in somebody's pocket
   pick:       [1, 1.1, 1.2, 1.3, 1.33, 1.5],
   downFor:    [58, 50, 43, 36, 33, 25],
   shift:      [540, 537, 534, 532, 530, 526],  // seconds until morning

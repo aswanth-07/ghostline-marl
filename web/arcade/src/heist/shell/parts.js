@@ -47,7 +47,7 @@ export function readHud(sim) {
     left: G.left, limit: sim.T.shift, hold: Math.min(1, p.hold || 0),
     prompt: p.burst > 0 ? { say: ['Now! ', { key: 'dash' }, ' to shove past'], loud: true } : known && (still || !known[1]) ? { say: [q.need > 0 ? 'Hold ' : '', { key: 'interact' }, ` to ${words}`], loud: false, kind: q.kind } : NO_PROMPT,
     tip: q?.kind === 'vault' && sim.alarm.phase < 2 && !V.called ? (p.sneaking ? SILENT : V.shake > 0.3 ? SOOTHE : QUIET) : null, // the two ways to open a vault
-    nerves: V && !V.taken && (V.shake > 0.02 || V.called) && Math.hypot(V.x - p.x, V.y - p.y) < 90 ? V.shake : -1, called: !!V?.called && !V.taken, // fast work shakes the vault until it calls for help
+called: !!V?.called && !V.taken, // the vault itself is shouting; the dial on it is the picture's own
     alarm: sim.alarm.phase | 0, seen: p.heat, watched: p.seen > 0, crowd: p.crowd >= 2 && !p.sneaking && !p.hidden, dark: p.light < 0.25,
     intel: sim.intel > sim.tick,
   };

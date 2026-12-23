@@ -7,8 +7,6 @@ import { arrow, icon } from '../art/icons.js';
 const { PI, abs, atan2, ceil, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math;
 const TAU = PI * 2, STEPS = 1024, REACH = 470, SIZE = REACH * 2 + 1;
 const MINT = '#4ff0b8', GOLD = '#ffd070', RED = '#ff4a5c', BLUE = '#7cb8ff', VIOLET = '#c9a0ff', SOFT = '#8d88bc';
-// What the colours stand for, for a legend.
-export const SENSES_KEY = Object.freeze([[MINT, 'as far as it can see'], [GOLD, 'where it wants to go'], [BLUE, 'someone it sees'], [RED, 'someone after it'], [VIOLET, 'heard, or remembered']]);
 const GOAL = { key: 'key', vault: 'gem', exit: 'door', loot: 'star', marker: 'drop' }, SOUND = { steps: 'steps', voice: 'voice', door: 'door', alarm: 'bolt', other: 'ear' };
 // A plain figure for someone who is only remembered.
 const FIGURE = '...####...|..######..|..######..|..######..|...####...|.########.|##########|##########|##########|##.####.##|##.####.##|...####...|..##..##..|..##..##..|..##..##..|..##..##..'.split('|');
