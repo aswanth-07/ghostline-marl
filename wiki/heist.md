@@ -50,7 +50,7 @@ foundry, core), each with several floor plans, and three nights in four have som
 fault, cleaning, a delivery or a late shift. The seed picks the style unless you name one.
 
 `freshSeed(random, recent)` picks a seed whose building differs from the last few, so the dice never deal the same place twice in a row.
-`node web/arcade/dev/plan.mjs out.png '42:3,43:3:cryo'` draws floor plans.
+`HEIST=$PWD/web/arcade/src/heist/ node web/arcade/dev/plan.mjs out.png '42:3,43:3:cryo'` draws floor plans.
 
 ## Links
 

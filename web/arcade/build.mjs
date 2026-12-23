@@ -43,6 +43,42 @@ const EXPORT_LIST = /^export\s*\{([^}]*)\};?[^\S\n]*(?:\/\/.*)?$/gm;
 const specs = (list) => list.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => s.split(/\s+as\s+/).map((n) => n.trim()));
 const EXPORT_DECL = /^export\s+(async\s+function|function\*?|class|const|let)\s+([A-Za-z_$][\w$]*)/gm;
 
+// Every name one declaration makes: `export const A = 1, B = 2` exports both.
+// `at` is just past the first name. Statements start in the first column, so an
+// unindented line outside all brackets ends a declaration that has no semicolon.
+function declared(source, at) {
+  const names = []; let depth = 0, last = '', expect = false;
+  for (let i = at; i < source.length; i++) {
+    const c = source[i];
+    if (c === '/' && source[i + 1] === '/') { i = source.indexOf('\n', i) - 1; if (i < 0) break; continue; }
+    if (c === '/' && source[i + 1] === '*') { i = source.indexOf('*/', i) + 1; continue; }
+    if (c === "'" || c === '"') { for (i++; source[i] !== c; i++) if (source[i] === '\\') i++; last = c; continue; }
+    if (c === '`') { i = template(source, i); last = c; continue; }
+    if (c === '/' && (last === '' || '(,=:[!&|?{};+-*%<>~^'.includes(last))) {
+      let set = false; for (i++; set || source[i] !== '/'; i++) { if (source[i] === '\\') i++; else if (source[i] === '[') set = true; else if (source[i] === ']') set = false; }
+      last = '/'; continue;
+    }
+    if (c === '\n' && !depth && !expect && last !== '=' && /^[^\s)\]},.?:]/.test(source.slice(i + 1, i + 2))) break;
+    if (/\s/.test(c)) continue;
+    if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) depth--;
+    if (!depth && c === ';') break;
+    if (expect) {
+      const name = /^[A-Za-z_$][\w$]*/.exec(source.slice(i, i + 200)); if (!name) throw new Error(`the linker cannot read the names in "${source.slice(at - 20, i + 20)}"`);
+      names.push(name[0]); i += name[0].length - 1; last = 'a'; expect = false; continue;
+    }
+    if (!depth && c === ',') expect = true;
+    last = c;
+  }
+  return names;
+}
+function template(source, i) {
+  for (i++; source[i] !== '`'; i++) {
+    if (source[i] === '\\') i++;
+    else if (source[i] === '$' && source[i + 1] === '{') { let depth = 1; for (i += 2; depth; i++) { if (source[i] === '`') i = template(source, i); else if (source[i] === '{') depth++; else if (source[i] === '}') depth--; } i--; }
+  }
+  return i;
+}
+
 function link(entry, { stubs = new Map() } = {}) {
   const modules = new Map();
   const order = [];
@@ -67,16 +103,23 @@ function link(entry, { stubs = new Map() } = {}) {
     for (const match of source.matchAll(IMPORT_DEFAULT)) imports.push({ names: [`default: ${match[1]}`], file: resolve(dirname(file), match[2]) });
     const passed = [...source.matchAll(EXPORT_FROM)].map((match) => ({ names: match[1] === undefined ? null : specs(match[1]), file: resolve(dirname(file), match[2]) }));
     for (const dependency of [...imports, ...passed]) visit(dependency.file, [...stack, file]);
-    const exports = [...source.matchAll(EXPORT_DECL)].map((match) => match[2]);
+    const exports = [...source.matchAll(EXPORT_DECL)].flatMap((match) => [match[2], ...(/^(?:const|let)$/.test(match[1]) ? declared(source, match.index + match[0].length) : [])]);
     for (const match of source.replace(EXPORT_FROM, '').matchAll(EXPORT_LIST)) for (const [name, alias] of specs(match[1])) exports.push(alias ? `${alias}: ${name}` : name);
     if (source.search(EXPORT_DEFAULT) >= 0) exports.push('default: standard');
     for (const p of passed) {
       const from = modules.get(p.file).id;
       if (!p.names) exports.push(`...${from}`); else for (const [name, alias] of p.names) exports.push(`${alias || name}: ${from}.${name}`);
     }
+    // A name nobody exports would be undefined in the page and break it without a word.
+    const has = (list, name) => list.some((e) => e.startsWith('...') ? has([...modules.values()].find((m) => m.id === e.slice(3)).exports, name) : e.split(':')[0] === name);
+    for (const { names, all, file: from } of [...imports, ...passed.filter((p) => p.names).map((p) => ({ names: p.names.map(([n]) => n), file: p.file }))]) {
+      const mod = modules.get(from); if (mod.stub) continue;
+      const wanted = all ? [...source.matchAll(new RegExp(`(?<![\\w$./])${all}\\.([A-Za-z_$][\\w$]*)`, 'g'))].map((m) => m[1]) : names.map((n) => n.split(':')[0]);
+      for (const name of wanted) if (!has(mod.exports, name)) throw new Error(`${relative(HERE, file)} wants "${name}", which ${relative(HERE, from)} does not export`);
+    }
     // Anything the linker does not understand must fail here, not in a player's browser.
-    const rest = source.replace(IMPORT, '').replace(IMPORT_ALL, '').replace(IMPORT_DEFAULT, '').replace(EXPORT_DEFAULT, '').replace(EXPORT_FROM, '').replace(EXPORT_LIST, '').replace(EXPORT_DECL, '');
-    const odd = /^(?:import|export)\b.*$/m.exec(rest);
+    const left = source.replace(IMPORT, '').replace(IMPORT_ALL, '').replace(IMPORT_DEFAULT, '').replace(EXPORT_DEFAULT, '').replace(EXPORT_FROM, '').replace(EXPORT_LIST, '').replace(EXPORT_DECL, '');
+    const odd = /^(?:import|export)\b.*$/m.exec(left);
     if (odd) throw new Error(`${relative(HERE, file)}: the linker cannot read "${odd[0].slice(0, 80)}"`);
     modules.set(file, { source, imports, exports, id: `m${modules.size}` });
     order.push(file);
