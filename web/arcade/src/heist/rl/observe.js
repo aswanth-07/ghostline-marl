@@ -13,7 +13,7 @@ import * as V from './adapter.js';
 
 export const VIEW = 440; // units a player sees around the runner
 export const HEAR = 620; // how far a full-volume sound carries
-const TOP_SPEED = 220, FADE = 8, RAYS = 32, SIGHT = 16, PEOPLE = 8, CAMERAS = 4, SOUNDS = 4, DOORS = 4, HIDES = 3, GADGETS = 4, GOALS = 4;
+const TOP_SPEED = 220, FADE = 8, RAYS = 32, SIGHT = 16, PEOPLE = 8, CAMERAS = 4, SOUNDS = 4, DOORS = 4, HIDES = 3, GADGETS = 4, GOALS = 4, DARTS = 2;
 export const GOAL_KINDS = Object.freeze(['marker', 'key', 'vault', 'exit', 'loot']);
 const SOUND_KINDS = Object.freeze(['steps', 'voice', 'door', 'alarm', 'other']);
 const SOUND_OF = { step: 0, dash: 0, land: 0, bump: 0, bark: 1, say: 1, radio: 1, notice: 1, spot: 1, search: 1, lost: 1, give_up: 1, windup: 1, strike: 1, door_open: 2, door_close: 2, door_locked: 2, vent: 2, vault_open: 2, alarm_up: 3, lockdown: 3, camera_notice: 3, camera_lock: 3, backup: 3 };
@@ -21,20 +21,22 @@ const SOUND_OF = { step: 0, dash: 0, land: 0, bump: 0, bark: 1, say: 1, radio: 1
 // name, rows, what each number in a row is
 const P = (list, pre) => list.map((n) => `${pre} ${n}`);
 export const FIELDS = [
-  ['self', 1, ['velocity x', 'velocity y', 'facing cos', 'facing sin', 'energy', 'health', 'can dash', 'light on me', 'noise I make', 'hidden', 'my locker is being opened', 'reeling from a hit', 'cannot be hit yet', 'blending in with staff', 'dragging someone', ...V.TOOLS.map((n) => `${n} left /3`), 'takedowns left /3']],
+  ['self', 1, ['velocity x', 'velocity y', 'facing cos', 'facing sin', 'energy', 'health', 'can dash', 'light on me', 'noise I make', 'hidden', 'my locker is being opened', 'reeling from a hit', 'cannot be hit yet', 'blending in with staff', 'dragging someone', ...V.TOOLS.map((n) => `${n} left /3`), 'takedowns left /3', 'blows pass through me', 'legs slow from a dart', 'next heart growing back']],
   ['hands', 1, ['hold progress', 'button still down', 'seconds left to hold, t / (t + 6)', ...P(V.PROMPTS, 'interact would:')]],
   ['mission', 1, ['time left', 'time left, last 20 s', 'keys still needed /3', 'prize taken', 'loot carried /4', 'alarm 0', 'alarm 1', 'alarm 2', 'alarm 3', 'strongest suspicion of me', 'watched now', ...P(V.ACCESS, 'standing in a room that is')]],
   ['goals', GOALS, ['present', 'required', ...P(GOAL_KINDS, 'is'), 'direction cos', 'direction sin', 'straight distance', 'available now']],
   ['route', 1, ['on', 'next turn cos', 'next turn sin', 'next turn distance', 'walking distance to goal']],
   ['walls', RAYS, ['free distance to walk', 'closed door', 'hiding place', 'glass', 'low furniture']],
   ['sight', SIGHT, ['clear distance to look']],
-  ['people', PEOPLE, ['present', 'in view now', 'seconds since seen', 'dx', 'dy', 'closeness', 'velocity x', 'velocity y', 'looking cos', 'looking sin', 'awareness of me', 'sees me', 'about to strike', ...P(V.KINDS, 'is'), ...P(V.MOOD_GROUPS, 'mood')]],
+  ['people', PEOPLE, ['present', 'in view now', 'seconds since seen', 'dx', 'dy', 'closeness', 'velocity x', 'velocity y', 'looking cos', 'looking sin', 'awareness of me', 'sees me', 'about to strike', 'seconds until the blow', 'how far it reaches', ...P(V.BLOWS, 'blow is a'), ...P(V.KINDS, 'is'), ...P(V.MOOD_GROUPS, 'mood')]],
   ['cameras', CAMERAS, ['present', 'dx', 'dy', 'closeness', 'looking cos', 'looking sin', 'awareness of me', 'sees me', 'switched off']],
   ['sounds', SOUNDS, ['present', 'direction cos', 'direction sin', 'loudness here', 'seconds ago', ...P(SOUND_KINDS, 'is')]],
   ['doors', DOORS, ['present', 'dx', 'dy', 'closeness', 'shut', 'locked']],
   ['hides', HIDES, ['present', 'dx', 'dy', 'closeness']],
   ['gadgets', GADGETS, ['present', 'dx', 'dy', 'closeness', 'on or ready', ...P(V.GADGETS, 'is')]],
+  ['darts', DARTS, ['present', 'dx', 'dy', 'flying cos', 'flying sin', 'seconds until it passes me']],
   ['danger', 9, ['in a visible watcher\'s cone if I step there (stay, then the 8 moves)']],
+  ['blows', 9, ['in the way of a blow or dart I can see coming if I walk there (stay, then the 8 moves)']],
   ['trail', 16, ['how recently I was there (8 moves at 50 units, then at 130)']],
 ];
 export const LAYOUT = (() => { let at = 0; return FIELDS.map(([name, rows, cols]) => { const o = { name, at, rows, cols: cols.length, columns: cols }; at += rows * cols.length; return o; }); })();
@@ -86,7 +88,7 @@ export class Perception {
       const d = Math.hypot(a.x - x, a.y - y);
       if (all || d < 14 || (d < VIEW && geo.clear(x, y, a.x, a.y))) {
         let m = this.seen.get(a.id); if (!m) this.seen.set(a.id, (m = { a }));
-        m.x = a.x; m.y = a.y; m.vx = a.vx; m.vy = a.vy; m.f = V.lookOf(a); m.k = V.kindOf(a); m.m = V.moodOf(a); m.aw = a.awareness; m.s = a.sees ? 1 : 0; m.b = V.strikes(a) ? 1 : 0; m.t = this.time;
+        m.x = a.x; m.y = a.y; m.vx = a.vx; m.vy = a.vy; m.f = V.lookOf(a); m.k = V.kindOf(a); m.m = V.moodOf(a); m.aw = a.awareness; m.s = a.sees ? 1 : 0; m.b = V.blowOf(a); m.in = V.blowIn(a); m.r = V.blowReach(a); m.t = this.time;
       }
     }
     for (const c of sim.cameras) {
@@ -105,6 +107,7 @@ export class Perception {
     out[k++] = p.energy; out[k++] = p.health / p.maxHealth; out[k++] = V.canDash(sim) ? 1 : 0; out[k++] = p.light; out[k++] = p.noise; out[k++] = p.hidden ? 1 : 0;
     out[k++] = p.burst > 0 ? 1 : 0; out[k++] = p.stagger > 0 ? 1 : 0; out[k++] = Math.min(1, p.safe / 60); out[k++] = p.crowd >= 2 ? 1 : 0; out[k++] = p.carrying !== null ? 1 : 0;
     for (const t of V.TOOLS) out[k++] = Math.min(1, V.toolCount(sim, t) / 3); out[k++] = Math.min(1, V.patches(sim) / 3);
+    out[k++] = V.untouchable(sim); out[k++] = V.slowed(sim); out[k++] = p.mend;
     k = o + AT.hands; const q = V.promptOf(sim); out[k] = Math.min(1, V.holdProgress(sim)); out[k + 1] = V.buttonHeld(sim) ? 1 : 0; if (q >= 0) { const t = V.promptHold(sim); out[k + 2] = t / (t + 6); out[k + 3 + q] = 1; }
     k = o + AT.mission;
     let keys = 0, loot = 0, prize = 0; for (const g of goals) { if (g.kind === 'key' && !g.done) keys++; if (g.kind === 'vault' && g.done) prize = 1; if (g.kind === 'loot' && g.done) loot++; }
@@ -119,7 +122,7 @@ export class Perception {
       out[k++] = geo.ray(ex, ey, RC[i], RS[i], VIEW, true) / VIEW; const h = geo.hitKind; if (!(i & 1)) out[far + (i >> 1)] = geo.eye / VIEW;
       if (h === HIT.DOOR) out[k] = 1; else if (h === HIT.HIDE) out[k + 1] = 1; else if (h === HIT.GLASS) out[k + 2] = 1; else if (h === HIT.LOW) out[k + 3] = 1; k += 4;
     }
-    this._people(out, o + AT.people); this._cameras(out, o + AT.cameras); this._sounds(out, o + AT.sounds); this._doors(out, o + AT.doors); this._hides(out, o + AT.hides); this._gadgets(out, o + AT.gadgets); this._danger(out, o + AT.danger);
+    this._people(out, o + AT.people); this._cameras(out, o + AT.cameras); this._sounds(out, o + AT.sounds); this._doors(out, o + AT.doors); this._hides(out, o + AT.hides); this._gadgets(out, o + AT.gadgets); this._darts(out, o + AT.darts); this._danger(out, o + AT.danger); this._blows(out, o + AT.blows, o + AT.walls);
     if (this.memory) {
       k = o + AT.trail;
       for (const r of [50, 130]) for (let m = 1; m < 9; m++) {
@@ -156,7 +159,8 @@ export class Perception {
       const m = near[i];
       out[k] = 1; out[k + 1] = m.age < 0.001 ? 1 : 0; out[k + 2] = m.age / FADE; out[k + 3] = clip((m.x - p.x) / VIEW); out[k + 4] = clip((m.y - p.y) / VIEW); out[k + 5] = Math.exp(-m.d / 120);
       out[k + 6] = m.vx / TOP_SPEED; out[k + 7] = m.vy / TOP_SPEED; out[k + 8] = Math.cos(m.f); out[k + 9] = Math.sin(m.f); out[k + 10] = m.aw; out[k + 11] = m.age < 0.001 ? m.s : 0;
-      out[k + 12] = m.age < 0.001 ? m.b : 0; out[k + 13 + m.k] = 1; out[k + 13 + V.KINDS.length + m.m] = 1;
+      if (m.b >= 0 && m.age < 0.001) { out[k + 12] = 1; out[k + 13] = Math.min(1, m.in); out[k + 14] = Math.min(1, m.r / 300); out[k + 15 + m.b] = 1; }
+      const q = k + 15 + V.BLOWS.length; out[q + m.k] = 1; out[q + V.KINDS.length + m.m] = 1;
     }
   }
   _cameras(out, k) {
@@ -192,6 +196,27 @@ export class Perception {
     list.sort((a, b) => a[0] - b[0]); let n = 0;
     for (const [q, x, y, kind, on] of list) { if (n === GADGETS) break; if (!geo.clear(p.x, p.y, p.x + x * 0.94, p.y + y * 0.94)) continue; out[k] = 1; out[k + 1] = x / VIEW; out[k + 2] = y / VIEW; out[k + 3] = Math.exp(-Math.sqrt(q) / 120); out[k + 4] = on; out[k + 5 + kind] = 1; k += COLS.gadgets; n++; }
   }
+  // Darts in the air that the runner can see.
+  _darts(out, k) {
+    const { sim, geo } = this, p = sim.player, list = this.flying || (this.flying = []); list.length = 0;
+    V.darts(sim, (x, y, vx, vy) => { const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy); if (d < VIEW && geo.clear(p.x, p.y, x, y)) list.push([d, dx, dy, vx, vy]); });
+    list.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < Math.min(DARTS, list.length); i++, k += COLS.darts) { const [, dx, dy, vx, vy] = list[i], v = Math.hypot(vx, vy) || 1; out[k] = 1; out[k + 1] = dx / VIEW; out[k + 2] = dy / VIEW; out[k + 3] = vx / v; out[k + 4] = vy / v; out[k + 5] = clip(-(dx * vx + dy * vy) / (v * v)); }
+  }
+  // Where blows are about to land: the line each one will take from the way it is
+  // aimed now, against where a walking runner would be when it comes.
+  _blows(out, k, walls) {
+    const { sim } = this, p = sim.player, cols = COLS.walls * 4;
+    const line = (x, y, c, s, length, wide, when) => {
+      const walk = V.WALK * Math.min(0.8, when);
+      for (let m = 0; m < 9; m++) {
+        const go = m ? Math.min(walk, out[walls + (m - 1) * cols] * VIEW) : 0, v = clip((wide + 10 - offLine(p.x + MOVES[m][0] * go, p.y + MOVES[m][1] * go, x, y, c, s, length)) / 10);
+        if (v > out[k + m]) out[k + m] = v;
+      }
+    };
+    for (const m of this.near) if (m.b >= 0 && m.age < 0.001) { const dart = V.BLOWS[m.b] === 'dart', d = Math.hypot(p.x - m.x, p.y - m.y); line(m.x, m.y, Math.cos(m.a.facing), Math.sin(m.a.facing), dart ? 300 : Math.max(0, m.r - 26), dart ? 13 : 26, m.in + (dart ? d / 430 : 0.08)); }
+    for (const [, dx, dy, vx, vy] of this.flying) { const v = Math.hypot(vx, vy) || 1, t = -(dx * vx + dy * vy) / (v * v); if (t > 0) line(p.x + dx, p.y + dy, vx / v, vy / v, 300, 13, t); }
+  }
   _danger(out, k) {
     const { sim } = this, p = sim.player;
     const cone = (x, y, f, range, half) => { for (let m = 0; m < 9; m++) { const dx = p.x + MOVES[m][0] * 44 - x, dy = p.y + MOVES[m][1] * 44 - y, d = Math.hypot(dx, dy); if (d >= range) continue; let a = Math.abs(Math.atan2(dy, dx) - f) % (Math.PI * 2); if (a > Math.PI) a = Math.PI * 2 - a; if (a > half + 0.08) continue; const v = 1 - 0.7 * (d / range); if (v > out[k + m]) out[k + m] = v; } };
@@ -199,6 +224,8 @@ export class Perception {
     for (const c of this.camSeen.values()) if (V.cameraOn(sim, c)) cone(c.x, c.y, c.look, c.range, c.cone);
   }
 }
+// How far a point is from the line a blow or a dart will travel.
+const offLine = (x, y, ax, ay, c, s, length) => { const t = Math.max(0, Math.min(length, (x - ax) * c + (y - ay) * s)); return Math.hypot(x - ax - c * t, y - ay - s * t); };
 const clip = (v) => (v < -1 ? -1 : v > 1 ? 1 : v);
 
 // The vector as named rows, for overlays, tests and people.

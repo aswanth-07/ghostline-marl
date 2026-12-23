@@ -24,7 +24,7 @@ export function addPerson(sim, kind, x, y, facing) {
     beat: [], home: -1, friend: -1, spot: -1, act: null, legs: 0, chatAfter: Math.round(900 * r()), habit: {}, odd: 0,
     // what they think they know about you
     fx: 0, fy: 0, fvx: 0, fvy: 0, ft: -99999, sure: 0, fkind: null, seenT: -99999, hideId: -1, pull: 0,
-    stamina: T.stamina, puffed: 0, armed: kind === 'drone' || (kind === 'sentry' || kind === 'captain' ? r() < 0.3 + 0.16 * T.d : kind === 'guard' && r() < T.armed), blow: 'swing', attack: '', attackIn: 0, attackFor: 0, attackReach: 0, attackArc: 0, again: false, coolAt: 0, slipped: false, shotAt: 0, callAt: 0, heard: 0, places: [], at: 0, with: -1, script: null, line: 0, lead: false, ref: -1, role: null,
+    stamina: T.stamina, puffed: 0, armed: kind === 'drone' || (kind === 'sentry' || kind === 'captain' ? r() < 0.3 + 0.16 * T.d : kind === 'guard' && r() < T.armed), form: 'swing', blow: { kind: 'swing', left: 0, total: 0, reach: 0, half: 0, facing: 0 }, attack: '', attackIn: 0, attackFor: 0, attackReach: 0, attackArc: 0, again: false, coolAt: 0, slipped: false, shotAt: 0, callAt: 0, heard: 0, places: [], at: 0, with: -1, script: null, line: 0, lead: false, ref: -1, role: null,
     gx: x, gy: y, gf: 0, at0: 0, turn: -1, scan: 0, lostAt: 0, sure2: 0, wait: 0, told: 0, news: null, wasAct: null, stint: 0, minder: -1, away: false, quietly: false, helped: false, dodged: false,
     down: false, gone: false, dragged: false, hide: -1, upAt: 0, trail: -1,
   };
@@ -37,13 +37,16 @@ export function fillBuilding(sim, share) {
   const inside = (s) => s.room < 0 || rooms.includes(s.room); // nobody is locked in the vault
   const calm = (x, y) => { const d = Math.hypot(x - spawn.x, y - spawn.y); return d > 330 || (d > 190 && !world.clear(x, y, spawn.x, spawn.y, sim.shut)); };
   const seat = (kinds, inRooms) => { const free = spots.filter((s) => sim.spotBy[s.id] < 0 && (!kinds || kinds.includes(s.kind)) && (!inRooms || inRooms.includes(s.room)) && inside(s) && calm(s.x, s.y)); return free.length ? sim.pick(free) : null; };
-  const put = (kind, s, room) => { const h = s || world.heart[room ?? sim.pick(rooms)], a = addPerson(sim, kind, h.x, h.y, s ? s.facing : sim.rand() * 6.28); if (s) { a.spot = s.id; sim.spotBy[s.id] = a.id; } return a; };
+  const away = rooms.filter((i) => calm(world.heart[i].x, world.heart[i].y));
+  // With nothing to stand by: the middle of a room well away from the way in, the asked one if it can be.
+  const middle = (room) => { if (room !== undefined && calm(world.heart[room].x, world.heart[room].y)) return world.heart[room]; if (away.length) return world.heart[sim.pick(away)]; let best = null, bd = -1; for (const r of rooms) { const h = world.heart[r], d = Math.hypot(h.x - spawn.x, h.y - spawn.y); if (d > bd) { bd = d; best = h; } } return best; };
+  const put = (kind, s, room) => { const h = s || middle(room), a = addPerson(sim, kind, h.x, h.y, s ? s.facing : sim.rand() * 6.28); if (s) { a.spot = s.id; sim.spotBy[s.id] = a.id; } return a; };
   // Door sentries first: the good posts are by the things worth guarding.
   const posts = spots.filter((s) => s.kind === 'post' && inside(s) && calm(s.x, s.y)).map((s) => ({ s, v: sim.valueNear(s.x, s.y) * 200 + sim.rand() * 90 })).sort((p, q) => q.v - p.v || p.s.id - q.s.id);
   for (let i = 0, k = n('sentries'); i < k && i < posts.length; i++) { const a = put('sentry', posts[i].s); a.home = posts[i].s.id; }
   // Guards split the building into beats, so each is somebody's to look after.
   const g = Math.max(share > 0 ? 1 : 0, n('guards')), seeds = [], far = (i, j) => (world.toRoom[i] ? world.toRoom[i][world.cellOf(world.heart[j].x, world.heart[j].y)] : 0);
-  const away = rooms.filter((i) => calm(world.heart[i].x, world.heart[i].y)), pool = away.length ? away : rooms;
+  const pool = away.length ? away : rooms;
   for (let i = 0; i < g && pool.length; i++) {
     let best = pool[0], bs = -1; for (const r of pool) { let s = sim.rand() * 260; for (const q of seeds) s += Math.min(900, far(q, r)) / (seeds.length || 1); if (seeds.includes(r)) s *= 0.4; if (s > bs) { bs = s; best = r; } }
     seeds.push(best); const s = seat(['window', 'coffee', 'bench', 'console', 'shelf', 'chat', 'view', 'post'], [best]), a = put('guard', s, best); a.beat = [best];

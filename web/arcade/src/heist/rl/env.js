@@ -19,6 +19,7 @@ export const DEFAULTS = Object.freeze({
   shaping: 'none', // 'none' | 'potential' (leaves the best policy unchanged) | 'progress' (no refund at the end)
   shapingScale: 1 / 400, gamma: 0.995,
   seenCost: 0, // subtracted per second in someone's view
+  hitCost: 0, // subtracted per heart lost
   maxDecisions: 0, // an outside step limit; reaching it truncates. 0 = none
 });
 
@@ -120,7 +121,7 @@ export class HeistEnv {
     const { sim, opt, over } = this, seen = this.seenTicks, goalsBefore = this.got;
     this.eyes.syncDoors(); this.eyes.look(); this.mission.sync(); this.decisions++;
     const st = this.stats, p = sim.player; st.seen += seen * DT; st.dist += Math.hypot(p.x - this.px, p.y - this.py); this.px = p.x; this.py = p.y;
-    if (p.health < this.health) { st.hits += this.health - p.health; } this.health = p.health;
+    const hurt = Math.max(0, this.health - p.health); st.hits += hurt; this.health = p.health;
     this.got = 0; for (const g of this.mission.goals) if (g.required && g.done && g.kind !== 'exit' && g.kind !== 'marker') this.got++;
     // reward
     const won = over === 'escaped'; let r = 0;
@@ -131,7 +132,7 @@ export class HeistEnv {
       const next = over && opt.shaping === 'potential' ? 0 : -this.left * opt.shapingScale;
       r += (opt.shaping === 'potential' ? opt.gamma * next : next) - this.potential; this.potential = next;
     }
-    this.cost = seen / opt.ticks; if (opt.seenCost) r -= opt.seenCost * seen * DT;
+    this.cost = seen / opt.ticks; if (opt.seenCost) r -= opt.seenCost * seen * DT; if (opt.hitCost) r -= opt.hitCost * hurt;
     st.return += r; this.reward = r; this.done = !!over; this.outcome = over;
     this.truncated = !over && opt.maxDecisions > 0 && this.decisions >= opt.maxDecisions;
     return r;
@@ -155,7 +156,7 @@ export class HeistEnv {
     const s = this.stats, g = this.mission.goals.filter((x) => x.required && x.kind !== 'exit' && x.kind !== 'marker');
     return { outcome: this.outcome ?? 'cut', success: this.outcome === 'escaped', rung: this.plan.rung, task: this.plan.name, difficulty: this.plan.difficulty, seed: this.setup.seed, building: this.plan.levelSeed,
       return: s.return, length: this.decisions, seconds: this.sim.time - this.startTime, limit: this.limit, goals: g.filter((x) => x.done).length, goals_total: g.length, left: Math.round(this.left), tour: Math.round(this.tour),
-      seen_seconds: s.seen, spotted: this.sim.stats.spotted, hits: s.hits, alarm: s.alarm, hides: this.sim.stats.hides, tools: this.sim.stats.tools, takedowns: this.sim.stats.takedowns, loot: this.sim.player.loot, score: this.sim.score, efficiency: Math.min(1, this.outcome === 'escaped' ? this.tour / Math.max(1, s.dist) : 0) };
+      seen_seconds: s.seen, spotted: this.sim.stats.spotted, hits: s.hits, darts: this.sim.stats.zaps, dodges: this.sim.stats.slips, hearts_back: this.sim.stats.mends, alarm: s.alarm, hides: this.sim.stats.hides, tools: this.sim.stats.tools, takedowns: this.sim.stats.takedowns, loot: this.sim.player.loot, score: this.sim.score, efficiency: Math.min(1, this.outcome === 'escaped' ? this.tour / Math.max(1, s.dist) : 0) };
   }
   // A short fingerprint of the whole live state, to prove two runs are the same.
   checksum() {

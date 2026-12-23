@@ -5,7 +5,7 @@
 import { LAYOUT, MOVES, VIEW, slot } from './observe.js';
 
 const AT = Object.fromEntries(LAYOUT.map((l) => [l.name, l]));
-const P = (c) => slot('people', c) - AT.people.at, SEES = P('sees me'), AWARE = P('awareness of me'), HUNTS = P('mood hunting'), STRIKES = P('about to strike'), HIDE = AT.hides, TAU = Math.PI * 2;
+const P = (c) => slot('people', c) - AT.people.at, SEES = P('sees me'), AWARE = P('awareness of me'), HUNTS = P('mood hunting'), STRIKES = P('about to strike'), SOON = P('seconds until the blow'), REACH = P('how far it reaches'), HIDE = AT.hides, TAU = Math.PI * 2;
 export const INK = Object.freeze({ agent: '#7cf6c4', route: '#ffd166', person: '#8ab4ff', threat: '#ff6b6b', sound: '#c9a6ff', dim: 'rgba(214,226,240,0.62)', text: '#e8eef6', panel: 'rgba(10,14,22,0.86)', line: 'rgba(160,184,214,0.22)' });
 
 // ctx is already in world units (1 unit = 1 art pixel) with the runner at (px, py).
@@ -31,7 +31,15 @@ export function drawSenses(ctx, o, px, py, { rays = true, people = true, sounds 
     ctx.globalAlpha = now ? 1 : 0.7 * (1 - o[k + 2]); ctx.strokeStyle = threat ? INK.threat : INK.person; ctx.lineWidth = line; if (!now) ctx.setLineDash([3, 4]);
     ctx.beginPath(); ctx.arc(x, y, 15, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
     if (o[k + AWARE] > 0.02) { ctx.lineWidth = line * 2; ctx.beginPath(); ctx.arc(x, y, 19, -Math.PI / 2, -Math.PI / 2 + TAU * o[k + AWARE]); ctx.stroke(); }
+    if (o[k + STRIKES]) { // a ring that closes as the blow comes
+      ctx.globalAlpha = 0.9; ctx.strokeStyle = INK.threat; ctx.lineWidth = line * 1.6; ctx.beginPath(); ctx.arc(x, y, 15 + 60 * o[k + SOON], 0, TAU); ctx.stroke();
+      const dx = px - x, dy = py - y, d = Math.hypot(dx, dy) || 1, r = Math.min(d, o[k + REACH] * 300); ctx.beginPath(); ctx.moveTo(x + (dx / d) * 15, y + (dy / d) * 15); ctx.lineTo(x + (dx / d) * r, y + (dy / d) * r); ctx.stroke();
+    }
     ctx.globalAlpha = 1;
+  }
+  if (people) for (let i = 0; i < AT.darts.rows; i++) {
+    const k = AT.darts.at + i * AT.darts.cols; if (!o[k]) continue; const x = px + o[k + 1] * VIEW, y = py + o[k + 2] * VIEW;
+    ctx.strokeStyle = INK.threat; ctx.lineWidth = line * 1.6; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + o[k + 3] * 60, y + o[k + 4] * 60); ctx.stroke();
   }
   if (sounds) for (let i = 0; i < AT.sounds.rows; i++) {
     const k = AT.sounds.at + i * AT.sounds.cols; if (!o[k]) continue; const a = Math.atan2(o[k + 2], o[k + 1]), r = 40, fade = (1 - o[k + 4]) * Math.min(1, 0.35 + o[k + 3]);

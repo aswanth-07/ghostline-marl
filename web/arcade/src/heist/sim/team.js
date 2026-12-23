@@ -24,7 +24,7 @@ export function report(sim, r) {
   sim.emit('radio', by ? by.x : r.x, by ? by.y : r.y, r.by, 0.5);
   if (r.kind === 'vault') { sim.lockdown(sim.T.grace * 0.15); }
   // One odd thing is odd. The same kind of thing twice is somebody.
-  const soft = r.kind === 'odd' || r.kind === 'told' || (sim.alarm.phase === 0 && (r.kind === 'camera' || r.kind === 'running')) || (r.kind === 'theft' && (++sim.thefts < 2 || (sim.thefts < 4 && !sim.stats.spotted)));
+  const soft = r.kind === 'odd' || r.kind === 'shake' || r.kind === 'told' || (sim.alarm.phase === 0 && (r.kind === 'camera' || r.kind === 'running')) || (r.kind === 'theft' && (++sim.thefts < 2 || (sim.thefts < 4 && !sim.stats.spotted)));
   raiseAlarm(sim, soft ? 1 : 2, r.x, r.y); sim.alarm.quiet = 0;
   if (r.kind !== 'odd') belief(sim, r.x + r.vx, r.y + r.vy);
   const team = [];
@@ -39,7 +39,7 @@ export function report(sim, r) {
   for (let i = 0; i < n; i++) {
     const a = team[i], spread = i === 0 ? 0 : 60 + 30 * i;
     if (i > 0 && sim.rand() < T.cutoff) { const g = choke(sim, r.x + r.vx * 1.5, r.y + r.vy * 1.5, a); if (g) { enter(sim, a, 'hold', 'cutting them off'); a.gx = g.x; a.gy = g.y; a.gf = g.face; continue; } }
-    const p = spread ? openNear(sim, r.x + r.vx, r.y + r.vy, 20, spread) : { x: r.x, y: r.y }; send(sim, a, p.x, p.y, `heading for ${sim.roomName(room)}`, i);
+    const p = spread ? openNear(sim, r.x + r.vx, r.y + r.vy, 20, spread) : { x: r.x, y: r.y }; send(sim, a, p.x, p.y, r.kind === 'shake' ? 'somebody is at the vault' : `heading for ${sim.roomName(room)}`, i);
   }
   if (sim.alarm.phase >= 2) launch(sim);
   return true;

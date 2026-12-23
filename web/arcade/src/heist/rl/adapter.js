@@ -17,7 +17,17 @@ export const kindOf = (a) => KIND_OF[a.kind] ?? 0;
 export const moodOf = (a) => (a.down ? 3 : (MOOD_OF[a.mood] ?? 0));
 export const isThreat = (a) => a.kind !== 'worker' && a.kind !== 'cleaner';
 export const isAway = (a) => a.gone || a.hide >= 0; // left the building, or tucked away in a locker
-export const strikes = (a) => a.pose === 'windup' || a.pose === 'strike';
+// A blow somebody is winding up for, as their pose shows it: which kind (-1 none),
+// the seconds until it comes, and how far it carries.
+export const BLOWS = Object.freeze(['swing', 'lunge', 'leap', 'dart']);
+const BLOW_OF = { swing: 0, lunge: 1, leap: 2, aim: 3 };
+export const blowOf = (a) => (a.attack ? (BLOW_OF[a.attack] ?? 0) : -1);
+export const blowIn = (a) => a.attackIn;
+export const blowReach = (a) => a.attackReach;
+export const darts = (sim, f) => { for (const s of sim.shots) f(s.x, s.y, s.vx, s.vy); };
+export const WALK = 112; // units a second
+export const untouchable = (sim) => Math.min(1, sim.player.ghost / 13); // the first moments of a dash
+export const slowed = (sim) => Math.min(1, sim.player.slow / 75);
 export const lookOf = (a) => a.facing + a.glance;
 // How far and how wide this person would make out somebody standing in light `lit`.
 export const reachOf = (a, lit) => a.range * (0.42 + 0.62 * lit);

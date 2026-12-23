@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sampleLevel } from '../src/heist/sample-level.js';
 import { HeistSim } from '../src/heist/sim/index.js';
+import { generateLevel } from '../src/heist/level/index.js';
 import { blow, reflex, tell } from '../src/heist/sim/mind.js';
 import { blowOf, inside } from '../src/heist/render/blows.js';
 import { BlendedView } from '../src/heist/shell/loop.js';
@@ -22,4 +23,14 @@ test('the red ground is where a swing lands', () => {
 });
 test('darts are drawn between two ticks, like everybody else', () => {
   const sim = { tick: 0, player: { x: 0, y: 0, facing: 0 }, actors: [], shots: [{ id: 1, x: 60, y: 30, vx: 60, vy: -120, kind: 'dart' }] }, v = new BlendedView(sim); assert.deepEqual([v.at(1).shots[0].x, v.at(1).shots[0].y], [60, 30]); const half = v.at(0.5).shots[0]; assert.ok(Math.abs(half.x - 59.5) < 1e-9 && Math.abs(half.y - 31) < 1e-9); sim.shots.length = 0; assert.equal(v.at(0.5).shots.length, 0);
+});
+
+test('the display shows how nervous the vault is, and says when it calls for help', async () => {
+  const { readHud } = await import('../src/heist/shell/parts.js'), { News } = await import('../src/heist/shell/hud.js');
+  const sim = new HeistSim(generateLevel(5, 3), { difficulty: 3, seed: 5 }), V = sim.vault, news = new News();
+  Object.assign(sim.player, { x: V.x + 20, y: V.y }); assert.equal(readHud(sim).nerves, -1, 'nothing to show before anyone touches it');
+  V.shake = 0.5; let h = readHud(sim); assert.equal(h.nerves, 0.5); news.read([], h); assert.equal(news.now, null);
+  V.shake = 1; V.called = 9; h = readHud(sim); news.read([], h); assert.match(news.now.text, /calling for help/);
+  news.clear(); news.read([], h); assert.equal(news.now, null, 'it is said once');
+  V.taken = true; h = readHud(sim); assert.equal(h.called, false); assert.equal(h.nerves, -1);
 });

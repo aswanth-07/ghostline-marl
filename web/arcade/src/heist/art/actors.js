@@ -10,7 +10,7 @@ import { POSE, STRIDE, poseAt } from './poses.js';
 const seedOf = (id) => { let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 // Which hand-held thing a pose shows by itself, by who is holding it.
 const HELD = { guard: 'torch', captain: null, sentry: null };
-const ONCE = new Set(['windup', 'strike', 'throw', 'coil', 'lunge', 'aim', 'shoot']); // these happen once and hold their last picture
+const ONCE = new Set(['windup', 'strike', 'throw', 'coil', 'lunge', 'aim', 'shoot', 'fall']); // these happen once and hold their last picture
 
 export class Actors {
   constructor(createCanvas) { this.make = createCanvas; this.frames = new Map(); this.designs = new Map(); this.out = new Uint32Array(BOX * BOX); }

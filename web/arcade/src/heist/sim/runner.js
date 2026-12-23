@@ -163,13 +163,16 @@ function use(sim, p, input) {
   act(sim, p, q); return false;
 }
 const letGo = (p) => { p.hold = 0; p.holdKind = null; p.holdId = -1; };
-// The vault can be done fast or it can be done quietly. Not both.
+// The vault can be done fast or it can be done quietly, and the good ones do a bit of both.
 function work(sim, p, q, soft) {
   const total = Math.max(1, secs(q.need)); p.facing = turnTo(p.facing, Math.atan2(q.y - p.y, q.x - p.x), 0.3);
   setPose(p, q.kind === 'vault' || q.kind === 'console' ? 'hack' : 'interact');
   const o = q.kind === 'vault' ? sim.objectives[q.id] : null;
   p.hold = o ? (o.progress += (soft ? 0.6 : 1) / total) : p.hold + 1 / total;
-  if (o) { if (sim.tick % 24 === 0) { sim.emit('hack_tick', q.x, q.y, q.id, soft ? 0.05 : 0.2); make(sim, p, soft ? NOISE.vaultSoft : NOISE.vault, 'vault'); } } else if (q.kind === 'pick' && sim.tick % 30 === 0) make(sim, p, NOISE.pick * 2, 'step');
+  if (o) {
+    // It feels every blow. Fast work shakes it until it calls for help; quiet work lets it settle.
+    o.shake = Math.max(0, o.shake + (soft ? -0.35 : 1) / secs(sim.T.shake)); if (o.shake >= 1 && !o.called) { o.called = sim.tick; sim.report({ kind: 'shake', x: q.x, y: q.y, vx: 0, vy: 0, sure: 0.7, by: -1 }); }
+    if (sim.tick % 24 === 0) { sim.emit('hack_tick', q.x, q.y, q.id, soft ? 0.05 : 0.2); make(sim, p, soft ? NOISE.vaultSoft : NOISE.vault, 'vault'); } } else if (q.kind === 'pick' && sim.tick % 30 === 0) make(sim, p, NOISE.pick * 2, 'step');
   if (p.hold >= 1) { act(sim, p, q); letGo(p); p.prompt = null; }
   return true;
 }

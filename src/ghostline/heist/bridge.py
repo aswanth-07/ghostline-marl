@@ -109,7 +109,7 @@ class HeistBatch:
     ``buildings`` (N = only ever the same N buildings); ``game`` ``"heist"`` or
     ``"sample"`` (one hand-made building, quick for tests); ``reward``
     ``"sparse"``, ``"milestones"`` or ``"score"``; ``shaping`` ``"none"``, ``"potential"`` or
-    ``"progress"``; ``gamma``; ``seenCost``; ``guide`` ``"route"`` or ``"compass"``;
+    ``"progress"``; ``gamma``; ``seenCost``; ``hitCost``; ``guide`` ``"route"`` or ``"compass"``;
     ``memory``; ``ticks``; ``maxDecisions``; ``record`` (attach a replay to every end).
     """
 

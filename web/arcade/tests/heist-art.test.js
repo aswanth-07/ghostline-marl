@@ -25,7 +25,7 @@ test('every kind of person and machine has its own drawing', () => {
 test('every pose is drawn for everyone, facing every way', () => {
   for (const pose of POSES) assert.ok(POSE[pose], `${pose} has no frames`);
   const actors = new Actors(createCanvas);
-  for (const kind of ['runner', ...ACTOR_KINDS]) for (const pose of [...POSES, 'coil', 'lunge', 'aim', 'shoot']) for (const dir of [0, 3, 6, 9, 12, 15]) {
+  for (const kind of ['runner', ...ACTOR_KINDS]) for (const pose of [...POSES, 'coil', 'lunge', 'aim', 'shoot', 'crawl', 'fall', 'daze', 'haul']) for (const dir of [0, 3, 6, 9, 12, 15]) {
     const design = actors.design(kind, 1), f = actors.frame(design, pose, dir, 1);
     const n = count(actors.out);
     assert.ok(n > 60, `${kind} ${pose} facing ${dir} is nearly empty (${n} pixels)`);
@@ -56,4 +56,12 @@ test('every piece of furniture on the maps has a drawing, in every style', () =>
 test('every floor in the buildings has a drawing', () => {
   const met = new Set(); for (const [i, theme] of THEME_IDS.entries()) for (const seed of [2 + i, 31 + i]) for (const room of generateLevel(seed, 1 + (i % 6), theme).rooms) met.add(room.floor);
   for (const kind of met) assert.ok(Object.hasOwn(FLOORS, kind), `the ${kind} floor would show as bare concrete`); assert.ok(met.size > 12, 'the buildings share too few floors');
+});
+
+test('somebody out cold lies on the floor, whichever way they fell', () => {
+  const actors = new Actors(createCanvas);
+  for (const kind of ACTOR_KINDS) { if (kind === 'drone' || kind === 'hound') continue; const d = actors.design(kind, 2); for (let dir = 0; dir < 16; dir++) {
+    const [x, y] = actors.frame(d, 'down', dir, 0).anchors.head, up = actors.frame(d, 'idle', dir, 0).anchors.head[1], a = (dir * Math.PI) / 8;
+    assert.ok(y > up + 12, `${kind} ${dir}: the head is off the floor`); assert.ok(Math.abs(x + Math.cos(a) * 20) < 9, `${kind} ${dir}: the head is not behind them`);
+  } }
 });

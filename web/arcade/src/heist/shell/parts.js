@@ -32,11 +32,11 @@ const DO = {
   key: ['take the key'], vault: ['open the vault'], loot: ['grab it'], hide: ['hide'], unhide: ['climb out'], console: ['blind the cameras'], pick: ['force the door'], vent: ['crawl through'],
   takedown: ['put them to sleep'], drag: ['drag them away'], stash: ['stuff them in here'], drop: ['let go', 1], switch: ['flip the lights', 1], door: ['shut the door', 1],
 };
-const NO_PROMPT = null, QUIET = ['Add ', { key: 'sneak' }, ' to work in silence, but slower'], SILENT = ['Silent, but slower'];
+const NO_PROMPT = null, QUIET = ['Add ', { key: 'sneak' }, ' to work in silence, but slower'], SILENT = ['Silent, but slower'], SOOTHE = [{ key: 'sneak' }, ' calms the vault before it calls for help'];
 
 // Everything the heads-up display needs, read once a frame.
 export function readHud(sim) {
-  const p = sim.player, G = sim.goal, goals = sim.objectives, q = p.prompt, known = q && DO[q.kind];
+  const p = sim.player, V = sim.vault, G = sim.goal, goals = sim.objectives, q = p.prompt, known = q && DO[q.kind];
   let loot = 0, lootAll = 0; for (const o of goals) if (o.kind === 'loot') { lootAll++; if (o.taken) loot++; }
   const still = p.vx * p.vx + p.vy * p.vy < 500;
   const words = q?.kind === 'door' && !(sim.doors[q.id].open > 0.5) ? 'open the door' : known ? known[0] : '';
@@ -46,7 +46,8 @@ export function readHud(sim) {
     keys: G.keys, keysNeeded: G.need, loot, lootAll, prize: G.vault,
     left: G.left, limit: sim.T.shift, hold: Math.min(1, p.hold || 0),
     prompt: p.burst > 0 ? { say: ['Now! ', { key: 'dash' }, ' to shove past'], loud: true } : known && (still || !known[1]) ? { say: [q.need > 0 ? 'Hold ' : '', { key: 'interact' }, ` to ${words}`], loud: false, kind: q.kind } : NO_PROMPT,
-    tip: q?.kind === 'vault' && sim.alarm.phase < 2 ? (p.sneaking ? SILENT : QUIET) : null, // the two ways to open a vault
+    tip: q?.kind === 'vault' && sim.alarm.phase < 2 && !V.called ? (p.sneaking ? SILENT : V.shake > 0.3 ? SOOTHE : QUIET) : null, // the two ways to open a vault
+    nerves: V && !V.taken && (V.shake > 0.02 || V.called) && Math.hypot(V.x - p.x, V.y - p.y) < 90 ? V.shake : -1, called: !!V?.called && !V.taken, // fast work shakes the vault until it calls for help
     alarm: sim.alarm.phase | 0, seen: p.heat, watched: p.seen > 0, crowd: p.crowd >= 2 && !p.sneaking && !p.hidden, dark: p.light < 0.25,
     intel: sim.intel > sim.tick,
   };

@@ -50,6 +50,9 @@ Cloth lags behind the body.
 On the body, where each kind has its own wind-up. And as a ring that closes on the runner, which is the moment to dash. `render/blows.js` holds all of it.
 A dart in flight has a blue tail and a shadow. Blue is for being slowed, red is for losing a heart. A new kind of blow needs one line in `KINDS`, and a test fails without it.
 
+**Nobody lies standing up.** Somebody knocked out falls over backwards and stays as they fell: `tip` in a pose turns the whole puppet over, light and all, so one lying pose serves every direction and every build. They are hauled head first and sit up holding their head.
+**A duct is cut open.** The runner crawls in a lit strip of tin over a dark building, and sees only what the far grating shows.
+
 ## Six buildings
 
 | Style | Night | Lamps | Made of | Moves |

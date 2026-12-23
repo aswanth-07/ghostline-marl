@@ -46,7 +46,7 @@ export class Marks {
       const seen = it.show > 0.4 || a.sees || all;
       if (b && (seen || near)) { const age = t - b.t; { this.speak(b, still ? 999 : 5 + floor(age * 90)); const x = round(max(box.l, min(box.r - b.w, sx - b.w / 2))); talk.push({ b, x, y: max(box.t, top - b.h - 6 - (age < 0.1 ? 2 : 0)), w: b.w, h: b.h + 4, a: seen ? 1 : 0.62, d: far - (a.mood === 'hunting' ? 400 : 0) - (seen ? 100 : 0) }); } }
       if (!(it.show > 0.3 || a.sees || all)) continue;
-      if (a.down) { if (a.kind !== 'drone') this.snore(g, sx, round(it.y) - Y - 12, t, (a.upAt ?? Infinity) - (sim.tick || 0) < 240 ? WARY : CALM.sleep[0]); continue; }
+      if (a.down) { if (it.flat !== null && !a.dragged) this.snore(g, sx + round(it.s.anchors.head?.[0] || 0), round(it.y) - Y + round(it.s.anchors.head?.[1] ?? -8) - 4, t, (a.upAt ?? Infinity) - (sim.tick || 0) < 240 ? WARY : CALM.sleep[0]); continue; }
       // the mark over their head
       const m = this.minds.get(a.id) || { hot: 0, t: 0 }, hunting = a.mood === 'hunting' || a.pose === 'strike' || a.pose === 'windup'; if (hunting !== m.hot) { m.hot = hunting; m.t = t; } this.minds.set(a.id, m); const pop = still ? 0 : max(0, 0.22 - (t - m.t)) * 40, y = top - (b ? b.h + 12 : 0) - pop;
       if (hunting) { if (!b || t - m.t < 0.7) minds.push([icon('hey', t - m.t < 0.12 ? '#ffffff' : HOT), sx, y, m, 2]); }

@@ -18,6 +18,7 @@ export class News {
   }
   update(dt) { if (this.now && (this.now.t += dt) > (this.next.length ? 1.5 : 2.6)) { this.now = this.next.shift() || null; if (this.now) this.spoken = this.now.text; } }
   read(events, h) {
+    if (h.called && !this.called) this.say('The vault is calling for help! Hurry.', INK.coral, 4); this.called = h.called;
     if (this.now?.close && this.now.t < 0.4 && events.some((e) => e.type === 'hit')) this.now = null; // not so close after all
     for (const e of events) {
       if (e.type === 'key') { const left = h.keysNeeded - h.keys; this.say(left > 0 ? `Key taken. ${left} to go.` : 'That was the last key. The vault will open.', INK.gold, 2); }
@@ -109,6 +110,12 @@ export function drawHud(ui, h, o) {
   if (h.patches) { const y = touch ? hy + 26 : ui.h - pad - 15, x = touch ? pad : hx + bw + 4; chip(ui, x, y, 26); ui.icon('patch', x + 3, y + 3); ui.text(String(h.patches), x + 21, y + 4, { align: 1, color: INK.soft }); }
   // What the hands can do is written on the thing itself; only the shove is said here.
   if (h.tip && !o.watch && !h.prompt?.loud) { const w = sentenceWidth(ui, h.tip) + 14, y = ui.h - (touch ? 60 : 34); ui.box((ui.w - w) / 2, y, w, 17, INK.night, { alpha: 0.72 }); sentence(ui, h.tip, ui.w / 2, y + 5, { align: 0.5, color: INK.soft }); }
+  // How close the vault is to calling for help. It climbs with fast work and settles with quiet work.
+  if (h.nerves >= 0 && !h.prompt?.loud) {
+    const w = 104, x = Math.round((ui.w - w) / 2), y = ui.h - (touch ? 80 : 54), hot = h.called || h.nerves > 0.7, jolt = hot && !ui.still ? Math.round(Math.sin(ui.t * 50)) : 0;
+    ui.box(x + jolt, y, w, 17, INK.night, { edge: h.called ? INK.coral : '', alpha: 0.8 }); ui.icon('vault', x + 4 + jolt, y + 4);
+    ui.rect(x + 18, y + 7, w - 24, 4, '#2a254f'); ui.rect(x + 18, y + 7, (w - 24) * (h.called ? 1 : h.nerves), 4, hot ? INK.coral : h.nerves > 0.4 ? INK.gold : INK.mint);
+  }
   if (h.prompt?.loud && !o.watch) {
     const say = h.prompt.say, w = sentenceWidth(ui, say) + 18, x = Math.round((ui.w - w) / 2), y = ui.h - (touch ? 60 : 34);
     ui.box(x, y, w, 21, INK.night, { edge: INK.coral, alpha: 0.88 }); sentence(ui, say, x + 9, y + 5);

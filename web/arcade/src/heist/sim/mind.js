@@ -258,7 +258,7 @@ const MODES = {
   // Someone called; go there, and spread out.
   respond(sim, a) {
     if (sim.tick < a.until) { a.still = 'radio'; return; }
-    if (a.step === 0) { a.step = 1; const pace = haste(sim); if (!go(sim, a, a.gx, a.gy, pace, false)) { const h = sim.world.heart[sim.world.roomAt(a.gx, a.gy)]; if (h) go(sim, a, h.x, h.y, pace); } }
+    if (a.step === 0) { a.step = 1; const pace = sim.vault?.called && !sim.vault.taken ? PACE.walk * sim.T.run * 0.96 : haste(sim); if (!go(sim, a, a.gx, a.gy, pace, false)) { const h = sim.world.heart[sim.world.roomAt(a.gx, a.gy)]; if (h) go(sim, a, h.x, h.y, pace); } }
     a.glance = 0.3 * Math.sin(sim.tick / 20); if (a.walking) return; a.glance = 0; startSearch(sim, a, a.gx, a.gy, 0);
   },
   // Stand in the doorway they would have to use.
@@ -342,7 +342,7 @@ function giveUp(sim, a) {
 // move, so walking away does not help. Lunge: across a gap, all or nothing. Aim:
 // a stun dart down a straight line. Leap: the dog. Fetch from a locker: things.js.
 const BLOWS = {
-  swing: { n: 8, v: 5.2, reach: 30, arc: 1.2, lock: 4, turn: 0.1 }, lunge: { n: 16, v: 6.8, reach: 24, arc: 1.4, lock: 5, turn: 0.09 }, leap: { n: 15, v: 6.8, reach: 22, arc: 1.4, lock: 4, turn: 0.13 }, aim: { n: 1, v: 0, reach: 0, arc: 0, lock: 8, turn: 0.12 },
+  swing: { n: 8, v: 5.2, reach: 30, arc: 1.2, wide: 0.8, lock: 4, turn: 0.1 }, lunge: { n: 16, v: 6.8, reach: 24, arc: 1.4, wide: 20, lock: 5, turn: 0.09 }, leap: { n: 15, v: 6.8, reach: 22, arc: 1.4, wide: 18, lock: 4, turn: 0.13 }, aim: { n: 1, v: 0, reach: 0, arc: 0, wide: 5, lock: 8, turn: 0.12 },
 };
 export const DART = 430; // units a second
 const ready = (sim, a) => a.armed && sim.tick > a.shotAt && sim.player.slow === 0 && sim.player.safe === 0 && crowding(sim) < 2;
@@ -350,7 +350,7 @@ function crowding(sim) { let n = 0; for (const b of sim.actors) if (b.mode === '
 const haste = (sim) => (sim.alarm.phase >= 2 && sim.tick - sim.seenAt < 900 ? PACE.walk * sim.T.run * 0.96 : PACE.hurry);
 export function blow(sim, a, kind, thought) {
   const T = sim.T, n = secs(kind === 'aim' ? T.aim * (a.kind === 'drone' ? 0.85 : 1) : kind === 'lunge' ? 0.08 + T.windup : kind === 'leap' ? 0.06 + T.windup * 0.7 : T.windup);
-  enter(sim, a, 'strike', thought); a.blow = kind; a.again = false; a.until = sim.tick + n; a.hard = kind === 'aim' ? 'point' : 'windup'; a.hardT = a.until; a.frozen = n; a.faceT = 0;
+  enter(sim, a, 'strike', thought); a.form = kind; a.again = false; a.until = sim.tick + n; a.hard = kind === 'aim' ? 'point' : 'windup'; a.hardT = a.until; a.frozen = n; a.faceT = 0;
   if (kind === 'aim') { a.shotAt = sim.tick + secs(T.reload * sim.range(0.85, 1.25)); sim.say(a, 'aim', null, true); } else if (kind === 'lunge') a.coolAt = sim.tick + secs(sim.range(3, 5.5)); else if (kind === 'leap') { a.coolAt = sim.tick + secs(2.4); bark(sim, a); a.until = sim.tick + n; }
   sim.emit('windup', a.x, a.y, a.id, kind === 'aim' ? 0.5 : 0.4, kind); sim.stats.blows++;
 }
@@ -379,30 +379,31 @@ function aside(sim, p, h, r) { const x = p.x + p.vx * 0.3 + Math.cos(h) * r, y =
 // of blow ('' for none), the seconds until it lets go and how many that was to
 // begin with, how far it carries, and how wide to either side.
 export function tell(sim, a) {
-  if (a.mode !== 'strike' || a.step > 1 || a.down) { if (a.attack) { a.attack = ''; a.attackIn = a.attackFor = a.attackReach = a.attackArc = 0; } return; }
-  const B = BLOWS[a.blow]; a.attack = a.blow; a.attackIn = a.step === 0 ? Math.max(0, a.until - sim.tick) / 60 : 0; a.attackFor = Math.max(a.attackFor, a.attackIn); a.attackArc = B.arc; a.attackReach = a.blow === 'aim' ? 300 : Math.round(B.n * B.v * (a.blow === 'swing' ? 1 : 0.85) + B.reach);
+  if (a.mode !== 'strike' || a.step > 1 || a.down) { if (a.attack) { a.attack = ''; a.attackIn = a.attackFor = a.attackReach = a.attackArc = 0; a.blow.left = 0; } return; }
+  const B = BLOWS[a.form]; a.attack = a.form; a.attackIn = a.step === 0 ? Math.max(0, a.until - sim.tick) / 60 : 0; a.attackFor = Math.max(a.attackFor, a.attackIn); a.attackArc = B.arc; a.attackReach = a.form === 'aim' ? 300 : Math.round(B.n * B.v * (a.form === 'swing' ? 1 : 0.85) + B.reach);
+  const b = a.blow; b.kind = a.form === 'aim' ? 'dart' : a.form; b.left = a.attackIn; b.total = a.attackFor; b.reach = a.attackReach; b.half = B.wide; b.facing = a.facing; // the same, shaped for the picture: half an angle for a swing, half a width for the rest
 }
 // The parts of a blow that cannot wait for the next thought.
 export function reflex(sim, a) {
-  if (a.mode !== 'strike' || a.down || a.step === 3) return; const p = sim.player, B = BLOWS[a.blow], w = sim.world, left = a.until - sim.tick;
+  if (a.mode !== 'strike' || a.down || a.step === 3) return; const p = sim.player, B = BLOWS[a.form], w = sim.world, left = a.until - sim.tick;
   if (a.step === 0) {
     const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
-    if (left > B.lock) { const t = a.blow === 'aim' ? d / DART * 0.8 : a.blow === 'swing' ? 0.06 : d / (B.v * 60) * 0.8; a.facing = turnTo(a.facing, Math.atan2(dy + p.vy * t, dx + p.vx * t), B.turn); }
+    if (left > B.lock) { const t = a.form === 'aim' ? d / DART * 0.8 : a.form === 'swing' ? 0.06 : d / (B.v * 60) * 0.8; a.facing = turnTo(a.facing, Math.atan2(dy + p.vy * t, dx + p.vx * t), B.turn); }
     a.faceT = 0;
-    if (a.blow === 'swing' && d > 24) { const v = PACE.walk * sim.T.run * (d > 40 ? 1 : 0.85) / 60; w.resolve(a.x + dx / d * v, a.y + dy / d * v, a.size, sim.shut, sim.pane); a.x = w.px; a.y = w.py; } // still coming
+    if (a.form === 'swing' && d > 24) { const v = PACE.walk * sim.T.run * (d > 40 ? 1 : 0.85) / 60; w.resolve(a.x + dx / d * v, a.y + dy / d * v, a.size, sim.shut, sim.pane); a.x = w.px; a.y = w.py; } // still coming
     if (left > 0) return;
-    if (a.blow === 'aim') { fire(sim, a); a.step = 3; a.until = sim.tick + secs(0.3 + sim.T.recover * 0.3); return; }
-    a.step = 1; a.until = sim.tick + B.n; a.hard = 'strike'; a.hardT = sim.tick + B.n + 7; a.frozen = 0; a.dodged = p.safe > 0; sim.emit('strike', a.x, a.y, a.id, 0.5, a.blow); return;
+    if (a.form === 'aim') { fire(sim, a); a.step = 3; a.until = sim.tick + secs(0.3 + sim.T.recover * 0.3); return; }
+    a.step = 1; a.until = sim.tick + B.n; a.hard = 'strike'; a.hardT = sim.tick + B.n + 7; a.frozen = 0; a.dodged = p.safe > 0; sim.emit('strike', a.x, a.y, a.id, 0.5, a.form); return;
   }
-  const v = B.v * (a.blow === 'swing' ? 1 : 0.55 + 0.45 * Math.min(1, left / 8)); w.resolve(a.x + Math.cos(a.facing) * v, a.y + Math.sin(a.facing) * v, a.size, sim.shut, sim.pane); const bonk = a.blow !== 'swing' && Math.hypot(w.px - a.x, w.py - a.y) < v * 0.3; a.x = w.px; a.y = w.py;
+  const v = B.v * (a.form === 'swing' ? 1 : 0.55 + 0.45 * Math.min(1, left / 8)); w.resolve(a.x + Math.cos(a.facing) * v, a.y + Math.sin(a.facing) * v, a.size, sim.shut, sim.pane); const bonk = a.form !== 'swing' && Math.hypot(w.px - a.x, w.py - a.y) < v * 0.3; a.x = w.px; a.y = w.py;
   const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
   if (d < B.reach && !p.hidden && (d < 13 || Math.abs(wrap(Math.atan2(dy, dx) - a.facing)) < B.arc)) {
     if (p.ghost > 0) { if (!a.dodged && a.step === 1) { sim.slip(a); a.slipped = true; } a.dodged = true; }
     else if (hurt(sim, a)) { a.step = 3; a.until = sim.tick + secs(a.kind === 'hound' ? 1.3 : 0.5); hold(sim, a, 'strike', 16); a.thought = 'got you'; if (a.kind === 'hound') a.coolAt = sim.tick + secs(3.2); else sim.say(a, 'hit', null, true); return; }
   }
   if (left > 0 && !bonk) return;
-  if (a.blow === 'swing' && !a.again && !a.slipped && d < 70 && a.sees && sim.rand() < sim.T.combo) { a.again = true; a.step = 0; a.until = sim.tick + Math.max(11, Math.round(secs(sim.T.windup) * 0.7)); a.hard = 'windup'; a.hardT = a.until; a.frozen = a.until - sim.tick; sim.emit('windup', a.x, a.y, a.id, 0.4, 'swing'); if (d < 90) { sim.stats.dodges++; sim.nearMiss(a, 'dodge'); } return; } // and back the other way
-  const off = secs(sim.T.recover * (a.blow === 'lunge' ? 1.25 : a.blow === 'leap' ? 0.8 : 1) * (bonk ? 1.2 : 1) * (a.slipped ? 1.6 : 1)); a.step = 3; a.slipped = false; a.until = sim.tick + off; hold(sim, a, 'stunned', off); a.thought = 'off balance'; if (bonk) sim.emit('bump', a.x, a.y, a.id, 0.5); if (a.kind !== 'hound') sim.say(a, 'strike_miss'); if (d < 90) { sim.stats.dodges++; sim.nearMiss(a, 'dodge'); }
+  if (a.form === 'swing' && !a.again && !a.slipped && d < 70 && a.sees && sim.rand() < sim.T.combo) { a.again = true; a.step = 0; a.until = sim.tick + Math.max(11, Math.round(secs(sim.T.windup) * 0.7)); a.hard = 'windup'; a.hardT = a.until; a.frozen = a.until - sim.tick; sim.emit('windup', a.x, a.y, a.id, 0.4, 'swing'); if (d < 90) { sim.stats.dodges++; sim.nearMiss(a, 'dodge'); } return; } // and back the other way
+  const off = secs(sim.T.recover * (a.form === 'lunge' ? 1.25 : a.form === 'leap' ? 0.8 : 1) * (bonk ? 1.2 : 1) * (a.slipped ? 1.6 : 1)); a.step = 3; a.slipped = false; a.until = sim.tick + off; hold(sim, a, 'stunned', off); a.thought = 'off balance'; if (bonk) sim.emit('bump', a.x, a.y, a.id, 0.5); if (a.kind !== 'hound') sim.say(a, 'strike_miss'); if (d < 90) { sim.stats.dodges++; sim.nearMiss(a, 'dodge'); }
 }
 function fire(sim, a) {
   const c = Math.cos(a.facing), s = Math.sin(a.facing); sim.shots.push({ id: sim.nextShot++, by: a.id, x: a.x + c * 14, y: a.y + s * 14, vx: c * DART, vy: s * DART, t: 0, near: false, z: 16, kind: 'dart' });

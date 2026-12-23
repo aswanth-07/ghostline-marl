@@ -114,6 +114,26 @@ const checks = {
     }
     ok(out.length === 3, 'too few vaults reached'); const [f, q] = out[0]; return `${f.n} s at noise ${f.loud.toFixed(2)}, or ${q.n} s at ${q.loud.toFixed(2)}`;
   },
+  // Every blow shows first, and the agent has what it needs to answer: stand and be
+  // hit, or dash as it lands and slip it.
+  'a blow can be seen coming, and a dash at the right moment goes through it'() {
+    const S = (f, c) => slot(f, c), can = S('self', 'can dash'), here = LAYOUT.find((l) => l.name === 'blows').at, k = S('people', 'present'), cols = LAYOUT.find((l) => l.name === 'people').cols, strike = S('people', 'about to strike') - k, soon = S('people', 'seconds until the blow') - k, dart = S('people', 'blow is a dart') - k;
+    let stood = 0, hitStood = 0, hitDashed = 0, slipped = 0; const tell = [];
+    for (let seed = 0; seed < 60 && stood < 24; seed++) {
+      const e = make().reset({ rung: rungOfDifficulty(1 + (seed % 6)), seed: 4000 + seed }), bot = BOTS.walker(1); let told = 0;
+      while (!e.done) {
+        const o = view(e); let first = 9, n = 0, far = false; for (let i = 0; i < 8; i++) { const q = k + i * cols; if (o[q] && o[q + strike]) { n++; far ||= o[q + dart] > 0; first = Math.min(first, o[q + soon]); } }
+        if (!n) told = 0; else told ||= first;
+        if (n === 1 && !far && first <= 0.1 && o[can] && o[here] > 0.9) {
+          const now = saveReplay(e), hp = e.sim.player.health, after = (m, pace) => { const g = loadReplay(make(), now), was = g.sim.stats.slips; g.step(m, pace, 0); g.step(0, 0, 0); if (!g.done) g.step(0, 0, 0); return [g.sim.player.health < hp ? 1 : 0, g.sim.stats.slips - was]; };
+          tell.push(told); stood++; hitStood += after(0, 0)[0]; const a = after(1 + (stood % 8), 2); hitDashed += a[0]; slipped += a[1] ? 1 : 0; break;
+        }
+        e.step(...bot(e));
+      }
+    }
+    ok(stood >= 12, `only ${stood} blows met`); ok(hitStood > stood * 0.6, `standing still was hit ${hitStood} of ${stood} times`); ok(hitDashed < stood * 0.2, `dashing was hit ${hitDashed} of ${stood} times`);
+    return `standing still is hit ${hitStood} of ${stood} times, dashing ${hitDashed}; slipped ${slipped}; ${tell.sort((x, y) => x - y)[tell.length >> 1].toFixed(2)} s of warning`;
+  },
   'the ladder is one smooth line and the dial sits on its top half'() {
     for (const d of [1, 2.3, 6]) ok(Math.abs(difficultyOfRung(rungOfDifficulty(d)) - d) < 1e-9, 'dial and rung disagree');
     ok(rungOfDifficulty(6) === LADDER_TOP, 'the top rung is difficulty 6');

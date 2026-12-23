@@ -17,13 +17,14 @@ function gait(u, { A, lift, stance, bob, w = 2.8, base = 0 }) {
 }
 const blinkAt = (u, at) => (u > at && u < at + 0.07 ? 0.1 : 1);
 
-export const STRIDE = { walk: 34, run: 58, sneak: 26, carry: 32 }; // art pixels per full cycle
+export const STRIDE = { walk: 34, run: 58, sneak: 26, carry: 32, crawl: 22, haul: 26 }; // art pixels per full cycle
 export const POSE = {
   idle: [16, 3.2, (u) => { const b = sin(u * TAU); return { breathe: b * 0.8 + 0.2, handL: [-8.2, 0.6, 12 + b * 0.5], handR: [8.2, 0.6, 12 + b * 0.5], yaw: pulse(u, 0.5, 0.56, 0.8, 0.86) * 0.5, eyes: blinkAt(u, 0.44), sway: b * 0.35 }; }],
   walk: [8, 0.7, (u) => { const g = gait(u, { A: 5.6, lift: 3.2, stance: 0.58, bob: 1.4 }), a = cos(u * TAU); return { ...g, lean: 0.05, handL: [-8, -a * 4.6 + 1, 12.4 + abs(a)], handR: [8, a * 4.6 + 1, 12.4 + abs(a)], sway: sin(u * TAU) * 0.8, flare: 0.12 + abs(a) * 0.12 }; }],
   run: [8, 0.46, (u) => { const g = gait(u, { A: 9, lift: 7, stance: 0.42, bob: -2.4, w: 2.2, base: -0.6 }), a = cos(u * TAU); return { ...g, lean: 0.3, twist: -a * 0.34, nod: -0.24, handL: [-6.6, -a * 7.4 + 1.5, 16 - a * 2.6], handR: [6.6, a * 7.4 + 1.5, 16 + a * 2.6], sway: sin(u * TAU) * 0.8, flare: 0.75 + 0.25 * cos(u * 2 * TAU) }; }],
   sneak: [8, 1, (u) => { const g = gait(u, { A: 6.2, lift: 4.4, stance: 0.62, bob: 1, w: 3.6, base: -4.6 }), a = cos(u * TAU); return { ...g, lean: 0.36, nod: -0.34, handL: [-7.4, 4 - a * 2.4, 14.4], handR: [7.4, 4 + a * 2.4, 14.4], sway: a * 0.5, flare: 0.1, eyes: 0.8 }; }],
   dash: [4, 0.2, (u) => { const w = sin(u * TAU); return { hip: [0, 0, -5], lean: 0.95, nod: -0.7, stretch: 1.5, footL: [-2, -11 + w, 3.4], footR: [2.2, 5.5, 0.4], toeL: -2, toeR: 1, handL: [-6.4, -8, 17 + w], handR: [6.4, -8, 17 - w], flare: 1.5 + w * 0.15, eyes: 0.5, lift: 1 }; }],
+  crawl: [8, 0.8, (u) => { const a = cos(u * TAU), l = max(0, sin(u * TAU)), r = max(0, -sin(u * TAU)); return { hip: [a * 0.8, -5.5, -4.6 + abs(a) * 0.6], lean: 1.5, nod: -1.02, twist: a * 0.2, footL: [-3.2, -9.6 - a * 3.4, 0.4], footR: [3.2, -9.6 + a * 3.4, 0.4], toeL: -2.6, toeR: -2.6, handL: [-4.6, 9 + a * 4, l * 3], handR: [4.6, 9 - a * 4, r * 3], flare: 0.15 }; }],
   hide: [12, 3.6, (u) => { const b = sin(u * TAU); return { hip: [0, -1.5, -7.4], lean: 0.42, nod: 0.12, footL: [-3.6, 1.8, 0], footR: [3.6, 2.6, 0], handL: [-3, 7, 7.6 + b * 0.3], handR: [3, 7.4, 8.4 + b * 0.3], breathe: b * 0.7, eyes: blinkAt(u, 0.6), yaw: sin(u * TAU) * 0.35, sway: 0.2 }; }],
   peek: [8, 2.4, (u) => { const b = sin(u * TAU); return { hip: [1.6, 0, -2.6], side: 0.3, lean: 0.16, tilt: 0.55, yaw: -0.12, footL: [-2.4, -1, 0], footR: [4.4, 2, 0], handL: [-5.4, 5.6, 17], handR: [8.6, 2, 11], breathe: b * 0.5, eyes: 1.6 }; }],
   interact: [6, 0.5, (u) => { const k = sin(u * Math.PI); return { lean: 0.12 + k * 0.08, handR: [3.6, 8 + k * 2, 17], handL: [-7.8, 1.4, 12], nod: 0.2, footR: [3, 2, 0] }; }],
@@ -50,10 +51,16 @@ export const POSE = {
   aim: [6, 0.5, (u) => { const k = seg(u, 0, 0.5), q = u > 0.8 ? sin(u * 70) * 0.2 : 0; return { twist: -0.5 * k, lean: 0.1 * k, handR: [4 + q, 4 + 9 * k, 14 + 8.6 * k], handL: [-4.4 + 5 * k, 4 + 4.6 * k, 14 + 6.4 * k], footL: [-3.6, 3.4 * k, 0], footR: [3.8, -3 * k, 0], hip: [0, -0.4, -1.2 * k], item: 'launcher', tilt: 0.12 * k, eyes: 0.6, brow: -1 }; }],
   shoot: [6, 0.3, (u) => { const k = 1 - seg(u, 0.1, 0.8); return { twist: -0.5 + 0.3 * k, lean: 0.1 - 0.22 * k, handR: [4, 13 - 4.6 * k, 22.6 + 4.6 * k], handL: [0.6, 8.6 - 3 * k, 20.4 + 2 * k], footL: [-3.6, 3.4, 0], footR: [3.8, -3, 0], hip: [0, -0.4 - 1.6 * k, -1.2], item: 'launcher', eyes: 0.6 + 0.6 * k, brow: -1 }; }],
   stunned: [10, 1.2, (u) => { const a = sin(u * TAU), b = cos(u * TAU); return { hip: [a * 1.6, b * 0.6, -3], side: a * 0.1, lean: 0.12, nod: 0.5, tilt: a * 0.4, handL: [-8 + a, 3, 9.4], handR: [8 + a, 3, 9.4], footL: [-4, 0, 0], footR: [4, 0.8, 0], eyes: 0.1 }; }],
-  down: [6, 2.4, (u) => { const b = sin(u * TAU); return { lying: 1, hip: [0, -3, -10.4], lean: 1.9, nod: 0.4, footL: [-3.4, -12, 0], footR: [2.6, -10, 0], toeL: -1, handL: [-9, 11, 1.6], handR: [7.4, 14, 1.6], eyes: 0, breathe: b * 0.5 }; }],
+  // Out cold: flat on the back, limbs where they fell, only the chest moving. Before it the fall, after it a sore head.
+  down: [6, 2.4, (u) => ({ ...FLAT, breathe: sin(u * TAU) * 0.6 })],
+  fall: [7, 0.42, (u) => { const k = u * u, b = u > 0.7 ? sin((u - 0.7) / 0.3 * Math.PI) : 0, m = (a, c) => a + (c - a) * k; return { tip: min(1, u * u * 2) - b * 0.05, hip: [0, 0, -3 * sin(u * Math.PI)], handL: [m(-8, FLAT.handL[0]), -5 * sin(u * Math.PI), m(20, FLAT.handL[2])], handR: [m(8, FLAT.handR[0]), -3 * sin(u * Math.PI), m(22, FLAT.handR[2])], footL: [m(-3, FLAT.footL[0]), 2 * b, 0], footR: [m(3, FLAT.footR[0]), 3 * b, 2 * k], nod: -0.4 * (1 - k), tilt: 0.5 * k, yaw: 0.5 * k, eyes: 0.1 }; }],
+  daze: [10, 1.8, (u) => { const a = sin(u * TAU); return { hip: [0, -4, -10.6], lean: 0.2 + a * 0.03, footL: [-4.6, 9, 0], footR: [4.2, 11, 0], handL: [-8, -6, 2], handR: [3.4, 4, 22.6 - 10.6 * 0.2], nod: 0.3 + a * 0.08, tilt: 0.3 + a * 0.12, yaw: a * 0.2, eyes: 0.3 }; }],
+  // Hauling somebody off: bent over them, hands under their arms, stepping backwards.
+  haul: [8, 0.9, (u) => { const g = gait(1 - u, { A: 4.6, lift: 2.6, stance: 0.62, bob: 1.4, w: 3.4, base: -3.4 }), a = cos(u * TAU), t = max(0, sin(u * 2 * TAU)); return { ...g, hip: [g.hip[0], -4.4, g.hip[2]], lean: 0.62 - t * 0.12, nod: -0.16, handL: [-4.4, 9.4 - t, 6.6 + t], handR: [4.4, 9.4 - t, 6.6 + t], sway: a * 0.7, flare: 0.2 + t * 0.2 }; }],
   caught: [10, 1.4, (u) => { const a = sin(u * TAU); return { hip: [0, -2.6, -6.4], footL: [-3.4, -5.4, 0.6], footR: [3.4, -5.4, 0.6], toeL: -2, toeR: -2, lean: 0.12, nod: 0.55, handL: [-8.6, 1.4, 21 + a * 0.4], handR: [8.6, 1.4, 21 - a * 0.4], breathe: a * 0.6, eyes: 0.4, knees: 1 }; }],
   cheer: [8, 0.72, (u) => { const j = max(0, sin(u * TAU)), k = max(0, -sin(u * TAU)); return { lift: j * 6, hip: [0, 0, -2.6 * k], handL: [-8.4 - k, 1.6, 25 + j * 4 - k * 5], handR: [8.4 + k, 1.6, 27 + j * 4 - k * 5], footL: [-3 - j, -2.6 * j, j * 1.4], footR: [3 + j, 1, 0], eyes: 1.5, flare: k * 0.8, stretch: j, nod: -0.2 }; }],
 };
+const FLAT = { tip: 1, handL: [-12.4, 0.6, 19], handR: [10.4, -1, 5.4], footL: [-4.6, 0.4, 0], footR: [5.8, 1.4, 1.4], toeL: -1, toeR: -1.4, tilt: 0.5, yaw: 0.5, eyes: 0.1 };
 const SEAT = { hip: [0, -2.6, -5.4], lean: 0.02, footL: [-3, 5, 0], footR: [3, 5.6, 0] };
 // How the body carries a mood; laid over any pose.
 export const BEARING = {

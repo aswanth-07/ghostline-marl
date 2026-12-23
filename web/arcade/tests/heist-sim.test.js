@@ -119,6 +119,10 @@ test('a stun dart takes your legs, not a heart, and a wall stops it', () => {
   const { sim } = faceOff('aim', 130); const seen = run(sim, IDLE, 90); assert.ok(seen.some((e) => e.type === 'hit' && e.text === 'dart')); assert.equal(sim.player.health, 3); assert.ok(sim.player.slow > 0 || sim.player.stagger > 0); assert.equal(sim.shots.length, 0);
   const w = faceOff('aim', 130); while (!w.sim.shots.length) w.sim.step(IDLE); put(w.sim, 1000, 820); run(w.sim, IDLE, 60); assert.equal(w.sim.shots.length, 0, 'it is gone'); assert.equal(w.sim.stats.zaps, 0);
 });
+test('nobody starts the night near you', () => {
+  for (let s = 1; s <= 18; s++) { const d = 1 + (s % 6), sim = new HeistSim(plan(700 + s, d), { difficulty: d, seed: s }), p = sim.player;
+    for (const a of sim.actors) { const far = Math.hypot(a.x - p.x, a.y - p.y); assert.ok(far > 330 || (far > 190 && !sim.world.clear(a.x, a.y, p.x, p.y, sim.shut)), `${a.kind} ${far.toFixed(0)} away in ${s}`); } }
+});
 test('nobody stands on top of you', () => {
   const sim = empty(3); put(sim, 300, 760); const a = person(sim, 'guard', 302, 761, 0); sim.step(IDLE); run(sim, IDLE, 12); assert.ok(Math.hypot(a.x - sim.player.x, a.y - sim.player.y) >= 15);
 });
@@ -170,6 +174,16 @@ test('letting go of the vault keeps the work you did', () => {
   const sim = empty(2); sim.goal.keys = sim.goal.need; const v = sim.vault; put(sim, v.x, v.y + 4); run(sim, press({ interact: true }), HZ * 3); const done = v.progress; assert.ok(done > 0.2 && done < 1);
   run(sim, IDLE, HZ); assert.equal(v.progress, done); const loud = sim.player.noise; run(sim, press({ interact: true }), 30); const fast = v.progress - done; run(sim, press({ interact: true, sneak: true }), 30); const soft = v.progress - done - fast;
   assert.ok(soft < fast * 0.75, 'quiet hands are slower'); assert.ok(sim.player.noise < 1 && loud < 0.2);
+});
+test('forcing the vault brings people at a run, quiet hands do not', () => {
+  for (const d of [1, 3, 6]) {
+    const crack = (hands) => { const sim = empty(d); sim.goal.keys = sim.goal.need; const v = sim.vault, far = sim.level.rooms.map((_, i) => sim.world.heart[i]).filter((h, i) => i !== sim.world.roomAt(v.x, v.y)).sort((p, q) => Math.hypot(q.x - v.x, q.y - v.y) - Math.hypot(p.x - v.x, p.y - v.y))[0], a = person(sim, 'guard', far.x, far.y, 0); put(sim, v.x, v.y + 4); let quickest = 0, at = 0;
+      for (let i = 0; i < HZ * 40 && !v.taken; i++) { sim.player.health = 3; sim.step(press({ interact: true, sneak: hands(v, i) })); if (v.called && !at) at = i / HZ; if (v.called) quickest = Math.max(quickest, Math.hypot(a.vx, a.vy)); }
+      return { sim, v, a, at, quickest, wait: (sim.alarm.lockdownAt - sim.tick) / HZ }; };
+    const loud = crack(() => false), soft = crack(() => true), both = crack((v, i) => { if (v.shake > 0.8) v.rest = true; if (v.shake < 0.2) v.rest = false; return !!v.rest; });
+    assert.ok(loud.v.called > 0 && loud.at < 6, `forced at ${d}, it calls for help`); assert.ok(loud.quickest > PACE.walk, `and they come at a run at ${d}: ${loud.quickest | 0}`);
+    for (const q of [soft, both]) { assert.equal(q.v.called, 0, `worked with care at ${d}, it keeps still`); assert.ok(q.v.taken); assert.ok(q.wait > loud.wait + 2, 'and leaves time to slip away'); }
+  }
 });
 test('morning is a real end', () => {
   const sim = empty(6); sim.T.shift = 3; const events = run(sim, IDLE, HZ * 5); assert.equal(sim.done, true); assert.equal(sim.outcome, 'timeout'); assert.ok(has(events, 'timeout'));

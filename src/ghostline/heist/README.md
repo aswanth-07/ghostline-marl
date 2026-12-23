@@ -9,7 +9,7 @@ python scripts/heist_quickstart.py                                   # look, act
 python scripts/heist_train.py --minutes 20 --out runs/heist          # the lessons rise by themselves
 python scripts/heist_eval.py random walker careful runs/heist/policy.npz
 python scripts/heist_benchmark.py                                    # speed on your machine
-node web/arcade/src/heist/rl/check.mjs                               # twelve promises, tested on the real rules
+node web/arcade/src/heist/rl/check.mjs                               # fourteen promises, tested on the real rules
 ```
 
 It needs Python with NumPy and Node 18 or newer. PyTorch is not needed: the learner here is plain NumPy.
@@ -20,7 +20,7 @@ It needs Python with NumPy and Node 18 or newer. PyTorch is not needed: the lear
 from ghostline.heist import HeistBatch
 
 with HeistBatch(64, difficulty=3.4) as games:      # or rung=0 to 9, see the ladder
-    obs = games.reset(seed=1)                       # (64, 621) float32
+    obs = games.reset(seed=1)                       # (64, 693) float32
     games.step(actions)                             # (64, 3) small integers
     games.obs, games.reward, games.terminated, games.truncated, games.mask, games.cost
     for end in games.ends:                          # finished games restart in the same step
@@ -51,7 +51,7 @@ Interact is held for as long as it is chosen, so a lock or a key takes several d
 press. Tools go the way the agent moves, or ahead if it stands still. `mask` (17 numbers) says which choices can do
 something now; a masked choice is allowed and does nothing.
 
-## Observation: 621 numbers
+## Observation: 693 numbers
 
 The rule is simple: only what a player could know. People and cameras appear only in a clear line of sight within 440
 units, or while a hacked console shows them. Someone who slips out of sight stays where they were last seen and fades
@@ -59,26 +59,33 @@ over 8 seconds. Sounds give a direction and a loudness through walls, not a posi
 player's own display, and loot counts only once it has been seen. A check moves everyone the agent cannot see, hear or
 remember somewhere else and demands that not one number changes.
 
+Attacks are there to be read, not guessed. While somebody in view winds up, their row says which blow it is, the seconds until
+it comes and how far it reaches, as their pose shows a player. `darts` holds the nearest two in the air, and `blows` marks which
+of the nine steps lie in the way of anything coming. A dash protects for its first 0.2 seconds, so the answer is timing: a check
+meets 24 blows, and standing still is hit 23 times while a dash as the blow lands is hit once.
+
 Everything is in the world's frame (+x right, +y down), because the moves are. Offsets are divided by 440, speeds by 220,
 closeness is exp(-distance / 120), and every number lies within -2 and 2.
 
 | Part | Starts at | Rows x numbers | Each row |
 |---|---|---|---|
-| `self` | 0 | 1 x 19 | velocity x, velocity y, facing cos, facing sin, energy, health, can dash, light on me, noise I make, hidden, my locker is being opened, reeling from a hit, cannot be hit yet, blending in with staff, dragging someone, coin left /3, ringer left /3, pulse left /3, takedowns left /3 |
-| `hands` | 19 | 1 x 14 | hold progress, button still down, seconds left to hold, t / (t + 6), interact would: take, interact would: vault, interact would: hide, interact would: leave hiding, interact would: door, interact would: pick lock, interact would: switch, interact would: console, interact would: vent, interact would: takedown, interact would: body |
-| `mission` | 33 | 1 x 14 | time left, time left, last 20 s, keys still needed /3, prize taken, loot carried /4, alarm 0, alarm 1, alarm 2, alarm 3, strongest suspicion of me, watched now, standing in a room that is public, standing in a room that is staff, standing in a room that is secure |
-| `goals` | 47 | 4 x 11 | present, required, is marker, is key, is vault, is exit, is loot, direction cos, direction sin, straight distance, available now |
-| `route` | 91 | 1 x 5 | on, next turn cos, next turn sin, next turn distance, walking distance to goal |
-| `walls` | 96 | 32 x 5 | free distance to walk, closed door, hiding place, glass, low furniture |
-| `sight` | 256 | 16 x 1 | clear distance to look |
-| `people` | 272 | 8 x 22 | present, in view now, seconds since seen, dx, dy, closeness, velocity x, velocity y, looking cos, looking sin, awareness of me, sees me, about to strike, is guard, is sentry, is hound, is drone, is staff, mood calm, mood suspicious, mood hunting, mood out |
-| `cameras` | 448 | 4 x 9 | present, dx, dy, closeness, looking cos, looking sin, awareness of me, sees me, switched off |
-| `sounds` | 484 | 4 x 10 | present, direction cos, direction sin, loudness here, seconds ago, is steps, is voice, is door, is alarm, is other |
-| `doors` | 524 | 4 x 6 | present, dx, dy, closeness, shut, locked |
-| `hides` | 548 | 3 x 4 | present, dx, dy, closeness |
-| `gadgets` | 560 | 4 x 9 | present, dx, dy, closeness, on or ready, is switch, is console, is vent, is body |
-| `danger` | 596 | 9 x 1 | in a visible watcher's cone if I step there (stay, then the 8 moves) |
-| `trail` | 605 | 16 x 1 | how recently I was there (8 moves at 50 units, then at 130) |
+| `self` | 0 | 1 x 22 | velocity x, velocity y, facing cos, facing sin, energy, health, can dash, light on me, noise I make, hidden, my locker is being opened, reeling from a hit, cannot be hit yet, blending in with staff, dragging someone, coin left /3, ringer left /3, pulse left /3, takedowns left /3, blows pass through me, legs slow from a dart, next heart growing back |
+| `hands` | 22 | 1 x 14 | hold progress, button still down, seconds left to hold, t / (t + 6), interact would: take, interact would: vault, interact would: hide, interact would: leave hiding, interact would: door, interact would: pick lock, interact would: switch, interact would: console, interact would: vent, interact would: takedown, interact would: body |
+| `mission` | 36 | 1 x 14 | time left, time left, last 20 s, keys still needed /3, prize taken, loot carried /4, alarm 0, alarm 1, alarm 2, alarm 3, strongest suspicion of me, watched now, standing in a room that is public, standing in a room that is staff, standing in a room that is secure |
+| `goals` | 50 | 4 x 11 | present, required, is marker, is key, is vault, is exit, is loot, direction cos, direction sin, straight distance, available now |
+| `route` | 94 | 1 x 5 | on, next turn cos, next turn sin, next turn distance, walking distance to goal |
+| `walls` | 99 | 32 x 5 | free distance to walk, closed door, hiding place, glass, low furniture |
+| `sight` | 259 | 16 x 1 | clear distance to look |
+| `people` | 275 | 8 x 28 | present, in view now, seconds since seen, dx, dy, closeness, velocity x, velocity y, looking cos, looking sin, awareness of me, sees me, about to strike, seconds until the blow, how far it reaches, blow is a swing, blow is a lunge, blow is a leap, blow is a dart, is guard, is sentry, is hound, is drone, is staff, mood calm, mood suspicious, mood hunting, mood out |
+| `cameras` | 499 | 4 x 9 | present, dx, dy, closeness, looking cos, looking sin, awareness of me, sees me, switched off |
+| `sounds` | 535 | 4 x 10 | present, direction cos, direction sin, loudness here, seconds ago, is steps, is voice, is door, is alarm, is other |
+| `doors` | 575 | 4 x 6 | present, dx, dy, closeness, shut, locked |
+| `hides` | 599 | 3 x 4 | present, dx, dy, closeness |
+| `gadgets` | 611 | 4 x 9 | present, dx, dy, closeness, on or ready, is switch, is console, is vent, is body |
+| `darts` | 647 | 2 x 6 | present, dx, dy, flying cos, flying sin, seconds until it passes me |
+| `danger` | 659 | 9 x 1 | in a visible watcher's cone if I step there (stay, then the 8 moves) |
+| `blows` | 668 | 9 x 1 | in the way of a blow or dart I can see coming if I walk there (stay, then the 8 moves) |
+| `trail` | 677 | 16 x 1 | how recently I was there (8 moves at 50 units, then at 130) |
 
 `games.unpack("people")` gives one part as an array, `games.describe()` one game's numbers with their names. In
 JavaScript `slot("people", "awareness of me")` gives the index.
@@ -103,13 +110,13 @@ Options that make it harder or cleaner to study:
 | `"potential"` | discounted change in walking distance left (1/400 per unit). It cannot change which policy is best, and a check proves it on real runs |
 | `"progress"` | the same without the refund at the end. Easier to learn from, but an agent that gets far and is caught keeps what it earned |
 
-`seenCost` takes off that much per second in someone's view. Time in view is always reported beside the reward, in `cost`,
+`seenCost` takes off that much per second in someone's view, `hitCost` that much per heart lost. Time in view is always reported beside the reward, in `cost`,
 so safe-learning methods can use it on its own.
 
 An episode **terminates** when the runner escapes, is caught or runs out of time; the clock is part of the game and in the
 observation. It is **truncated** only by your own `maxDecisions`. Every end carries: outcome, success, lesson, difficulty,
-seed, building, return, length, seconds, goals done and asked for, distance left, seconds seen, times spotted, hits, alarm
-reached, hides, tools, takedowns, loot, score and how direct the way was.
+seed, building, return, length, seconds, goals done and asked for, distance left, seconds seen, times spotted, hits, darts
+taken, blows dodged, hearts regained, alarm reached, hides, tools, takedowns, loot, score and how direct the way was.
 
 ## The ladder: one number from 0 to 9
 
@@ -131,13 +138,12 @@ Buildings come from seeds, and three sets never overlap: training from 1,000,000
 500,000. The score is the average success on the full game over eleven settings of the dial, 1.0 to 6.0 in halves,
 50 buildings each. Choose between runs on validation as often as you like. Look at test once.
 
-| Player | 1 | 2 | 2.5 | 3 | 3.5 | 4 | 5 | 6 |
-|---|---|---|---|---|---|---|---|---|
-| walker: takes the route, ignores everyone | 93% | 70% | 70% | 60% | 53% | 23% | 13% | 0% |
-| careful: sneaks, waits, hides, dodges | 97% | 90% | 80% | 63% | 63% | 37% | 7% | 3% |
+| Player | 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|---|---|---|
+| walker: takes the route, ignores everyone | 27% | 15% | 10% | 5% | 2% | 1% | 0% | 0% | 0% |
+| careful: sneaks, waits, hides, dodges | 54% | 51% | 38% | 22% | 13% | 8% | 7% | 3% | 0% |
 
-Thirty validation buildings a point, on the rules of 22 December. The rules are still being tuned, so this table will be
-measured again.
+A hundred validation buildings a point, on the guards of 23 December.
 
 ## What the first agent learned
 
@@ -195,4 +201,4 @@ a learner is busy with its update, which is how `heist_train.py` never waits.
 | `adapter.js` | the only file that knows the names the rules use |
 | `bots.js`, `policy.js`, `pilot.js` | scripted players, a trained network, watch mode |
 | `replay.js`, `clip.mjs`, `overlay.js` | recordings, films, what the agent sees |
-| `check.mjs` | the twelve promises |
+| `check.mjs` | the fourteen promises |

@@ -71,7 +71,7 @@ export function take(sim, id) {
     const w = sim.world, all = Uint8Array.from(sim.nav); for (const c of w.doorCells) for (const k of c) all[k] = 1;
     const f = w.field(all, o.x, o.y), far = sim.exits.map((e) => { const c = w.nearOpen(all, e.x, e.y, 8); return c < 0 || f[c] === 65535 ? 0 : f[c]; }), least = Math.min(sim.T.wayOut, Math.max(...far));
     for (const e of sim.exits) { e.open = far[e.id] >= least; if (e.open) sim.emit('exit_open', e.x, e.y, e.id, 0.5); }
-    sim.lockdown(sim.alarm.phase >= 2 || sim.stats.spotted + sim.stats.screams > 0 ? Math.min(3, sim.T.grace) : sim.T.grace);
+    sim.lockdown(sim.alarm.phase >= 2 || sim.vault.called || sim.stats.spotted + sim.stats.screams > 0 ? Math.min(2.5, sim.T.grace) : sim.T.grace);
   }
 }
 

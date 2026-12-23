@@ -36,7 +36,8 @@ def main() -> None:
     parser.add_argument("--start", type=float, default=0.0)
     parser.add_argument("--reward", choices=("sparse", "milestones"), default="sparse")
     parser.add_argument("--shaping", choices=("none", "potential", "progress"), default="progress")
-    parser.add_argument("--seen-cost", type=float, default=0.0)
+    parser.add_argument("--seen-cost", type=float, default=0.0, help="taken off for each second in someone's view")
+    parser.add_argument("--hit-cost", type=float, default=0.0, help="taken off for each heart lost")
     parser.add_argument("--guide", choices=("route", "compass"), default="route")
     parser.add_argument("--game", default="heist", choices=("heist", "sample"))
     args = parser.parse_args()
@@ -47,7 +48,7 @@ def main() -> None:
         if count[0] % 10 == 1:
             print(f"{row['step']:>10,} steps  {row['seconds']:>6.0f} s  lesson {row['frontier']:.2f}  wins {(row['success'] or 0):>4.0%}  caught {(row['caught'] or 0):>4.0%}  {row['steps_per_second']:,} steps/s", flush=True)
 
-    options = {"reward": args.reward, "shaping": args.shaping, "seenCost": args.seen_cost, "guide": args.guide}
+    options = {"reward": args.reward, "shaping": args.shaping, "seenCost": args.seen_cost, "hitCost": args.hit_cost, "guide": args.guide}
     train(Config(out=args.out, minutes=args.minutes, max_steps=args.steps, gamma=args.gamma, epochs=args.epochs, lr=args.lr, promote=args.promote, keep_every=args.keep_every, resume=args.resume, seed=args.seed, envs=args.envs, workers=args.workers, rung=args.rung, start=args.start, game=args.game, options=options), report)
 
 
