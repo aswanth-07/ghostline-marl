@@ -79,16 +79,23 @@ export class Marks {
   // -------------------------------------------------------- the key to press
   // Where the words go, worked out first so that nothing else is put over them.
   ask(r, p, opts, X, Y) {
+    if (!p.prompt && opts.prompt !== false) return this.known(r, p, X, Y);
     const q = p.prompt, hold = p.hold || (q?.kind === 'vault' && r.last?.objectives?.[q.id]?.progress) || 0, slow = (p.vx || 0) ** 2 + (p.vy || 0) ** 2 < 500; if (!q || opts.prompt === false || (!slow && (q.kind === 'door' || q.kind === 'switch' || q.kind === 'drop')) || p.pose === 'caught' || p.pose === 'stunned' || p.pose === 'cheer') { this.shown = null; return null; } const id = `${q.kind}${q.id}`; if (!this.shown || this.shown.id !== id) this.shown = { id, t: r.time }; const age = r.time - this.shown.t, label = opts.promptLabel ?? 'E', word = q.kind === 'door' && r.last?.doors?.[q.id]?.open > 0.5 ? 'Shut the door' : WORDS[q.kind] || q.kind, cap = max(13, widthOf(label) + 8);
     let x = round(q.x) - X, y = round(q.y) - Y - (q.kind === 'door' || q.kind === 'pick' ? 56 : q.kind === 'takedown' ? 64 : 40) + (age < 0.06 ? 4 : age < 0.12 ? 1 : 0); const px = round(p.x) - X, py = round(p.y) - Y; const wide = widthOf(word), W = cap + wide + 9, bar = q.need > 0 || hold > 0; if (abs(x - px) < W / 2 + 11 && y > py - 68 && y < py + 3) y = py - (bar ? 68 : 62);
     if (r.blows?.closing) return hold > 0.01 ? { x: px - 24, y: py - 10, w: 48, h: 22, hold, bar: 1 } : null; // a blow is coming: nothing may cover it
     return { x: x - floor(W / 2), y: y - 1, w: W, h: bar ? 22 : 16, label, word, cap, wide, hold, bar };
   }
-  prompt(g, { x: left, y: top, label, word, cap, wide, hold, bar, w: W }) {
+  // Beside a hiding place where they were found: why it is no use, and a red bar that runs out when it is safe again.
+  known(r, p, X, Y) {
+    this.shown = null; if (p.hidden || p.duct || r.blows?.closing || p.pose === 'caught' || p.pose === 'stunned') return null; const v = r.last || {}, now = v.tick || 0, beside = (h) => { const c = cos(h.angle), s = sin(h.angle), a = h.x - p.x, b = h.y - p.y; return hypot(max(0, abs(a * c + b * s) - h.w / 2), max(0, abs(b * c - a * s) - h.h / 2)) < 30; }, h = (v.hides || []).find((q) => q.blown > now && beside(q)); if (!h) return null;
+    const word = 'They know this spot', wide = widthOf(word), w = wide + 21, y = round(h.y) - Y - 40, px = round(p.x) - X, py = round(p.y) - Y; return { x: round(h.x) - X - (w >> 1), y: abs(round(h.x) - X - px) < w / 2 + 11 && y > py - 68 && y < py + 3 ? py - 68 : y, w, h: 22, word, wide, cap: 12, hold: (h.blown - now) / (h.blownFor || 1), bar: 1, known: 1 };
+  }
+  prompt(g, { x: left, y: top, label, word, cap, wide, hold, bar, w: W, known }) {
     const y = top + 1, press = hold > 0.01 ? 1 : 0;
+    if (known) { g.fillStyle = '#3c0a20'; g.globalAlpha = 0.9; g.fillRect(left, y, W, 14); g.globalAlpha = 1; g.fillStyle = HOT; g.fillRect(left, y, W, 1); this.stamp(g, icon('eye', HOT), left + 9, y + 12); g.fillStyle = '#fff1e4'; write(g, word, left + cap + 5, y + 4); word = ''; }
     if (word) { g.fillStyle = '#120e2a'; g.globalAlpha = 0.82; g.fillRect(left + cap + 1, y + 1, wide + 8, 12); g.globalAlpha = 1; g.fillStyle = '#f6f0e2'; write(g, word, left + cap + 5, y + 4);
     g.fillStyle = '#120e2a'; g.fillRect(left + 1, y - 1, cap - 2, 16); g.fillRect(left, y, cap, 14); g.fillStyle = '#8a84b0'; g.fillRect(left + 1, y + 2, cap - 2, 12 - 1); g.fillStyle = '#fbf7ee'; g.fillRect(left + 1, y + press * 2, cap - 2, 11); g.fillStyle = '#231c44'; if (label) write(g, label, left + round((cap - widthOf(label)) / 2), y + 2 + press * 2); else g.fillRect(left + (cap >> 1) - 2, y + 3 + press * 2, 5, 5); }
-    if (bar) { g.fillStyle = '#120e2a'; g.fillRect(left, y + 16, W, 5); g.fillStyle = '#4a4870'; g.fillRect(left + 1, y + 17, W - 2, 3); const n = round((W - 2) * min(1, hold)); g.fillStyle = MINT; g.fillRect(left + 1, y + 17, n, 3); g.fillStyle = '#d8fff0'; g.fillRect(left + 1, y + 17, n, 1); if (n > 0 && n < W - 2) g.fillRect(left + n, y + 17, 1, 3); }
+    if (bar) { g.fillStyle = '#120e2a'; g.fillRect(left, y + 16, W, 5); g.fillStyle = '#4a4870'; g.fillRect(left + 1, y + 17, W - 2, 3); const n = round((W - 2) * min(1, hold)); g.fillStyle = known ? HOT : MINT; g.fillRect(left + 1, y + 17, n, 3); g.fillStyle = known ? '#ffb0a8' : '#d8fff0'; g.fillRect(left + 1, y + 17, n, 1); if (n > 0 && n < W - 2) g.fillRect(left + n, y + 17, 1, 3); }
   }
 
   // The vault's nerves: a dial that climbs while it is forced, settles under quiet hands, and jolts red once it has called for help.

@@ -17,6 +17,7 @@ export const LINES = {
   fix_light: ['Let there be light.', 'Better.'],
   search: ['I know you are here.', 'Come on out.', 'Where did you go?', 'Not under here...', 'Easy now.'],
   check_hide: ['Anyone in here?', 'Let us see...', 'Only one way to know.'],
+  check_again: ['Not falling for that twice.', 'Another locker, is it?', 'I know your sort of place.'],
   give_up: ['Gone. If they were ever here.', 'Lost them.', 'Back to it, then.', 'Nobody will believe me.', 'Maybe I need a holiday.'],
   spot: ['Hey! You there!', 'Stop right there!', 'You! Hands!', 'Hold it!', 'Oi! Who are you?'],
   chase: ['Stop!', 'Come back here!', 'Got you now!', 'Do not run!'],

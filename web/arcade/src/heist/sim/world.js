@@ -220,6 +220,8 @@ export class World {
         if (Math.abs(px * c + py * s) <= hw && Math.abs(py * c - px * s) <= hh) open[y * w + x] = 0;
       }
     }
+    // A corner boxed in by furniture is no floor at all: nobody stands there, is sent there or crawls out there.
+    const s = this.level.spawn, far = s && this.field(open, s.x, s.y); if (s) { let all = 0, mine = 0; for (let c = 0; c < open.length; c++) if (open[c]) { all++; if (far[c] !== 65535) mine++; } if (mine * 2 > all) for (let c = 0; c < open.length; c++) if (far[c] === 65535) open[c] = 0; }
     this.doorCells = this.level.doors.map((d) => { const out = []; block(d.a[0], d.a[1], d.b[0], d.b[1], out); return Int32Array.from(out.filter((c) => open[c])); });
     // Steps next to a wall cost more, so people walk down the middle of a hall.
     const near = (this.hug = new Uint8Array(w * h));

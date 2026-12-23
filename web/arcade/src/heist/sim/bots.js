@@ -127,7 +127,7 @@ export function makeBot(skill = 'average', seed = 1) {
     }
     return best;
   }
-  const freeHide = (sim, far) => { const p = sim.player; let b = null, bd = far; for (const h of sim.hides) { if (h.actor >= 0) continue; const d = Math.hypot(h.sx - p.x, h.sy - p.y), near = S.care > 3 && sim.alarm.phase > 0 && sim.tick - sim.seenAt < 1200 && sim.lastReport ? Math.max(0, 260 - Math.hypot(h.x - sim.lastReport.x, h.y - sim.lastReport.y)) : 0; if (near > 120 && S.care > 6) continue; if (d + near < bd) { bd = d + near; b = h; } } return b; }; // not the first locker they will open
+  const freeHide = (sim, far) => { const p = sim.player; let b = null, bd = far; for (const h of sim.hides) { if (h.actor >= 0 || h.blown > sim.tick) continue; const d = Math.hypot(h.sx - p.x, h.sy - p.y), near = S.care > 3 && sim.alarm.phase > 0 && sim.tick - sim.seenAt < 1200 && sim.lastReport ? Math.max(0, 260 - Math.hypot(h.x - sim.lastReport.x, h.y - sim.lastReport.y)) : 0; if (near > 120 && S.care > 6) continue; if (d + near < bd) { bd = d + near; b = h; } } return b; }; // not the first locker they will open
 
   function act(sim) {
     if (!M || sim.tick < M.at) reset(sim); M.at = sim.tick; open = sim.goal.keys >= sim.goal.need ? wide : sim.nav;
@@ -144,6 +144,7 @@ export function makeBot(skill = 'average', seed = 1) {
       if ((M.quietAt > 40 + 50 * Math.min(1, S.patience / 6) && M.inside > 90 && (sim.alarm.phase < 2 || M.inside > 60 * S.low * calmly)) || M.inside > 60 * 40) { input.interact = sim.tick % 4 < 2; } M.mode = 'go'; M.planAt = -999; return input;
     }
     M.inside = 0; M.quietAt = 0;
+    if (p.carrying !== null) { input.interact = sim.tick % 4 < 2; return input; } // hands full by accident: put them down, or away if a locker is right here
     const live = M.known; let hot = null, hd = 1e9; for (const k of live) if (k.hot && k.sec) { const d = Math.hypot(k.a.x - p.x, k.a.y - p.y); if (d < hd) { hd = d; hot = k; } }
     // ---- a blow is coming
     for (const k of live) if (k.a.mode === 'strike' && k.a.step < 2 && Math.hypot(k.a.x - p.x, k.a.y - p.y) < (k.a.form === 'aim' ? 230 : k.a.form === 'lunge' ? 140 : k.a.form === 'leap' ? 105 : 62)) {
@@ -205,7 +206,7 @@ export function makeBot(skill = 'average', seed = 1) {
     }
     if (q && q.kind === 'pick' && (G.kind !== 'exit' || crosses(sim, q.id))) { input.interact = true; return input; }
     if (q && q.kind === 'takedown' && S.takedown > 0 && !M.no?.has?.(q.id) ) { if (R() < S.takedown * 0.12) { input.interact = true; return input; } }
-    if (sim.tick - M.planAt > (S.look < 12 ? 18 : S.look < 25 ? 30 : 48)) plan(sim, G.x, G.y);
+    if (sim.tick - M.planAt > (S.look < 12 ? 18 : S.look < 25 ? 30 : 48) && !plan(sim, G.x, G.y)) { const v = wayOut(sim); if (v) { if (q?.kind === 'vent' && q.id === v.id) { M.planAt = -999; input.interact = true; return input; } plan(sim, v.outX, v.outY); if (M.plan.length < 2) steer(v.x - p.x, v.y - p.y); M.planAt = -999; if (follow(sim) || input.moveX || input.moveY) { unstick(sim); return input; } } }
     const trouble = ahead(sim, S.ahead), here = riskAt(sim, p.x, p.y);
     if (S.patience && trouble > 0.3 + 0.4 * M.haste && !late && M.waitCool < sim.tick) {
       M.waited++; if (M.waited > S.patience * 60 * calmly) { M.waited = 0; M.waitCool = sim.tick + 240; if (G.kind === 'key') M.avoid.set(G.id, sim.tick + 900); M.goal = null; }
@@ -219,9 +220,11 @@ export function makeBot(skill = 'average', seed = 1) {
     if (S.calm) input.dash = false; else if (S.rush) input.dash = p.energy > 0.36 && sim.tick % 20 < 2; else if (lock && p.energy > 0.7 && here > 0.6) input.dash = sim.tick % 20 < 2;
     unstick(sim); return input;
   }
+  // No way there on foot: the nearest duct that comes out somewhere there is one.
+  function wayOut(sim) { const w = sim.world, p = sim.player, near = w.field(open, p.x, p.y), far = w.field(open, M.goal.x, M.goal.y), at = (f, v) => { const c = w.nearOpen(open, v.outX, v.outY, 3); return c < 0 ? 65535 : f[c]; }; let b = null, bd = 65535; for (const v of sim.vents) { const d = at(near, v); if (d < bd && at(far, sim.vents[v.to]) < 65535) { bd = d; b = v; } } return b; }
   function crosses(sim, i) { const D = sim.world.doorCells[i]; for (let k = 0; k < Math.min(M.plan.length, 12); k++) if (D.includes(M.plan[k])) return true; return false; } // is that door on the way?
   function toHide(sim) {
-    const h = sim.hides[M.toHide.id], p = sim.player; if (h.actor >= 0) { M.toHide = null; return input; } if (p.prompt?.kind === 'hide') { input.interact = sim.tick % 4 < 2; return input; }
+    const h = sim.hides[M.toHide.id], p = sim.player; if (h.actor >= 0 || h.blown > sim.tick) { M.toHide = null; return input; } if (p.prompt?.kind === 'hide') { input.interact = sim.tick % 4 < 2; return input; }
     if (M.gx !== h.sx || M.gy !== h.sy || sim.tick - M.planAt > 40) plan(sim, h.sx, h.sy); if (!follow(sim)) steer(h.x - p.x, h.y - p.y); return input;
   }
   function shade(sim) { const w = sim.world, p = sim.player; let b = null, bs = 1e9; const cx = (p.x / 8) | 0, cy = (p.y / 8) | 0; for (let i = 0; i < 60; i++) { const u = cx + R.int(33) - 16, v = cy + R.int(33) - 16; if (u < 0 || v < 0 || u >= w.nw || v >= w.nh) continue; const c = v * w.nw + u; if (!open[c]) continue; const s = Math.hypot(u - cx, v - cy) * 8 + risk[c] / S.care * 320; if (s < bs) { bs = s; b = { x: (u + 0.5) * 8, y: (v + 0.5) * 8 }; } } return b; }

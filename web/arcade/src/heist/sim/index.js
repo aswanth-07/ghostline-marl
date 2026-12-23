@@ -103,7 +103,7 @@ export class HeistSim {
   }
   speak(a, text) { a.say = text; a.sayT = 60 + Math.min(120, Math.round(text.length * 2.6)); this.emit('say', a.x, a.y, a.id, 0.25, text); }
   startle(a, x, y) { notice(this, a, x, y, 0.7, 'light'); }
-  roomName(i) { return i >= 0 && this.level.rooms[i] ? this.level.rooms[i].name : 'hall'; }
+  roomName(i) { return i >= 0 && this.level.rooms[i] ? this.level.rooms[i].name.replace(/^The /, '') : 'hall'; } // as in "in the {room}"
 
   // ----------------------------------------------------------------- lookups
   count(mode) { let n = 0; for (const a of this.actors) if (a.mode === mode && !a.down) n++; return n; }
@@ -131,5 +131,5 @@ export class HeistSim {
 // The rest of the building's habits live in their own files; these are the
 // doors between them.
 for (const k of ['report', 'order', 'nextDuty', 'claim', 'placesNear', 'choke', 'corner', 'somewhere', 'likelyRoom', 'belief']) HeistSim.prototype[k] = function (...a) { return team[k](this, ...a); };
-for (const k of ['addEvidence', 'clearEvidence', 'moveEvidence', 'removeThing', 'scentNear', 'take', 'lift', 'knockOut', 'stash', 'found', 'shoved', 'sawHide', 'hideNear', 'pulse']) HeistSim.prototype[k] = function (...a) { return things[k](this, ...a); };
+for (const k of ['addEvidence', 'clearEvidence', 'moveEvidence', 'removeThing', 'scentNear', 'take', 'lift', 'knockOut', 'stash', 'found', 'shoved', 'sawHide', 'hideNear', 'spoil', 'pulse']) HeistSim.prototype[k] = function (...a) { return things[k](this, ...a); };
 HeistSim.prototype.pickUp = function (e) { things.removeThing(this, e.ref); };

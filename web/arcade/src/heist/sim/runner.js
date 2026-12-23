@@ -131,7 +131,7 @@ function reach(sim, p) {
     const s = d + bias + (d > 10 && Math.abs(wrap(Math.atan2(dy, dx) - p.facing)) > 1.9 ? 14 : 0);
     if (s < score) { score = s; best = { kind, id, x, y, need }; }
   };
-  if (p.carrying !== null) { for (const h of sim.hides) if (h.actor < 0 && boxGap(h, p.x, p.y) < 24) return { kind: 'stash', id: h.id, x: h.x, y: h.y, need: 0 }; return { kind: 'drop', id: p.carrying, x: p.x, y: p.y, need: 0 }; }
+  if (p.carrying !== null) { for (const h of sim.hides) if (h.actor < 0 && h.blown <= sim.tick && boxGap(h, p.x, p.y) < 24) return { kind: 'stash', id: h.id, x: h.x, y: h.y, need: 0 }; return { kind: 'drop', id: p.carrying, x: p.x, y: p.y, need: 0 }; }
   for (const a of sim.actors) {
     if (a.kind === 'hound' || a.kind === 'drone' || a.down || a.gone || Math.abs(a.x - p.x) > 32 || !behind(sim, p, a)) continue;
     // Out of patches, a guard still has a radio to lose. Staff have phones and small change.
@@ -139,7 +139,7 @@ function reach(sim, p) {
   }
   for (const o of sim.objectives) if (!o.taken && (o.kind !== 'vault' || sim.goal.keys >= sim.goal.need) && world.clear(p.x, p.y, o.x, o.y, sim.shut)) offer(o.kind, o.id, o.x, o.y, o.kind === 'vault' ? sim.T.crack * (sim.alarm.phase === 2 ? 2 : 1) : o.kind === 'key' ? sim.T.pick : 0.35, p.heat < 0.9 ? -60 : -20, o.kind === 'vault' ? 38 : REACH);
   for (const s of sim.consoles) if (s.until < sim.tick) offer('console', s.id, s.x, s.y, 1.5, 0, REACH);
-  for (const h of sim.hides) { if (h.actor >= 0) continue; const d = boxGap(h, p.x, p.y); if (d < 20) offer('hide', h.id, p.x + (h.x - p.x) * 0.01, p.y + (h.y - p.y) * 0.01, 0, d - 6, 99); }
+  for (const h of sim.hides) { if (h.actor >= 0 || h.blown > sim.tick) continue; const d = boxGap(h, p.x, p.y); if (d < 20) offer('hide', h.id, p.x + (h.x - p.x) * 0.01, p.y + (h.y - p.y) * 0.01, 0, d - 6, 99); }
   for (const v of sim.vents) offer('vent', v.id, v.x, v.y, 0.45, -16, REACH + 6);
   for (const s of sim.switches) offer('switch', s.id, s.x, s.y, 0, 6, REACH);
   for (const a of sim.actors) if (a.down && !a.gone && a.hide < 0) offer('drag', a.id, a.x, a.y, 0, 4, 26);
@@ -206,7 +206,7 @@ function dragBody(sim, p) {
 
 // ------------------------------------------------------------------- hiding
 function enter(sim, p, id) {
-  const h = sim.hides[id]; if (h.actor >= 0) return;
+  const h = sim.hides[id]; if (h.actor >= 0 || h.blown > sim.tick) return;
   drop(sim, p); p.hide = id; p.hideT = 0; p.inX = p.x; p.inY = p.y; p.outX = p.x; p.outY = p.y; p.vx = p.vy = 0; p.sneaking = false; setPose(p, 'hide');
   sim.emit('hide', p.x, p.y, id, 0.12); sim.stats.hides++; sim.sawHide(id);
 }
@@ -215,7 +215,7 @@ function inside(sim, p, input, mx, my, push) {
   const k = Math.min(1, p.hideT / 12); p.x = p.inX + (h.x - p.inX) * k * (2 - k); p.y = p.inY + (h.y - p.inY) * k * (2 - k);
   p.hidden = p.hideT >= 9; p.light = 0; p.prompt = p.hidden ? { kind: 'unhide', id: p.hide, x: h.x, y: h.y, need: 0 } : null;
   setPose(p, p.hidden && push > 0.3 ? 'peek' : 'hide'); if (push > 0.3) p.facing = turnTo(p.facing, Math.atan2(my, mx), 0.2);
-  if (p.hideT > 12 && (p.wantUse || p.wantDash)) { const shove = p.burst > 0; climbOut(sim, p, shove); if (shove) sim.shoved(); }
+  if (p.hideT > 12 && (p.wantUse || p.wantDash)) { const shove = p.burst > 0, id = p.hide; climbOut(sim, p, shove); if (shove) sim.shoved(id); }
 }
 export function climbOut(sim, p, fast) {
   const id = p.hide; p.hide = -1; p.hidden = false; p.wantUse = 0; p.x = p.outX; p.y = p.outY; p.vx = p.vy = 0; p.burst = 0; setPose(p, 'idle');

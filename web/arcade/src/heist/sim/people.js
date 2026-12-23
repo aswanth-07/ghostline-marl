@@ -22,7 +22,7 @@ export function addPerson(sim, kind, x, y, facing) {
     path: new Float32Array(PATH * 2), pathN: 0, pathI: 0, walking: false, noWay: false, known: true, goalX: x, goalY: y, pace: PACE.stroll, stuck: 0, tries: 0, plotted: 0, stride: 0, veer: 0, jolt: 0, frozen: 0, face: facing, faceT: 0, quick: 0.12,
     // who they are
     shock: 0, nerve: 0.25 + 0.75 * r(), curious: 0.2 + 0.8 * r(), careful: Math.min(1, T.diligence * (0.7 + 0.6 * r())), social: 0.2 + 0.8 * r(), smoker: r() < 0.3, tired: T.tired * (0.5 + 1 * r()), nerves: 0,
-    beat: [], home: -1, friend: -1, spot: -1, act: null, legs: 0, chatAfter: Math.round(900 * r()), habit: {}, odd: 0,
+    beat: [], home: -1, friend: -1, spot: -1, act: null, legs: 0, chatAfter: Math.round(900 * r()), habit: {}, odd: 0, wise: 0,
     // what they think they know about you
     fx: 0, fy: 0, fvx: 0, fvy: 0, ft: -99999, sure: 0, fkind: null, seenT: -99999, hideId: -1, pull: 0,
     stamina: T.stamina, puffed: 0, armed: kind === 'drone' || (kind === 'sentry' || kind === 'captain' ? r() < 0.3 + 0.16 * T.d : kind === 'guard' && r() < T.armed), form: 'swing', blow: { kind: 'swing', left: 0, total: 0, reach: 0, half: 0, facing: 0 }, attack: '', attackIn: 0, attackFor: 0, attackReach: 0, attackArc: 0, again: false, coolAt: 0, slipped: false, shotAt: 0, callAt: 0, heard: 0, places: [], at: 0, with: -1, script: null, line: 0, lead: false, ref: -1, role: null,

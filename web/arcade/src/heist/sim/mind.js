@@ -195,7 +195,7 @@ const MODES = {
     if (a.step === 1) { a.glance = 0.45 * Math.sin(sim.tick / 26); if (a.walking) return; a.step = 2; a.glance = 0; startScan(sim, a); }
     if (a.sees && a.awareness > 0.3) { faceTo(sim, a, sim.player.x, sim.player.y, 12, 0.14); return; }
     if (!scan(sim, a, 3, 48)) return;
-    if (sim.rand() < sim.T.checkHide * (0.4 + 0.6 * a.careful) && a.step === 2) { a.step = 3; const h = sim.hideNear(a.x, a.y, 150); if (h) { a.places = [{ x: h.sx, y: h.sy, hide: h.id, face: h.face }]; a.at = 0; enter(sim, a, 'search', 'one look in there'); a.step = 1; a.quietly = true; return; } }
+    if (sim.rand() < (sim.T.checkHide + 0.3 * a.wise) * (0.4 + 0.6 * a.careful) && a.step === 2) { a.step = 3; const h = sim.hideNear(a.x, a.y, 150); if (h) { a.places = [{ x: h.sx, y: h.sy, hide: h.id, face: h.face }]; a.at = 0; enter(sim, a, 'search', 'one look in there'); a.step = 1; a.quietly = true; return; } }
     a.nerves = Math.min(1, a.nerves + 0.22); a.odd++; sim.say(a, 'found_nothing');
     if (RADIO[a.kind] && a.odd >= 3 && sim.T.d > 2.2 && sim.alarm.phase === 0 && sim.rand() < a.careful) { a.odd = 0; a.news = 'odd'; return enter(sim, a, 'call', 'third time tonight, calling it in'); }
     calmDown(sim, a, 'nobody there');
@@ -279,10 +279,10 @@ const MODES = {
     rest(sim, a); const pl = a.places[a.at]; if (!pl) return giveUp(sim, a);
     if (a.sees && a.awareness > 0.25) { a.walking = false; faceTo(sim, a, sim.player.x, sim.player.y, 12, 0.18); a.still = 'look'; if (a.step === 1) a.step = 0; return; }
     if (a.step === 0) { a.step = 1; if (!go(sim, a, pl.x, pl.y, sim.alarm.phase >= 2 ? PACE.brisk * 1.12 : PACE.brisk, pl.hide >= 0) && !there(a, 30)) { a.at++; a.step = 0; return; } sim.claim(a, pl); }
-    if (a.step === 1) { a.glance = 0.6 * Math.sin(sim.tick / 22 + a.id); if (a.walking) return; a.glance = 0; a.step = 2; startScan(sim, a); if (pl.hide >= 0) { faceTo(sim, a, sim.hides[pl.hide].x, sim.hides[pl.hide].y, 60, 0.2); a.sure2 = a.hideId === pl.hide ? 1 : sim.T.checkHide; a.until = sim.tick + 26; a.still = 'look'; } }
+    if (a.step === 1) { a.glance = 0.6 * Math.sin(sim.tick / 22 + a.id); if (a.walking) return; a.glance = 0; a.step = 2; startScan(sim, a); if (pl.hide >= 0) { faceTo(sim, a, sim.hides[pl.hide].x, sim.hides[pl.hide].y, 60, 0.2); a.sure2 = a.hideId === pl.hide ? 1 : Math.min(0.95, sim.T.checkHide + 0.3 * a.wise); a.until = sim.tick + 26; a.still = 'look'; } }
     if (pl.hide >= 0) {
-      const h = sim.hides[pl.hide]; if (a.step === 2) { if (sim.tick < a.until) return; if (sim.rand() > a.sure2) { if (sim.player.hide === pl.hide) sim.nearMiss(a, 'locker'); a.hideId = -1; a.at++; a.step = 0; return; } a.step = 3; a.until = sim.tick + 30; sim.say(a, 'check_hide'); hold(sim, a, 'interact', 30); if (sim.player.hide === pl.hide) { sim.player.burst = 30 + secs(0.18); sim.emit('windup', h.x, h.y, a.id, 0.35); } return; }
-      if (sim.tick < a.until) return; a.hideId = -1; if (sim.player.hide === pl.hide) return sim.found(a); a.at++; a.step = 0; return;
+      const h = sim.hides[pl.hide]; if (a.step === 2) { if (sim.tick < a.until) return; if (sim.rand() > a.sure2) { if (sim.player.hide === pl.hide) sim.nearMiss(a, 'locker'); a.hideId = -1; a.at++; a.step = 0; return; } a.step = 3; a.until = sim.tick + 30; sim.say(a, a.wise ? 'check_again' : 'check_hide'); hold(sim, a, 'interact', 30); if (sim.player.hide === pl.hide) { sim.player.burst = 30 + secs(0.18); sim.emit('windup', h.x, h.y, a.id, 0.35); } return; }
+      if (sim.tick < a.until) return; a.hideId = -1; if (sim.player.hide === pl.hide) return sim.found(a); sim.spoil(pl.hide, 5); sim.emit('unhide', h.x, h.y, h.id, 0.25); a.at++; a.step = 0; return;
     }
     if (!scan(sim, a, 2, 34)) return; if (sim.rand() < 0.3) sim.say(a, 'search'); a.at++; a.step = 0;
   },

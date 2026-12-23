@@ -12,7 +12,7 @@ export function makeThings(sim) {
     // Where you stand to open it.
     const c = Math.cos(p.angle), s = Math.sin(p.angle); let best = null, bd = Infinity;
     for (const [u, v] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const k = u ? p.w / 2 + 14 : p.h / 2 + 14, x = p.x + (u * c - v * s) * k, y = p.y + (u * s + v * c) * k, n = world.nearOpen(world.open, x, y, 2); if (n < 0) continue; const nx = (n % world.nw + 0.5) * 8, ny = (((n / world.nw) | 0) + 0.5) * 8, d = Math.hypot(nx - x, ny - y) + (u ? 3 : 0); if (d < bd) { bd = d; best = { x: nx, y: ny }; } }
-    best = best || { x: p.x, y: p.y }; return { id, prop: p.id, kind: p.kind, x: p.x, y: p.y, angle: p.angle, w: p.w, h: p.h, sx: best.x, sy: best.y, face: Math.atan2(p.y - best.y, p.x - best.x), actor: -1 };
+    if (!best) { const n = world.nearOpen(world.open, p.x, p.y, 6); best = n < 0 ? { x: p.x, y: p.y } : { x: (n % world.nw + 0.5) * 8, y: (((n / world.nw) | 0) + 0.5) * 8 }; } return { id, prop: p.id, kind: p.kind, x: p.x, y: p.y, angle: p.angle, w: p.w, h: p.h, sx: best.x, sy: best.y, face: Math.atan2(p.y - best.y, p.x - best.x), actor: -1, blown: 0, blownFor: 1 };
   });
   sim.consoles = level.spots.filter((s) => s.kind === 'console').map((s) => ({ id: s.id, x: s.x, y: s.y, until: -1 }));
   // Ducts come in pairs. Take whatever the building offers and pair the nearest.
@@ -91,14 +91,17 @@ export function knockOut(sim, id) {
   sim.stats.takedowns++; sim.emit('takedown', a.x, a.y, id, 0.4); addEvidence(sim, 'body', id, a.x, a.y, 1, id);
   if (mate && !mate.down) { mate.awareness = Math.max(mate.awareness, 0.7); faceTo(sim, mate, sim.player.x, sim.player.y, 60, 0.3); }
 }
+// A hiding place somebody has just looked into stands open, and is no use to anyone for a while.
+export function spoil(sim, id, n) { const h = sim.hides[id], t = secs(n); if (!h || h.blown > sim.tick + t) return; h.blown = sim.tick + t; h.blownFor = t; }
+const wiser = (a) => { a.wise = Math.min(2, a.wise + 1); }; // once bitten: this one looks in lockers from now on
 export function stash(sim, a, hide) { if (!a) return; a.hide = hide; a.x = sim.hides[hide].x; a.y = sim.hides[hide].y; sim.hides[hide].actor = a.id; clearEvidence(sim, 'body', a.id); a.upAt += secs(12); sim.emit('hide', a.x, a.y, hide, 0.2); }
 export function wakeUp(sim, a) { if (a.hide >= 0) { const h = sim.hides[a.hide]; h.actor = -1; a.x = h.sx; a.y = h.sy; a.hide = -1; } a.hardT = 0; comeTo(sim, a, null); }
-export function found(sim, a) { a.seenT = sim.tick; a.awareness = 1; sim.hurtBy(a); enter(sim, a, 'strike', 'found you'); a.step = 3; a.until = sim.tick + secs(0.9); hold(sim, a, 'point', 40); sim.say(a, 'spot', null, true); sim.stats.spotted++; sim.seenAt = sim.tick; sim.emit('spot', a.x, a.y, a.id, 0.8); }
-export function shoved(sim) { // out of the locker, straight through whoever opened it
-  const p = sim.player; for (const a of sim.actors) if (a.mode === 'search' && a.step === 3 && Math.hypot(a.x - p.x, a.y - p.y) < 60) { a.awareness = 1; a.seenT = sim.tick; a.fx = p.x; a.fy = p.y; enter(sim, a, 'strike', 'whoa!'); a.step = 3; a.until = sim.tick + secs(sim.T.recover * 1.2); hold(sim, a, 'stunned', secs(sim.T.recover * 1.2)); sim.emit('bump', a.x, a.y, a.id, 0.6); sim.say(a, 'strike_miss', null, true); sim.stats.bursts++; sim.seenAt = sim.tick; sim.nearMiss(a, 'burst'); return; }
+export function found(sim, a) { a.seenT = sim.tick; a.awareness = 1; wiser(a); spoil(sim, sim.player.hide, sim.T.blown); sim.hurtBy(a); enter(sim, a, 'strike', 'found you'); a.step = 3; a.until = sim.tick + secs(0.9); hold(sim, a, 'point', 40); sim.say(a, 'spot', null, true); sim.stats.spotted++; sim.seenAt = sim.tick; sim.emit('spot', a.x, a.y, a.id, 0.8); }
+export function shoved(sim, id) { // out of the locker, straight through whoever opened it
+  spoil(sim, id, sim.T.blown); const p = sim.player; for (const a of sim.actors) if (a.mode === 'search' && a.step === 3 && Math.hypot(a.x - p.x, a.y - p.y) < 60) { wiser(a); a.awareness = 1; a.seenT = sim.tick; a.fx = p.x; a.fy = p.y; const n = secs(sim.T.recover * (a.wise > 1 ? 0.7 : 1.2)); enter(sim, a, 'strike', a.wise > 1 ? 'not again!' : 'whoa!'); a.step = 3; a.until = sim.tick + n; hold(sim, a, 'stunned', n); sim.emit('bump', a.x, a.y, a.id, 0.6); sim.say(a, 'strike_miss', null, true); sim.stats.bursts++; sim.seenAt = sim.tick; sim.nearMiss(a, 'burst'); return; }
 }
 export function sawHide(sim, id) { const h = sim.hides[id]; for (const a of sim.actors) if (!a.down && !a.gone && a.awareness > 0.6 && sim.tick - a.seenT < 26 && Math.hypot(a.x - h.x, a.y - h.y) < 260) a.hideId = id; }
-export function hideNear(sim, x, y, far) { let best = null, bd = far; for (const h of sim.hides) { if (h.actor >= 0) continue; const d = Math.hypot(h.sx - x, h.sy - y); if (d < bd && sim.world.clear(x, y, h.sx, h.sy, sim.shut)) { bd = d; best = h; } } return best; }
+export function hideNear(sim, x, y, far) { let best = null, bd = far; for (const h of sim.hides) { if (h.actor >= 0 || h.blown > sim.tick) continue; const d = Math.hypot(h.sx - x, h.sy - y); if (d < bd && sim.world.clear(x, y, h.sx, h.sy, sim.shut)) { bd = d; best = h; } } return best; }
 
 // Everything electric nearby goes quiet for a while.
 export function pulse(sim, x, y) {

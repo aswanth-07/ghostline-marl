@@ -100,7 +100,7 @@ export function placesNear(sim, a, x, y, n) {
   const T = sim.T, pool = [], dir = Math.hypot(a.fvx, a.fvy) > 30 ? Math.atan2(a.fvy, a.fvx) : null;
   const add = (px, py, hide, face, bonus) => { let s = Math.hypot(px - x, py - y) + sim.rand() * 110 - bonus; if (dir !== null) s += (1 - Math.cos(Math.atan2(py - y, px - x) - dir)) * 45 * Math.min(1, T.guess); for (const c of sim.claims) if (c.by !== a.id && Math.hypot(c.x - px, c.y - py) < 50) s += 260; pool.push({ x: px, y: py, hide, face, s }); };
   if (a.hideId >= 0) { const h = sim.hides[a.hideId]; pool.push({ x: h.sx, y: h.sy, hide: h.id, face: h.face, s: -9999 }); }
-  for (const h of sim.hides) if (h.id !== a.hideId && h.actor < 0 && Math.hypot(h.sx - x, h.sy - y) < 330) add(h.sx, h.sy, h.id, h.face, 90 * T.checkHide);
+  for (const h of sim.hides) if (h.id !== a.hideId && h.actor < 0 && h.blown <= sim.tick && Math.hypot(h.sx - x, h.sy - y) < 330) add(h.sx, h.sy, h.id, h.face, 90 * T.checkHide + 60 * a.wise);
   for (let i = 0; i < 4 + Math.round(T.d); i++) { const p = openNear(sim, x, y, 30, 170 + 18 * T.d); add(p.x, p.y, -1, 0, 0); }
   pool.sort((p, q) => p.s - q.s); const pick = pool.slice(0, n), out = []; let cx = a.x, cy = a.y;
   while (pick.length) { let b = 0, bd = Infinity; for (let i = 0; i < pick.length; i++) { const d = pick[i].s < -9000 ? -1 : Math.hypot(pick[i].x - cx, pick[i].y - cy); if (d < bd) { bd = d; b = i; } } const q = pick.splice(b, 1)[0]; out.push({ x: q.x, y: q.y, hide: q.hide, face: q.face }); cx = q.x; cy = q.y; }

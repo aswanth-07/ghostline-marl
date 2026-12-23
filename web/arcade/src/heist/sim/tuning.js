@@ -54,6 +54,7 @@ const TABLE = {
   rollCall:   [0, 0, 80, 62, 56, 38],   // seconds between check-ins; 0 = nobody thinks to
   cutoff:     [0.15, 0.25, 0.35, 0.43, 0.46, 0.6],  // chance a second guard goes round instead of after you
   checkHide:  [0.2, 0.28, 0.36, 0.42, 0.435, 0.5], // chance a searcher opens the locker he is standing at
+  blown:      [16, 22, 30, 38, 42, 52],   // seconds a hiding place is no use after you were found in it
   // the building
   camera:     [1.5, 1.25, 1.05, 0.92, 0.89, 0.75], // seconds in view before a camera is sure
   cameraCall: [3.4, 2.7, 2.1, 1.6, 1.45, 0.9],

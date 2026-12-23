@@ -119,14 +119,14 @@ export class HeistRenderer {
     this.base.each(X, Y, w, h, (q) => { if (!q.ground) return; g.drawImage(q.ground, q.x - X, q.y - Y); L.drawImage(this.gather(q), q.x - X, q.y - Y); if (q.lit) K.drawImage(q.lit, q.x - X, q.y - Y); if (q.beat) { q.beat.forEach((c, i) => { if (!c) return; const v = 0.5 + 0.5 * sin(t * 5.6 - i * 1.5708); K.globalAlpha = still ? 0.6 : 0.2 + 0.8 * v * v; K.drawImage(c, q.x - X, q.y - Y); }); K.globalAlpha = 1; } }, force);
     for (const q of this.flat) if (on(q.x, q.y, 120)) { const dx = round(q.x) - q.sprite.ox - X, dy = round(q.y) - q.sprite.oy - Y; g.drawImage(q.sprite.c, dx, dy); K.globalCompositeOperation = 'destination-out'; K.drawImage(q.sprite.m, dx, dy); K.globalCompositeOperation = 'source-over'; if (q.sprite.lit) K.drawImage(q.sprite.lit, dx, dy); }
     for (const q of level(sim, this.level, 'exits')) this.exit(g, L, q, X, Y, on);
-    const items = this.stage(sim, on, t); if (!opts.senses && opts.blows !== false) this.blows.floor(g, K, items, this.walk, this.base, p, X, Y, t, still); g.fillStyle = '#0c0a24';
+    const items = this.stage(sim, on, t), rims = this.rims(sim, p, opts); if (!opts.senses && opts.blows !== false) this.blows.floor(g, K, items, this.walk, this.base, p, X, Y, t, still); g.fillStyle = '#0c0a24';
     for (const it of items) if (it.actor) { if (it.flat !== null) { this.pool(g, it, X, Y); continue; } const r = it.r, bx = round(it.x) - X, by = round(it.y) - Y; g.globalAlpha = (it.air ? 0.2 : 0.34) * it.show; for (let i = -3; i <= 3; i++) { const q = round(r * Math.sqrt(1 - (i * i) / 14)); g.fillRect(bx - q + 2, by + i, q * 2, 1); } g.globalAlpha = 1; } else if (it.glint) { g.globalAlpha = 0.3; g.fillRect(round(it.x) - 4 - X, round(it.base.y) - 1 - Y, 9, 3); g.globalAlpha = 1; }
     for (const e of this.ghosts) { const c = this.lights.once(e.m, () => this.tinted(e.m, SCARF.hidden[2])); g.globalAlpha = [0.55, 0.38, 0.2][min(2, floor((t - e.t) / 0.114))]; g.drawImage(c, e.x - X, e.y - Y); g.globalAlpha = 1; }
     for (const it of items) {
       const s = it.s, dx = round(it.x) - s.ox - X, dy = round(it.at ?? it.y) - s.oy - Y; it.dx = dx; it.dy = dy;
       K.globalCompositeOperation = 'destination-out'; K.drawImage(s.m, dx, dy); K.globalCompositeOperation = 'source-over';
       if (it.actor) { g.globalAlpha = K.globalAlpha = it.show; if (it.scarf && !this.scarf.front) this.scarf.draw(g, X, Y, it.scarf); g.drawImage(s.c, dx, dy); if (it.scarf && this.scarf.front) this.scarf.draw(g, X, Y, it.scarf); K.globalAlpha = it.show * (it.scarf ? 0.5 : 0.34); K.drawImage(s.m, dx, dy); g.globalAlpha = K.globalAlpha = 1; }
-      else { g.drawImage(s.c, dx, dy); if (s.lit) K.drawImage(s.lit, dx, dy); }
+      else { g.drawImage(s.c, dx, dy); if (s.lit) K.drawImage(s.lit, dx, dy); const rim = it.q && rims.get(it.q.id); if (rim) { const c = this.edge(s.m, rim.v); g.globalAlpha = K.globalAlpha = rim.a; g.drawImage(c, dx, dy); K.drawImage(c, dx, dy); g.globalAlpha = K.globalAlpha = 1; } }
     }
     this.tossed(g, K, sim, X, Y, on, t); this.fx.under(g, X, Y, w, h);
     // light: what the building keeps, then the alarm, lamps, beams, and things that glow
@@ -223,6 +223,16 @@ export class HeistRenderer {
   }
   // Two eyes looking out of wherever the runner has hidden.
   peek(sim, p) { const h = list(sim.hides)[p.hide], q = h && (this.byProp.get(h.prop) || h); if (!q) return null; const it = this.byProp.get(h.prop), y = it ? south(it, it.x) : q.y + 8, shut = this.time % 3.4 < 0.12, z = it ? round(it.tallness * 0.62) : 14; return { x: q.x, y: y + 0.6, at: y - z, s: this.model(`eyes${shut}`, () => ({ render: () => { const px = new Uint32Array(77), gl = new Uint32Array(77); for (let y = 0; y < 7; y++) for (let x = 0; x < 11; x++) if ((y > 0 && y < 6) || (x > 0 && x < 10)) px[y * 11 + x] = 0xff2a0e12; for (const x of [2, 3, 7, 8]) for (let y = shut ? 4 : 2; y < 5; y++) px[y * 11 + x] = gl[y * 11 + x] = 0xffd0fa93; return { w: 11, h: 7, ox: -5, oy: -3, px, glow: gl.map((v) => (v ? 0xffffffff : 0)) }; } })) }; }
+  // Hiding places near a runner in need wear a green edge; one where they were found stays red until it may be used again.
+  rims(sim, p, opts) {
+    const out = new Map(); if (opts.title || opts.senses) return out; const now = sim.tick || 0, free = !p.hidden && !p.duct && p.pose !== 'caught', ask = p.prompt, need = free && list(sim.actors).some((a) => !a.gone && !a.down && hypot(a.x - p.x, a.y - p.y) < 320);
+    for (const h of list(sim.hides)) if (h.blown > now) out.set(h.prop, { v: 0xff5a48ff, a: min(1, 0.45 + (h.blown - now) / (h.blownFor || 1)) }); else if (free && !(h.actor >= 0)) { const d = hypot(h.x - p.x, h.y - p.y), mine = ask?.id === h.id && (ask.kind === 'hide' || ask.kind === 'stash'); if (mine || (need && d < 110)) out.set(h.prop, { v: 0xffb8f04f, a: mine ? 1 : min(0.6, (110 - d) / 60) }); }
+    return out;
+  }
+  edge(m, v) {
+    const kept = this.lights.once(`e${v}`, () => new Map()); let c = kept.get(m); if (c) return c; c = this.tinted(m, v); const e = this.make(m.width, m.height), q = e.getContext('2d'), k = c.getContext('2d'); q.drawImage(m, 2, 0); q.globalCompositeOperation = 'destination-in'; for (const [x, y] of [[-2, 0], [0, 2], [0, -2]]) q.drawImage(m, x, y);
+    k.globalCompositeOperation = 'destination-out'; k.globalAlpha = 0.88; k.drawImage(e, 0, 0); kept.set(m, c); return c;
+  }
   // The shadow under somebody lying down is as long as they are.
   pool(g, it, X, Y) { const c = cos(it.flat), s = sin(it.flat) * 0.6, n = it.actor.kind === 'hound' ? 9 : 14; g.globalAlpha = 0.34 * it.show; for (let y = -12; y <= 14; y++) { let a = 99, b = -99; for (let i = -n; i <= n; i += 2) { const dy = y - 1 - i * s; if (abs(dy) < 4) { const q = Math.sqrt(16 - dy * dy) * 1.5; a = min(a, i * c - q); b = max(b, i * c + q); } } if (b > a) g.fillRect(round(it.x + a) + 1 - X, round(it.y) + y - Y, round(b - a), 1); } g.globalAlpha = 1; }
   // Which way somebody lies: over backwards from how they stood; dragged, their shoulders come round to the runner.

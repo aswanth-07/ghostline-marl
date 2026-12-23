@@ -223,6 +223,16 @@ test('a locker hides you, and lets you out again', () => {
   const sim = empty(3), h = sim.hides[0]; put(sim, h.sx, h.sy); run(sim, press({ interact: true }), 3); run(sim, IDLE, 20); assert.equal(sim.player.hide, h.id); assert.equal(sim.player.hidden, true);
   run(sim, press({ interact: true }), 3); assert.equal(sim.player.hide, -1); assert.ok(Math.hypot(sim.player.x - h.sx, sim.player.y - h.sy) < 14);
 });
+test('a hiding place where you were found is no use for a while, and the one who found you learns', () => {
+  for (const shove of [false, true]) {
+    const sim = empty(3), h = sim.hides[0]; put(sim, h.sx, h.sy); run(sim, press({ interact: true }), 3); run(sim, IDLE, 20); assert.equal(sim.player.hide, h.id);
+    const g = person(sim, 'guard', h.sx, h.sy, 0); Object.assign(g, { hideId: h.id, mood: 'hunting' }); sim.report({ kind: 'seen', x: h.sx, y: h.sy, vx: 0, vy: 0, sure: 1, by: g.id }); g.mode = 'search'; g.step = 3; g.places = [{ x: h.sx, y: h.sy, hide: h.id, face: h.face }]; g.at = 0; g.until = sim.tick + 20; if (shove) sim.player.burst = 20;
+    run(sim, () => press({ dash: shove && sim.tick > g.until - 12 }), 40); assert.equal(sim.player.hide, -1, 'out of it'); assert.equal(sim.player.health, shove ? 3 : 2); assert.ok(h.blown > sim.tick + 10 * HZ, 'they know it now'); assert.ok(h.blownFor >= h.blown - sim.tick); assert.equal(g.wise, 1);
+    assert.ok(sim.hides.every((q) => q === h || !(q.blown > sim.tick)), 'only that one'); g.gone = true; put(sim, h.sx, h.sy); for (const q of sim.hides) if (q !== h) q.blown = 1e9;
+    const left = h.blown - sim.tick - 30; let hid = 0; for (let i = 0; i < left; i++) { sim.player.x = h.sx; sim.player.y = h.sy; sim.step(press({ interact: i % 4 < 2 })); if (sim.player.hide === h.id) hid++; } assert.equal(hid, 0, 'climbed back in');
+    run(sim, IDLE, 36); assert.equal(sim.player.prompt?.kind, 'hide'); run(sim, press({ interact: true }), 3); assert.equal(sim.player.hide, h.id, 'and later it will do again');
+  }
+});
 test('from behind a person can be put to sleep, moved, and wakes up later', () => {
   const sim = empty(3); sim.player.tools.patch = 1; put(sim, 176, 800, 0); const a = person(sim, 'guard', 200, 800, 0); a.ears = 0; run(sim, press({ interact: true }), 2);
   assert.equal(a.down, true); assert.equal(sim.player.tools.patch, 0); assert.ok(sim.evidence.some((e) => e.kind === 'body'));
@@ -272,6 +282,22 @@ test('a duct takes time, hides you, and comes out where it says', () => {
   const sim = empty(3); if (!sim.vents.length) { const at = (i) => { const h = sim.world.heart[i]; return { x: h.x, y: h.y, outX: h.x, outY: h.y }; }; sim.vents.push({ id: 0, to: 1, ...at(0) }, { id: 1, to: 0, ...at(2) }); }
   const v = sim.vents[0], out = sim.vents[v.to]; put(sim, v.outX, v.outY); for (let i = 0; i < 90 && !sim.player.duct; i++) sim.step(press({ interact: true })); assert.ok(sim.player.duct, 'in it'); assert.equal(sim.player.hidden, true);
   let t = 0; while (sim.player.duct && t < HZ * 6) { sim.step(press({ interact: true })); t++; } assert.ok(t > HZ * 0.8 && t < HZ * 5, `${t} ticks inside`); assert.equal(sim.player.hidden, false); assert.ok(Math.hypot(sim.player.x - out.outX, sim.player.y - out.outY) < 24);
+});
+test('no floor is cut off, and every duct and hiding place can be walked to', async () => {
+  const { generateLevel } = await import('../src/heist/level/index.js');
+  for (let seed = 1; seed <= 12; seed++) {
+    const d = 1 + (seed % 6), sim = new HeistSim(generateLevel(seed, d), { difficulty: d, seed }), w = sim.world, s = sim.level.spawn, f = w.field(w.open, s.x, s.y);
+    for (let c = 0; c < w.open.length; c++) if (w.open[c]) assert.ok(f[c] < 65535, `building ${seed} has a pocket at ${(c % w.nw) * 8},${((c / w.nw) | 0) * 8}`);
+    for (const v of sim.vents) assert.ok(w.nearOpen(w.open, v.outX, v.outY, 3) >= 0, `duct ${v.id} of building ${seed} ends nowhere`); let off = 0; for (const h of sim.hides) if (!w.open[w.cellOf(h.sx, h.sy)]) off++; assert.ok(off <= 3, `${off} hiding places nobody can walk to in building ${seed}`);
+    sim.level.rooms.forEach((q, i) => assert.ok(!/^the /i.test(sim.roomName(i)), `"in the ${sim.roomName(i)}"`));
+  }
+});
+test('the scripted player lets go of whoever it holds, and leaves by a duct where that is the only way', () => {
+  const sim = empty(3), b = makeBot('expert', 3); lamps(sim); put(sim, 200, 800); const a = person(sim, 'guard', 214, 800, 0); sim.knockOut(a.id); a.upAt = 1e9; sim.player.carrying = a.id; b.reset(sim);
+  for (let i = 0; i < 4 * HZ && sim.player.carrying !== null; i++) sim.step(b.act(sim)); assert.equal(sim.player.carrying, null, 'still holding on');
+  const s = empty(3), at = (i) => { const h = s.world.heart[i]; return { x: h.x, y: h.y, outX: h.x, outY: h.y }; }; s.vents.length = 0; s.vents.push({ id: 0, to: 1, ...at(0) }, { id: 1, to: 0, ...at(2) });
+  s.level.doors.forEach((d, i) => { if (d.rooms.includes(0)) for (const c of s.world.doorCells[i]) s.nav[c] = 0; }); const h = s.world.heart[0]; put(s, h.x + 40, h.y); const c = makeBot('expert', 3); c.reset(s); assert.equal(s.player.room, 0);
+  for (let i = 0; i < 30 * HZ && !s.player.duct; i++) s.step(c.act(s)); assert.ok(s.player.duct, 'stood still in a room with one way out');
 });
 test('nobody stands at a door all night', () => {
   let breaks = 0, posts = 0, back = 0;
