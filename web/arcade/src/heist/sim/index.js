@@ -15,6 +15,7 @@ import { fillBuilding } from './people.js';
 import { THINK, enter, hear, notice, reflex, tell, think } from './mind.js';
 import * as team from './team.js';
 import * as things from './things.js';
+import { direct } from './orders.js';
 import { hurt, makeRunner, mend, stepRunner } from './runner.js';
 import { Exact } from '../level/exact.js';
 
@@ -127,6 +128,9 @@ export class HeistSim {
   onStandDown() { if (this.alarm.phase === 0) this.launched = false; }
   sendBackup() { team.backup(this); }
   hurtBy(a) { return hurt(this, a); }
+
+  // A word to one guard from whoever runs the team; see orders.js.
+  direct(id, order) { return direct(this, id, order); }
 
   // A moment can be kept and gone back to: everything but the building itself.
   snapshot() { const s = {}; for (const k of Object.keys(this)) if (k !== 'level' && k !== 'world' && k !== 'T' && k !== 'pool') s[k] = this[k]; return structuredClone(s); }

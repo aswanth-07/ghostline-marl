@@ -49,6 +49,8 @@ name without touching the fingerprinted bytes, and reports the old label as
   contract.
 - `heist.md`: the browser game on the site's front page, its rules, code and
   training environment.
+- `heist-team.md`: the heist's guards as agents: who is asked and when, what each
+  one knows, the choices, and how to write a team.
 - `heist-art.md`: how the browser game is drawn: the rules of the look, the six
   styles, and how to add a prop, a floor, a person or a pose.
 - `training.md`: teacher, imitation lineage, seed namespaces, and evaluation.

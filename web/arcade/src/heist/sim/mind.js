@@ -20,7 +20,7 @@ const EASY = { routine: 1, chat: 1, sleep: 1 };
 export function enter(sim, a, mode, thought) {
   if (a.mode === 'chat' && mode !== 'chat') { const b = sim.actors[a.with]; a.with = -1; if (b && b.mode === 'chat' && b.with === a.id) { endChat(sim, b); if (EASY[a.mode] && mode === 'notice') faceTo(sim, b, a.x, a.y, 40, 0.12); } if (a.kind === 'cleaner') a.ears = 0.32; }
   if (mode !== 'routine' && mode !== 'notice') { release(sim, a); a.act = null; }
-  a.mode = mode; a.since = sim.tick; a.step = 0; a.until = 0; a.glance = 0; a.still = 'idle'; if (thought !== undefined) a.thought = thought; if (mode !== 'routine') stop(a);
+  a.mode = mode; a.since = sim.tick; a.step = 0; a.until = 0; a.glance = 0; a.side = 0; a.still = 'idle'; if (thought !== undefined) a.thought = thought; if (mode !== 'routine') stop(a);
 }
 export const hold = (sim, a, pose, ticks) => { a.hard = pose; a.hardT = sim.tick + ticks; a.frozen = Math.max(a.frozen, ticks); };
 const believe = (sim, a, x, y, vx, vy, sure, kind) => { a.fx = x; a.fy = y; a.fvx = vx; a.fvy = vy; a.ft = sim.tick; a.sure = sure; a.fkind = kind; };
@@ -282,7 +282,7 @@ const MODES = {
     rest(sim, a); const pl = a.places[a.at]; if (!pl) return giveUp(sim, a);
     if (a.sees && a.awareness > 0.25) { a.walking = false; faceTo(sim, a, sim.player.x, sim.player.y, 12, 0.18); a.still = 'look'; if (a.step === 1) a.step = 0; return; }
     if (a.step === 0) { a.step = 1; if (!go(sim, a, pl.x, pl.y, sim.alarm.phase >= 2 ? PACE.brisk * 1.12 : PACE.brisk, pl.hide >= 0) && !there(a, 30)) { a.at++; a.step = 0; return; } sim.claim(a, pl); }
-    if (a.step === 1) { a.glance = 0.6 * sin(sim.tick / 22 + a.id); if (a.walking) return; a.glance = 0; a.step = 2; startScan(sim, a); if (pl.hide >= 0) { faceTo(sim, a, sim.hides[pl.hide].x, sim.hides[pl.hide].y, 60, 0.2); a.sure2 = a.hideId === pl.hide ? 1 : Math.min(0.95, sim.T.checkHide + 0.3 * a.wise); a.until = sim.tick + 26; a.still = 'look'; } }
+    if (a.step === 1) { a.glance = 0.6 * sin(sim.tick / 22 + a.id); if (a.walking) return; a.glance = 0; a.step = 2; startScan(sim, a); if (pl.hide >= 0) { faceTo(sim, a, sim.hides[pl.hide].x, sim.hides[pl.hide].y, 60, 0.2); a.sure2 = pl.sure || a.hideId === pl.hide ? 1 : Math.min(0.95, sim.T.checkHide + 0.3 * a.wise); a.until = sim.tick + 26; a.still = 'look'; } }
     if (pl.hide >= 0) {
       const h = sim.hides[pl.hide]; if (a.step === 2) { if (sim.tick < a.until) return; if (sim.rand() > a.sure2) { if (sim.player.hide === pl.hide) sim.nearMiss(a, 'locker'); a.hideId = -1; a.at++; a.step = 0; return; } a.step = 3; a.until = sim.tick + 30; sim.say(a, a.wise ? 'check_again' : 'check_hide'); hold(sim, a, 'interact', 30); if (sim.player.hide === pl.hide) { sim.player.burst = 30 + secs(0.18); sim.emit('windup', h.x, h.y, a.id, 0.35); } return; }
       if (sim.tick < a.until) return; a.hideId = -1; if (sim.player.hide === pl.hide) return sim.found(a); sim.spoil(pl.hide, 5); sim.emit('unhide', h.x, h.y, h.id, 0.25); a.at++; a.step = 0; return;
@@ -380,6 +380,7 @@ function flank(sim, a, d) {
   const p = sim.player, lead = Math.min(0.4, d / 380) * Math.min(1, 0.4 + sim.T.guess); AT.x = p.x + p.vx * lead; AT.y = p.y + p.vy * lead;
   let first = null, fd = d, rank = 0; for (const b of sim.actors) if (b !== a && !b.down && (b.mode === 'pursue' || b.mode === 'strike')) { const e = hypot(b.x - p.x, b.y - p.y); if (e < d || (e === d && b.id < a.id)) { rank++; if (e < fd || !first) { fd = e; first = b; } } }
   if (p.safe > 20 && d < 60) { const h = atan2(a.y - p.y, a.x - p.x) + (a.id % 2 ? 0.7 : -0.7); return aside(sim, p, h, 46); } // round you, not into you, while you get your breath
+  if (a.side && d >= 44) return a.side === 2 ? AT : aside(sim, p, atan2(a.y - p.y, a.x - p.x) + a.side * 1.45, Math.min(110, 40 + d * 0.35)); // told which side to come from
   if (!rank || d > 260 || d < 44) return AT;
   const h = atan2(first.y - p.y, first.x - p.x) + (rank === 1 ? Math.PI * 0.85 : rank === 2 ? -Math.PI * 0.6 : Math.PI * 0.5) * (a.id % 2 ? 1 : -1); return aside(sim, p, h, 40 + p.safe * 0.3);
 }

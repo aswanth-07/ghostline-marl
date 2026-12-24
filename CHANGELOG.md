@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Guards with minds of their own in the heist: each guard on alert can be asked what to
+  do next, choosing between thirty-two orders from only what they have seen, heard and
+  been told. No team has been trained yet; the scripted game is unchanged.
 - A new browser game, the heist: buildings with curved wings and courtyards in six
   styles, special nights, people with routines of their own, new pixel art, light and
   weather, sound and music made at run time, and one difficulty slider from 1.0 to 6.0.
