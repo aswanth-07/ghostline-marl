@@ -44,15 +44,18 @@ Open `http://localhost:8000`. A link with `?b=3.4-K7QMZP` opens one building at 
 | Move | `WASD` or arrows | left stick | thumb on the left half |
 | Sneak | hold `Shift`, `Ctrl` or `C` | hold the left trigger or shoulder, or tilt gently | small tilt |
 | Dash, slip a blow | `Space` | A | Dash |
-| Use, take, hide | hold `E`, `F` or `Enter` | X | Use |
-| Throw or place a tool | `Q` or click | B or right trigger | Tool |
-| Next tool | `X`, wheel, `1` to `3` | Y or right shoulder | tap the tool |
+| Strike: shove, baton or stun gun | `F`, `J` or left click | right trigger or shoulder | Hit |
+| Use, take, hide | hold `E` or `Enter` | X | Use |
+| Throw or place a tool | `Q` or right click | B | Tool |
+| Next tool | `X`, wheel, `1` to `5` | Y | tap the tool |
 | Floor plan | `Tab` or `M` | View | Map |
 | Pause | `Esc` or `P` | Menu | Pause |
 
 While watching, `T` takes over, `V` changes the speed, `G` switches to what the agent sees and `F` follows someone. `R` starts the night again.
 
-Tools are a coin people go and look at, a phone that rings a moment later, and a pulse that kills lamps, cameras and drones.
+Tools are a coin people go and look at, a phone that rings a moment later, a pulse that kills lamps, cameras and drones, smoke that nobody but dogs and drones sees through, and glue that trips whoever runs into it, you included.
+
+Weapons come from the building. With empty hands a strike is a shove: it floors somebody who is off balance, asleep or unaware, and it meets a swing. A baton reaches further and also meets a lunge, for four blows. A stun gun drops somebody across a room, for one to three darts, and the whole floor hears it. Floor a guard and you can walk over what they dropped to take it. Somebody steady who faces you will block, and a sharp guard steps out of the way of a stun gun.
 
 A few things worth knowing:
 
@@ -94,11 +97,11 @@ A seed gives the same building in every browser. The code that draws buildings n
 
 ```bash
 node --test web/arcade/tests/*.test.js            # the game, the page and the earlier studio
-node web/arcade/src/heist/rl/check.mjs heist      # sixteen promises of the training environment
+node web/arcade/src/heist/rl/check.mjs heist      # seventeen promises of the training environment
 python -m pytest -q tests/test_heist_env.py       # the Python side
 ```
 
-The game is four script files. `heist` is the first load, and the build fails when it passes 256 KiB gzip; it is 242 KiB in this version. `heist-mind` holds the agents (50 KiB, from `shell/mind.js`) and arrives right after the title shows. `heist-sound` (47 KiB) arrives at the first key press. `heist-brain` (360 KiB, from `shell/brain.js`) is what the trained agent learned, and arrives only when somebody watches it. The game can be played without the last three. The earlier studio keeps its limit of 200 KiB.
+The game is four script files. `heist` is the first load, and the build fails when it passes 256 KiB gzip; it is 253 KiB in this version. `heist-mind` holds the agents (55 KiB, from `shell/mind.js`) and arrives right after the title shows. `heist-sound` (47 KiB) arrives at the first key press. `heist-brain` (360 KiB, from `shell/brain.js`) is what the trained agent learned, and arrives only when somebody watches it. The game can be played without the last three. The earlier studio keeps its limit of 200 KiB.
 
 Four tools help with tuning. Drawing needs `@napi-rs/canvas`, either installed in the project or in a folder that `GHOSTLINE_CANVAS` names.
 
@@ -109,14 +112,16 @@ node web/arcade/dev/plan.mjs plans.png '1:1,2:3,3:5'            # floor plans, a
 node web/arcade/tools/film.mjs out.mp4 script.mjs               # films the real game with its sound
 ```
 
-How often scripted players get away, by difficulty, 24 generated buildings each on 24 December 2026 (`measure.mjs --level gen --n 24 --skills rusher,average`):
+How often scripted players get away, by difficulty, 24 generated buildings each on 24 December 2026 (`measure.mjs --level gen --n 24 --skills rusher,average,person,expert`):
 
 | Scripted player | 1 | 2 | 3 | 4 | 5 | 6 |
 |---|---:|---:|---:|---:|---:|---:|
-| Runs past everyone | 42% | 33% | 8% | 4% | 4% | 0% |
-| Ordinary player | 92% | 79% | 42% | 29% | 13% | 0% |
+| Runs past everyone | 38% | 33% | 25% | 4% | 4% | 0% |
+| Ordinary player | 88% | 92% | 54% | 17% | 8% | 0% |
+| Slower hands, more like a person | 83% | 38% | 17% | 8% | 4% | 0% |
+| Expert | 96% | 96% | 54% | 33% | 25% | 8% |
 
-They only use what a player could see. They say how the slider behaves, not how often people win. The agents in watch mode are stronger. In the same 24 buildings Prodigy, the trained one, got out of 24 at 1, 24 at 2, 18 at 3, 15 at 4, 12 at 5 and 3 at 6. Expert, the script that first taught it, got out of 14 at 3 and 4 at 5.
+They only use what a player could see. They say how the slider behaves, not how often people win. With 24 buildings a cell can be off by 20 either way. Prodigy, the trained agent in watch mode, learned before the new fights and never strikes. On 50 other buildings a setting it now gets out of 98%, 86%, 72% and 40% at 2, 3, 4 and 5 (`rl/team/nights.mjs`).
 
 ## Train an agent on it
 
@@ -151,7 +156,8 @@ The menus are painted on the canvas. `shell/dom.js` lays a real, invisible contr
 
 ## Not finished
 
-- The slider is still being tuned. 4 to 6 may be too hard for a person: the ordinary scripted player got out of 29%, 13% and none of 24 buildings there.
+- The slider is still being tuned. 4 to 6 may be too hard for a person: the ordinary scripted player got out of 17%, 8% and none of 24 buildings there, and the one more like a person out of 8%, 4% and none.
+- The trained agent has to be trained again to use the new fights, and nobody has judged yet how the weapons feel in the hand.
 - Nobody has yet tried it on a phone, with a real gamepad, or judged the sound by ear. It has been played with a keyboard and watched in one desktop browser.
 - The Gymnasium class is tested against a stand-in for the library, not the real one.
 - The trained agent is still caught often from 4 up, and it has no memory of its own beyond what the environment keeps for it.

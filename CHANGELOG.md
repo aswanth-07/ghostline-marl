@@ -9,8 +9,12 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Guards with minds of their own in the heist: each guard on alert can be asked what to
-  do next, choosing between thirty-two orders from only what they have seen, heard and
-  been told. No team has been trained yet; the scripted game is unchanged.
+  do next, choosing between thirty-four orders from only what they have seen, heard and
+  been told. No team has been trained yet, and on the page the guards still follow
+  their script.
+- Fighting back in the heist: a shove that floors somebody off balance and meets a
+  swing, batons and stun guns taken from guards, smoke, and glue. Guards block, step
+  aside, pick up dropped weapons and trip.
 - The heist, a new browser game in development beside the released one: seeded
   buildings in six styles, nights with an event, people with routines, a
   difficulty slider from 1 to 6, new pixel art, computed sound and music, and a
@@ -22,6 +26,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The heist's dash is a roll that bends with the stick, works out of a stagger and
+  chains, and guards have weight: a missed blow carries them past you and leaves them
+  open. `F` now strikes; use is `E` or `Enter`. The trained agent was made before this.
 - The browser build opens the heist at `/`. The studio moves to `classic.html`, and
   links made for it still work.
 - Put the game, mission objectives, controls, and six named levels first in the

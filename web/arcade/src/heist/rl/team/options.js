@@ -6,11 +6,12 @@
 // A new move or weapon is one line in LAYOUT, one line that fills its row below,
 // and one case in sim/orders.js. The sizes follow by themselves.
 import { SENTRY_ROAM } from '../../sim/orders.js';
+import { WEAPON, wants } from '../../sim/arms.js';
 import { NO_WAY, straight } from './floor.js';
 import { Exact } from '../../level/exact.js';
 
-const { hypot } = Exact;
-const LAYOUT = [['carry on', 1], ['call', 1], ['chase', 3], ['listen', 1], ['point', 2], ['room', 7], ['hide', 4], ['door', 5], ['exit', 4], ['vault', 1], ['key', 3]];
+const { atan2, cos, hypot } = Exact;
+const LAYOUT = [['carry on', 1], ['call', 1], ['chase', 3], ['listen', 1], ['point', 2], ['room', 7], ['hide', 4], ['door', 5], ['exit', 4], ['vault', 1], ['key', 3], ['stand off', 1], ['arm', 1]];
 export const TYPES = Object.freeze(LAYOUT.map((l) => l[0]));
 export const ROWS = LAYOUT.reduce((n, l) => n + l[1], 0);
 const T = {}, AT = {}, COUNT = {}; { let at = 0; LAYOUT.forEach(([name, n], i) => { T[name] = i; AT[name] = at; COUNT[name] = n; at += n; }); }
@@ -37,7 +38,10 @@ export function optionsFor(know, h) {
   const spotted = now - h.sureAt < 8 * SEC, own = heard && a.fkind !== 'radio' && age < 12, dead = a.mute && a.missAt === 0, last = on.calls[0];
   out[AT.call] = here(T.call, own && !dead && now - h.calledAt > 8 * SEC && !(last && now - last.t < 3 * SEC) && a.mode !== 'command', { kind: 'call', news: spotted ? 'seen' : 'odd', why: spotted ? 'letting them know' : 'calling it in' });
   const after = a.mode === 'pursue' || (a.sees && a.awareness >= 1);
-  [2, -1, 1].forEach((side, i) => { out[AT.chase + i] = here(T.chase, after, { kind: 'chase', side }, side === 2 ? 0 : side); });
+  const closing = (i, type, ok, side, shown, why) => { out[i] = here(type, ok, { kind: 'chase', side, why }, shown); out[i].mine = a.mode === 'pursue' && a.side === side; };
+  [2, -1, 1].forEach((side, i) => closing(AT.chase + i, T.chase, after, side, side === 2 ? 0 : side));
+  closing(AT['stand off'], T['stand off'], a.mode === 'pursue' && a.sees, 3, 0, 'keeping my distance');
+  { const t = dropped(sim, a), p = t || a; put(AT.arm, T.arm, p, { kind: 'arm', ref: t ? t.id : -1, why: 'that is mine' }, !!t); }
   out[AT.listen] = here(T.listen, heard && !a.sees && !(a.mode === 'hold' && a.step === 2), { kind: 'wait', x: bx, y: by });
   const point = (i, x, y, why) => { const c = world.nearOpen(world.open, x, y, 10), ok = heard && age < 60 && c >= 0, p = ok ? { x: (c % world.nw + 0.5) * 8, y: (((c / world.nw) | 0) + 0.5) * 8 } : { x: a.x, y: a.y }; put(i, T.point, p, { kind: 'go', ...p, why }, ok && straight(a.x, a.y, p.x, p.y) > 60); };
   point(AT.point, bx, by, 'they were over there'); const lead = fast ? 1.8 : 0; point(AT.point + 1, bx + a.fvx * lead, by + a.fvy * lead, 'I know where they are going'); if (!fast) out[AT.point + 1].ok = false;
@@ -56,6 +60,10 @@ export function optionsFor(know, h) {
     best(COUNT.key, floor.prizes, (p) => (p?.kind !== 'key' || on.gone[p.ref] ? -1 : 1 / (1 + floor.walk(p, a.x, a.y)))).forEach((p, i) => stand(AT.key + i, T.key, p, 'post', p.ref, 'they want the keys'));
   }
   return out;
+}
+// Their own weapon, on a floor they are looking at.
+function dropped(sim, a) {
+  let b = null, bd = 260; for (const t of sim.things) if (WEAPON[t.kind] && t.state === 'down' && wants(a, t)) { const d = hypot(t.x - a.x, t.y - a.y); if (d < bd && (d < 95 || cos(atan2(t.y - a.y, t.x - a.x) - a.facing - a.glance) > 0.4) && sim.world.clear(a.x, a.y, t.x, t.y, sim.shut)) { bd = d; b = t; } } return b;
 }
 function best(n, list, score) { const s = []; for (const p of list) { const v = score(p); if (v > 0) s.push([v, p]); } s.sort((p, q) => q[0] - p[0] || p[1].ref - q[1].ref); return s.slice(0, n).map((e) => e[1]); }
 // Is this what they are doing already?

@@ -5,6 +5,7 @@
 import { NO_WAY } from './floor.js';
 import { ROWS, TYPES } from './options.js';
 import { GROUPS, groupOf } from './know.js';
+import { veiled } from '../../sim/building.js';
 import { Exact } from '../../level/exact.js';
 
 const { atan2, cos, hypot, sin } = Exact;
@@ -18,11 +19,11 @@ const NAMES = [];
 const name = (...n) => NAMES.push(...n);
 name(...Object.keys(JOBS), 'sent as backup', ...GROUPS, 'time at it', 'sees them', 'how sure of a face', 'legs left', 'nerves', 'tired', 'armed', 'radio is dead', 'nobody on the air',
   'has an idea', 'how far off', 'how long ago', 'how sure', 'saw it', 'heard it', 'was told', 'their speed along', 'their speed across', 'knows a locker', 'peace', 'uneasy', 'alarm', 'lockdown', 'time left', 'things missed', 'vault gone', 'keys still there', 'dial',
-  'vault from here', 'vault from them', 'exit from here', 'exit from them', 'mates known', 'mates standing guard', 'mates after them', 'mates down');
+  'vault from here', 'vault from them', 'exit from here', 'exit from them', 'mates known', 'mates standing guard', 'mates after them', 'mates down', 'hands empty', 'they had a baton', 'they had a stun gun', 'they were slowed', 'smoke before them');
 for (let i = 0; i < MATES; i++) name(...['x', 'y', 'near', 'fresh', 'sees', 'chasing', 'standing', 'moving', 'bound x', 'bound y', 'there'].map((n) => `mate ${i} ${n}`));
 for (let i = 0; i < CALLS; i++) name(...['x', 'y', 'fresh', 'sighting', 'theft', 'there'].map((n) => `call ${i} ${n}`));
 export const CTX_NAMES = Object.freeze(NAMES), CTX = NAMES.length;
-export const ROW_NAMES = Object.freeze([...TYPES, 'x', 'y', 'walk', 'from them', 'ahead of them', 'likely', 'looked at', 'mate near', 'mates bound', 'already', 'who is first', 'prize near', 'side']);
+export const ROW_NAMES = Object.freeze([...TYPES, 'x', 'y', 'walk', 'from them', 'ahead of them', 'likely', 'looked at', 'mate near', 'mates bound', 'already', 'who is first', 'prize near', 'side', 'smoke before it', 'glue before it']);
 export const ROW = ROW_NAMES.length;
 const NT = TYPES.length;
 
@@ -42,6 +43,8 @@ export function observe(know, h, options, ctx, rows, mask, at = 0) {
   put(sim.goal.left / T.shift); put(cap((keys - left) / 3)); put(gone ? 1 : 0); put(gone ? 0 : left / 3); put(T.d / 6);
   const far = (p, x, y) => (p ? cap(floor.walk(p, x, y) / 1200, 2) : 2); let ex = 2, eb = 2; for (const p of floor.exits) { ex = Math.min(ex, far(p, a.x, a.y)); eb = Math.min(eb, far(p, bx, by)); }
   put(far(vault, a.x, a.y)); put(heard ? far(vault, bx, by) : 2); put(ex); put(heard ? eb : 2); put(mates.length / 6); put(standing / 3); put(after / 3); put(down / 3);
+  const smoke = sim.clouds.filter((q) => sim.world.clear(a.x, a.y, q.x, q.y, sim.shut)), glue = sim.puddles.filter((q) => q.known & (1 << (a.id & 31))), fog = (x, y) => (smoke.length && veiled({ clouds: smoke }, a.x, a.y, x, y) ? 1 : 0);
+  put(a.bare ? 1 : 0); put(h.hand === 1 ? 1 : 0); put(h.hand === 2 ? 1 : 0); put(h.limp ? 1 : 0); put(heard ? fog(bx, by) : 0);
   for (let i = 0; i < MATES; i++) { const e = mates[i]; if (!e) { k += MATE; continue; } const m = e[1]; put(X(m.x, m.y)); put(Y(m.x, m.y)); put(1 / (1 + e[0] / 200)); put(1 / (1 + e[2])); put(m.sees ? 1 : 0); put(m.group === 5 ? 1 : 0); put(m.group === 3 ? 1 : 0); put(m.going ? 1 : 0); put(m.going ? X(m.gx, m.gy) : 0); put(m.going ? Y(m.gx, m.gy) : 0); put(1); }
   for (let i = 0; i < CALLS; i++) { const q = on.calls[i]; if (!q) { k += CALL; continue; } put(X(q.x, q.y)); put(Y(q.x, q.y)); put(1 / (1 + (now - q.t) / (5 * SEC))); put(SEEN[q.kind] === 0 ? 1 : 0); put(SEEN[q.kind] === 1 ? 1 : 0); put(1); }
   if (k !== end) throw new Error(`a guard's view is ${k - end + CTX} numbers, not ${CTX}`);
@@ -54,6 +57,8 @@ export function observe(know, h, options, ctx, rows, mask, at = 0) {
     const ux = o.x - bx, uy = o.y - by, u = hypot(ux, uy); rows[r++] = v > 20 && u > 10 ? ((ux * vx + uy * vy) / (u * v)) * Math.min(1, v / 110) : 0;
     rows[r++] = o.room >= 0 ? h.likely[o.room] : 0; rows[r++] = o.room >= 0 ? cap((now - on.looked[o.room]) / (40 * SEC)) : 0;
     let near = 1500, bound = 0; for (const m of mates) { const q = m[1], e = hypot(q.x - o.x, q.y - o.y); if (e < near) near = e; if (q.going && hypot(q.gx - o.x, q.gy - o.y) < 90) bound++; } rows[r++] = near / 750; rows[r++] = cap(bound / 2);
-    rows[r++] = o.mine ? 1 : 0; rows[r++] = heard && o.from < NO_WAY ? cap((o.from - o.walk) / 500, 2) : 0; let pr = 1500; for (const p of left2) pr = Math.min(pr, hypot(p.x - o.x, p.y - o.y)); rows[r++] = pr / 750; rows[r++] = o.side;
+    rows[r++] = o.mine ? 1 : 0; rows[r++] = heard && o.from < NO_WAY ? cap((o.from - o.walk) / 500, 2) : 0; let pr = 1500; for (const p of left2) pr = Math.min(pr, hypot(p.x - o.x, p.y - o.y)); rows[r++] = pr / 750; rows[r++] = o.side; rows[r++] = fog(o.x, o.y); rows[r++] = glue.some((q) => beside(q, a, o)) ? 1 : 0;
   }
 }
+// Does a straight walk there go through it?
+function beside(q, a, o) { const dx = o.x - a.x, dy = o.y - a.y, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l)); return hypot(a.x + dx * t - q.x, a.y + dy * t - q.y) < q.r + 8; }

@@ -390,17 +390,18 @@ function attack(sim, a, d) {
   const p = sim.player, T = sim.T; if (!a.sees || p.hidden) return false; const hands = crowding(sim); if (hands && (hands > 1 || sim.rand() > T.gang)) return false;
   if (d < 42 && p.safe < secs(T.windup) - 2) { blow(sim, a, 'swing', 'got you'); return true; }
   if (p.safe > 14) return false;
-  if (d > 52 && d < 118 && sim.tick > a.coolAt && a.puffed < sim.tick && sim.rand() < T.lunge && sim.world.strideClear(sim.nav, a.x, a.y, p.x, p.y)) { blow(sim, a, 'lunge', 'got you'); return true; }
+  if (a.side !== 3 && d > 52 && d < 118 && sim.tick > a.coolAt && a.puffed < sim.tick && sim.rand() < T.lunge && sim.world.strideClear(sim.nav, a.x, a.y, p.x, p.y)) { blow(sim, a, 'lunge', 'got you'); return true; }
   if (d > 80 && d < 210 && ready(sim, a) && sim.tick - a.since > 30 && sim.rand() < 0.35) { blow(sim, a, 'aim', 'stop or I fire'); return true; }
   return false;
 }
 // The first one comes straight at you, a little ahead of where you are. The
 // others look for your other side, and nobody stands in anybody's way.
-const AT = { x: 0, y: 0 };
+const AT = { x: 0, y: 0 }, OFF = 135;
 function flank(sim, a, d) {
   const p = sim.player, lead = Math.min(0.4, d / 380) * Math.min(1, 0.4 + sim.T.guess); AT.x = p.x + p.vx * lead; AT.y = p.y + p.vy * lead;
   let first = null, fd = d, rank = 0; for (const b of sim.actors) if (b !== a && !b.down && (b.mode === 'pursue' || b.mode === 'strike')) { const e = hypot(b.x - p.x, b.y - p.y); if (e < d || (e === d && b.id < a.id)) { rank++; if (e < fd || !first) { fd = e; first = b; } } }
   if (p.safe > 20 && d < 60) { const h = atan2(a.y - p.y, a.x - p.x) + (a.id % 2 ? 0.7 : -0.7); return aside(sim, p, h, 46); } // round you, not into you, while you get your breath
+  if (a.side === 3 && d >= 44) { AT.x = a.x; AT.y = a.y; return aside(sim, p, atan2(a.y - p.y, a.x - p.x), OFF); } // told to keep their distance: near enough to see and to shoot
   if (a.side && d >= 44) return a.side === 2 ? AT : aside(sim, p, atan2(a.y - p.y, a.x - p.x) + a.side * 1.45, Math.min(110, 40 + d * 0.35)); // told which side to come from
   if (!rank || d > 260 || d < 44) return AT;
   if (p.weapon === 'stun' && d < 170 && p.blow === '') return aside(sim, p, atan2(a.y - p.y, a.x - p.x) + (a.id % 2 ? 0.5 : -0.5), 125); // nobody queues up in front of a stun gun

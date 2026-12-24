@@ -157,7 +157,7 @@ Buildings come from seeds, and three sets never overlap: training from 1,000,000
 | `careful`: sneaks, waits, hides, dodges | 62% | 44% | 42% | 36% | 16% | 14% | 12% | 2% | 4% | 2% | 0% | 21.3% |
 | `walker`: takes the route, ignores everyone | 18% | 24% | 6% | 6% | 4% | 0% | 0% | 0% | 0% | 0% | 0% | 5.3% |
 
-The test set, scored on 24 December with the rules and buildings of that day. With 50 nights a point, one cell can be off by 14
+The test set, scored on 24 December with the rules and buildings of that day, before the new fights and weapons came in. With 50 nights a point, one cell can be off by 14
 either way and the score by 4. Change the rules and every row has to be scored again.
 
 A policy draws its moves at random by its own odds unless you ask for `--greedy`, which always takes the likeliest. The page

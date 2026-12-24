@@ -38,6 +38,8 @@ makes two to three choices a second.
 | 24 to 27 | hold a way out |
 | 28 | stand by the vault |
 | 29 to 31 | stand by a key |
+| 32 | keep away: stay in sight, out of arm's reach |
+| 33 | fetch their own weapon from the floor |
 
 Rows that make no sense now are masked. So is a post that somebody has, one this guard left in the last ten seconds, and
 any new post when a third of the team is standing guard already. Sentries stay near their door. An order begins with the
@@ -45,7 +47,9 @@ same short beat as everything people do in the game, so a player can read it.
 
 ## What a guard knows
 
-- What they see and hear themselves, as the game already keeps for each person.
+- What they see and hear themselves, as the game already keeps for each person. That includes what you last had in your
+  hand and whether you were slowed, but only from when they saw it.
+- Smoke in front of them, and glue only if they saw it land or saw somebody trip in it.
 - What the radio says, while their radio works. Everybody on the air knows where their mates are and what they are up to.
   A stolen radio, a jammed one or a knock on the head cuts them off with what they knew at that moment.
 - Colleagues in plain sight.
@@ -83,7 +87,9 @@ rather than writing the numbers down. A net trained before the change does not f
 
 ```
 cd web/arcade
-node src/heist/rl/team/nights.mjs 3 60 none,rule skilled   # difficulty, nights, teams, runner
+node src/heist/rl/team/nights.mjs 3 60 none,rule skilled        # difficulty, nights, teams, runner
+node src/heist/rl/team/nights.mjs 3 60 none,rule hands:expert   # a runner who hits back and uses every tool
+node src/heist/rl/team/nights.mjs 3 50 none,rule trained        # the agent that watch mode opens with
 ```
 
 Every team plays the same check nights, which no training may use. `rule.js` is the hand-written rule: the bar for a
@@ -91,12 +97,17 @@ trained team, and a teacher to start one from.
 
 ## Measured so far
 
-On 24 December 2026, on one machine, runner `skilled`, difficulty 3, the same 60 nights each:
+On 24 December 2026, on one machine, difficulty 3, with the new fights. Each runner plays the same nights against both teams:
 
-| Team | Runner gets away | Caught | Out of time |
-|---|---:|---:|---:|
-| Scripted, or always carrying on | 68% | 20% | 12% |
-| A hand-written rule over the thirty-two choices | 28% | 18% | 53% |
+| Runner | Team | Gets away | Caught | Out of time |
+|---|---|---:|---:|---:|
+| `skilled`, runs and hides, 60 nights | the script | 63% | 35% | 2% |
+| | a hand-written rule | 27% | 32% | 42% |
+| `hands:expert`, fights back, 60 nights | the script | 80% | 15% | 5% |
+| | a hand-written rule | 43% | 42% | 15% |
+| `trained`, the earlier agent, 50 nights | the script | 86% | 14% | 0% |
+| | a hand-written rule | 74% | 18% | 8% |
 
-It shows that the choices matter, not that the rule is a good opponent: it wins mostly by running the clock down. Asking costs about
-0.2 ms a question, and 180 ms over a night of five to six minutes.
+With 60 nights a line can be off by 13 either way. The table shows that the choices matter, not that the rule is a good
+opponent: against a runner who hides it wins mostly by running the clock down. The rule hardly ever keeps away or fetches a
+weapon, so those two choices are there for a team that learns when they pay. Asking costs 0.2 to 0.3 ms a question.

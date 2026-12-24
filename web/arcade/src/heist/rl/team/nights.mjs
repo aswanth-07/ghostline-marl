@@ -1,8 +1,12 @@
 // What does a team do to a runner? The same nights for every team, side by side.
 //   node src/heist/rl/team/nights.mjs [difficulty] [nights] [teams] [runner]
 //   node src/heist/rl/team/nights.mjs 3 60 none,rule skilled
+//   node src/heist/rl/team/nights.mjs 3 60 none,rule hands:expert
 // Teams: none (the script), carry (minds that always carry on: the same nights
 // as none, to the bit), random, rule, or the path of a module that exports BRAIN.
+// Runners: skilled, expert and the rest of rl/bots.js, who run and hide; or
+// hands: and a name from sim/bots.js, who also hits back and uses every tool; or
+// trained, the agent that watch mode opens with.
 import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -10,7 +14,9 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { rng } from '../../contract.js';
 import { generateLevel } from '../../level/index.js';
 import { HeistSim } from '../../sim/index.js';
+import { makeBot } from '../../sim/bots.js';
 import { Pilot } from '../pilot.js';
+import { Policy } from '../policy.js';
 import { plan } from '../tasks.js';
 import { TeamMind } from './mind.js';
 import { TYPES } from './options.js';
@@ -24,12 +30,13 @@ async function brainOf(name, seed) {
   return (await import(pathToFileURL(resolve(name)).href)).BRAIN;
 }
 async function night(i, difficulty, name, runner) {
-  const p = plan({ rung: 3 + difficulty, seed: FIRST + i }), level = generateLevel(p.levelSeed, p.levelDifficulty), sim = new HeistSim(level, { difficulty: p.difficulty, seed: p.simSeed }), pilot = new Pilot(runner).reset(sim, level);
+  const p = plan({ rung: 3 + difficulty, seed: FIRST + i }), level = generateLevel(p.levelSeed, p.levelDifficulty), sim = new HeistSim(level, { difficulty: p.difficulty, seed: p.simSeed }), pilot = runner.startsWith('hands:') ? hands(runner.slice(6), sim) : new Pilot(runner === 'trained' ? new Policy((await import('../brain.js')).BRAIN) : runner).reset(sim, level);
   const team = name === 'none' ? null : new TeamMind(await brainOf(name, i)).attach(sim), picks = {}; let alarm = 0, ms = 0;
   if (team) { const give = team.give.bind(team); team.give = (id, row) => { const t = TYPES[team.options[row]?.type ?? 0]; picks[t] = (picks[t] || 0) + 1; return give(id, row); }; }
   while (!sim.done) { sim.step(pilot.act(sim)); pilot.after(); if (team) { const t = performance.now(); team.after(); ms += performance.now() - t; } if (sim.alarm.phase >= 1) alarm++; }
   return { name, end: sim.outcome, secs: sim.time, alarm: alarm / 60, seen: sim.stats.seenTicks / 60, asks: team?.asks ?? 0, ms, picks, print: `${pilot.env.checksum()}:${sim.tick}` };
 }
+function hands(name, sim) { const bot = makeBot(name, sim.seed); bot.reset(sim); return { act: () => bot.act(sim), after() {}, env: { checksum: () => `${sim.player.x}:${sim.player.y}:${sim.stats.blows}` } }; }
 
 if (isMainThread) {
   const [difficulty = 3, nights = 40, teams = 'none,rule', runner = 'skilled'] = process.argv.slice(2), names = teams.split(','), jobs = [], done = [];
