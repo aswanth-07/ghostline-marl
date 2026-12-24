@@ -46,6 +46,7 @@ ENDS = Judge.ENDS
 # What an ending is worth. A night that runs out of time is a loss for the runner and nothing for
 # the guards, so standing on the exit until morning pays nobody.
 WORTH = {"runner": np.array([1.0, -1.0, -1.0], np.float32), "guards": np.array([-1.0, 1.0, 0.0], np.float32)}
+ROLL = 2  # walk, sneak, roll
 CASTS = ("runner live", "runner old", "runner script", "team live", "team old", "team script")
 
 
@@ -89,6 +90,7 @@ class Config:
     recite: float = 0.1  # the runner's exercise: say where the things it has seen are
     variety_runner: float = 0.005
     variety_guards: float = 0.01
+    try_roll: float = 0.0  # in training only: how often the learning runner is made to try a roll while a blow is on its way, fading to none by the end
     look_runner: float = 0.97  # credit fades with this per tenth of a second
     look_guards: float = 0.99
     look_judge: float = 0.985
@@ -142,6 +144,7 @@ class Networks:
         self.math, self.schema, self.fast = math, schema, fast
         self.legs = math if math.torch else Math("cpu")  # the runner's
         torch.set_grad_enabled(True)
+        self.blows = np.array([k for k, name in enumerate(columns(schema["layout"])) if name.startswith("blows/")])  # a blow it can see coming would land there
         self.names = {"runner": columns(schema["layout"]), "ctx": list(schema["ctx_names"]), "row": list(schema["row_names"])}
         self.seats: dict[tuple[str, str], Any] = {}
 
@@ -276,13 +279,21 @@ class Table:
             self.benches[i][name] = Bench(self.nets.seat("runner", name), self.workers[i].n, name == "live")
         return self.benches[i][name]
 
-    def think(self, i: int, rng: np.random.Generator, sample: bool = True) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """Buttons for every runner and an answer for every guard who was asked, with their log-probabilities."""
+    def think(self, i: int, rng: np.random.Generator, sample: bool = True, try_roll: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Buttons for every runner and an answer for every guard who was asked, with their log-probabilities.
+
+        ``try_roll``: how often the learning runner's hand is forced to a roll while it can see a blow coming. A habit
+        that has all but died out is never tried, so practice alone does not bring it back. The log-probabilities stay
+        the runner's own: a forced roll that turned out well counts like one it chose, and one that did not as well.
+        """
 
         w, seats, s = self.workers[i], self.playing[i], self.schema
         pads, answers = np.zeros((w.n, 3), np.uint8), np.zeros(w.n, np.uint8)
         lp_pads, lp_answers = np.zeros((w.n, s["mask"]), np.float32), np.zeros((len(w.who), s["rows"]), np.float32)
         noise = rng.gumbel(size=lp_pads.shape).astype(np.float32) if sample else None
+        if try_roll > 0:
+            coming = (w.obs[:, self.nets.blows] > 0).any(1) & np.array([n is not None and n["runner"] == "live" for n in seats])
+            noise[coming & (rng.random(w.n) < try_roll), s["actions"][0] + ROLL] = 1e6  # short of what a button that cannot be pressed is held back by
         groups: dict[str, list[int]] = {}
         if "live" in self.benches[i]:
             groups["live"] = []  # a tape has to hear of every moment, also when somebody else plays all the nights
@@ -442,7 +453,7 @@ class Trainer:
                 r.whole[t], r.cast[t], r.on[t] = w.whole, casts[i], [n is not None for n in seats]
                 if t == c.horizon:
                     continue
-                pads, answers, lp_pads, lp_answers = table.think(i, self.rng)
+                pads, answers, lp_pads, lp_answers = table.think(i, self.rng, try_roll=c.try_roll * max(0.0, 1 - self.played / c.decisions))
                 w.send_step(pads, answers)
                 r.pads[t], r.lp[t] = pads, lp_pads
                 r.learns[t] = [n is not None and n["runner"] == "live" for n in seats]

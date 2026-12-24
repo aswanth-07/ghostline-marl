@@ -10,7 +10,7 @@ One runner who finds its own way, against a [team of guards](heist-team.md) who 
 `src/ghostline/heist/team` (Python, needs PyTorch) and `web/arcade/src/heist/rl/team` (the game's side of it).
 
 **Where it stands on 24 December 2026:** the trainer works and is tested. **No runner and no team from it has been
-accepted yet, and no weights are published.** Results will be added here when there are any, bad ones too.
+accepted yet, and no weights are published.** The first results are [below](#the-first-equal-comparison), bad ones too.
 
 ## The runner that finds its own way
 
@@ -136,6 +136,44 @@ nothing to the guards, so standing on the exit pays nobody.
 
 **Exploitability** cannot be computed exactly here. The measure is a fresh learner that trains against one frozen side for
 a fixed number of decisions; how far it gets above the best known opponent is how open that side is. [2004.09677]
+
+## The first equal comparison
+
+24 December 2026, rules c80559f, on a rented machine with four processor threads and no graphics card. All three picks
+started from the same exploring runner (its school had shown it every guard at setting 1) and from the same guards (a copy of
+the hand-written rule), and played 2.4 million moves at settings up to 3. One run each, so this ranks the picks only
+as far as the margins below allow.
+
+Then every runner met every team on the same 120 nights it had never trained on, 40 each at settings 1, 2 and 3. **Got
+away / caught / out of time, in percent.** A cell is good to about 7 points either way.
+
+| Runner | team: script | rule | taught | both | turns | chosen |
+|---|---|---|---|---|---|---|
+| where all began | 21 / 78 / 1 | 29 / 71 / 0 | 16 / 84 / 0 | 17 / 83 / 0 | 20 / 80 / 0 | 16 / 84 / 0 |
+| **both** | 26 / 74 / 0 | 28 / 69 / 2 | 28 / 72 / 1 | 24 / 75 / 1 | 28 / 71 / 1 | 29 / 69 / 2 |
+| **turns** | 23 / 77 / 0 | 22 / 77 / 2 | 22 / 77 / 1 | 16 / 84 / 0 | 18 / 82 / 0 | 22 / 78 / 0 |
+| **chosen** | 32 / 68 / 1 | 30 / 68 / 2 | 28 / 72 / 0 | 21 / 79 / 0 | 26 / 74 / 0 | 22 / 76 / 2 |
+| search script, same eyes, never fights | 0 / 100 / 0 | 0 / 100 / 0 | 1 / 99 / 0 | 0 / 100 / 0 | 0 / 100 / 0 | 0 / 100 / 0 |
+| skilled script that knows the building and hides | 83 / 13 / 3 | 49 / 14 / 37 | 49 / 13 / 38 | 45 / 18 / 37 | 45 / 14 / 41 | 45 / 21 / 34 |
+
+- **Runner:** over all six teams `both` gets away 7.5 points more often than where it began (give or take 3.7), `chosen`
+  6.7 (3.4), `turns` 0.8 (3.2). `both` against `chosen`: 0.8 (3.5), which is no difference.
+- **Guards:** over all six runners the team from `both` catches 73.3% and lets 20.4% go, the taught team it began as 69.6%
+  and 23.9%: 3.8 points more caught (2.9). `turns` 70.3%, `chosen` 71.2%, neither clear of where it began.
+- **Speed:** `both` 2,120 moves a second, `turns` 2,430, `chosen` 1,840.
+- **By setting:** the runner from `both` gets away on 54% of nights at setting 1, 23% at 2 and 5% at 3.
+
+**The pick is `both`.** It is level with `chosen` on the runner, the only one whose guards clearly improved, the simplest
+and a sixth faster. None of the three is strong yet, and all were still getting better when they stopped.
+
+**Always pressing the likeliest button is no better:** 22% against its own team instead of 24%, and its longest freeze
+of a night grows from 1 to 43 seconds on average. The draw stays.
+
+**What they cannot do yet: roll through a blow.** Not one of the three does it, though they could afford to at three out of
+four blows. They meet swings with a shove instead. On 60 nights 29% of swings and 42% of lunges hit the runner from
+`both`; the skilled script, which rolls, was hit by 8% of swings and no lunge out of 41, on 14 nights. The habit had died out in school,
+and what is never tried is never learned. `--try-roll 0.08` forces the learning runner's hand to a roll on 8% of the moments when it can
+see a blow coming, in training only, fading to nothing by the end.
 
 ## Run it
 

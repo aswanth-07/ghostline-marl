@@ -135,6 +135,31 @@ def test_a_stopped_run_goes_on_as_if_it_had_not(tmp_path, pick, ranks):
 
 
 @needs_node
+def test_a_roll_is_tried_only_under_a_blow_and_only_by_who_learns():
+    from ghostline.heist.team.trainer import Table
+
+    table = Table(12, 1, math=M)
+    try:
+        table.nets.seat("runner", "live", table.nets.fresh("runner", seed=1).get())
+        table.nets.seat("runner", "old:1", table.nets.fresh("runner", seed=2).get())
+        table.add(0, [{"id": k, "runner": "live" if k < 8 else "old:1", "team": "script", "setup": {"rung": 4, "seed": 1_000_000 + k}} for k in range(12)])
+        w, rng, roll = table.workers[0], np.random.default_rng(3), table.schema["actions"][0] + 2
+        w.start()
+        table.follow(0)
+        w.obs[:, table.nets.blows] = 0
+        w.obs[4:, table.nets.blows[5]] = 0.5  # as if a blow were on its way to these
+        w.mask[:, roll], w.mask[7, roll] = 1, 0  # and this one is out of breath
+        pads, _, lp, _ = table.think(0, rng, try_roll=1.0)
+        assert (pads[4:7, 1] == 2).all() and pads[7, 1] != 2
+        assert (lp[4:7, roll] < np.log(0.9)).all()  # the odds that learning goes by are the runner's own
+        w.obs[4:, table.nets.blows[5]] = 0
+        rolls = sum((table.think(0, rng, try_roll=1.0)[0][:, 1] == 2).mean() for _ in range(20)) / 20
+        assert 0.1 < rolls < 0.6  # nobody's hand is forced when nothing is coming
+    finally:
+        table.close()
+
+
+@needs_node
 def test_an_exported_network_answers_in_javascript_as_it_does_here(tmp_path):
     """One byte a weight is close enough, and both sides read the numbers in the same order."""
 

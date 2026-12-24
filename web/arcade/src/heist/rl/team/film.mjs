@@ -4,8 +4,10 @@
 // know; how it keeps that in its memory is its own affair.
 //
 //   node web/arcade/src/heist/rl/team/film.mjs out.mp4 finds.json --night 17 [--player kept] [--rung 3] [--title "..."] [--speed 2] [--from 0] [--seconds 90] [--size 1280x640]
+//   node web/arcade/src/heist/rl/team/film.mjs out.mp4 score.jsonl --night 17 --runner file:... --team file:...
 //
-// finds.json is what scripts/heist_team_finds.py --out wrote.
+// finds.json is what scripts/heist_team_finds.py --out wrote, score.jsonl what
+// scripts/heist_team_score.py --keep --out did.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { splitAction } from '../replay.js';
@@ -19,7 +21,9 @@ import { senseSlot } from './sense.js';
 
 const argv = process.argv.slice(2), [out, file] = argv, opt = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
 const speed = +opt('speed', 2), from = +opt('from', 0), limit = +opt('seconds', 600), title = opt('title', 'It has never been in this building'), [W, H] = opt('size', '1280x640').split('x').map(Number), FPS = 30, TOP = 56, CELL = 32, half = W / 2;
-const kept = JSON.parse(readFileSync(file, 'utf8')).find((t) => t.player === opt('player', 'kept') && t.rung === +opt('rung', 3)).rows.find((r) => r.id === +opt('night', 0)), game = await loadGame(), { createCanvas } = canvasKit();
+const lines = readFileSync(file, 'utf8').trim(), rows = lines[0] === '[' ? JSON.parse(lines).find((t) => t.player === opt('player', 'kept') && t.rung === +opt('rung', 3)).rows // from heist_team_finds.py
+  : lines.split('\n').map((l) => JSON.parse(l)).filter((r) => (!opt('runner') || r.runner === opt('runner')) && (!opt('team') || r.team === opt('team'))).map((r) => ({ ...r, ...r.replay, id: r.night })); // from heist_team_score.py --keep
+const kept = rows.find((r) => r.id === +opt('night', 0)), game = await loadGame(), { createCanvas } = canvasKit();
 const batch = new TeamBatch({ Sim: game.Sim, bank: game.bank(2), envs: 1, judge: false }); batch.add([{ ...kept.night, runner: 0 }]); batch.start();
 const s = batch.slots[0], { env, senses, looked } = s, { level } = env, met = new Set(), path = [[env.sim.player.x, env.sim.player.y]];
 const look = new HeistRenderer({ createCanvas }); look.setLevel(level, env.sim);
@@ -52,10 +56,11 @@ function draw() {
 const holes = [0, 1, 2, 3, 4, 5].map((row) => senseSlot('doors', 'has a keyhole', row)), watch = env.onTick; let told = false; // the number of keys is written on the vault's door
 env.onTick = (e) => { if (watch) watch(e); look.ingest(e.sim.events, e.sim); ticks++; if (ticks % 2 === 0) look.update(1 / 30, e.sim, bare); if (ticks % (2 * speed) === 0 && ticks / 60 >= from && ticks / 60 < from + limit) draw(); };
 const write = (b) => new Promise((r) => (ff.stdin.write(b) ? r() : ff.stdin.once('drain', r)));
+const answers = (kept.answers || []).slice(); // what the guards who were asked chose
 for (const a of kept.pads) {
   for (const m of senses.met) met.add(m);
   told ||= holes.some((k) => batch.obs[k] > 0) || [...met].some((m) => m >= 100 && m < 200); const p = env.sim.player, l = path.at(-1); if (Math.hypot(p.x - l[0], p.y - l[1]) > 8) path.push([p.x, p.y]);
-  batch.step(Uint8Array.from(splitAction(a)), new Uint8Array(1)); while (frames.length) await write(frames.shift()); if (batch.ends.length) break;
+  batch.step(Uint8Array.from(splitAction(a)), [s.ask < 0 ? 0 : answers.shift()]); while (frames.length) await write(frames.shift()); if (batch.ends.length) break;
 }
 for (let i = 0; i < 2 * FPS; i++) { draw(); await write(frames.shift()); }
 ff.stdin.end(); await closed; const end = batch.ends[0]; if (from + limit >= 600 && (end?.outcome !== kept.outcome || Math.abs(end.seconds - kept.seconds) > 0.02)) { console.error(`this is not the night that was kept: ${end?.outcome} after ${end?.seconds} s, not ${kept.outcome} after ${kept.seconds} s`); process.exitCode = 1; }
