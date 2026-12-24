@@ -109,7 +109,7 @@ def test_a_night_is_the_same_whoever_steps_beside_it():
 
 
 def _config(path, pick, **more):
-    return Config(out=str(path), pick=pick, envs=4, workers=2, horizon=64, warm=1, turn=2, keep_every=2, decisions=10**9, batch=64, batch_runner=3, passes=1, fresh=0.5, replay=500, outside=0.5, fast=False, **more)
+    return Config(out=str(path), pick=pick, envs=4, workers=2, horizon=64, warm=1, turn=2, keep_every=2, decisions=10**9, batch=64, batch_runner=3, passes=1, fresh=0.5, replay=500, outside=0.5, fast=False, try_roll=0.5, **more)
 
 
 def _saved(path):
@@ -135,7 +135,7 @@ def test_a_stopped_run_goes_on_as_if_it_had_not(tmp_path, pick, ranks):
 
 
 @needs_node
-def test_a_roll_is_tried_only_under_a_blow_and_only_by_who_learns():
+def test_a_roll_is_tried_only_at_the_last_moment_and_only_by_who_learns():
     from ghostline.heist.team.trainer import Table
 
     table = Table(12, 1, math=M)
@@ -147,12 +147,19 @@ def test_a_roll_is_tried_only_under_a_blow_and_only_by_who_learns():
         w.start()
         table.follow(0)
         w.obs[:, table.nets.blows] = 0
-        w.obs[4:, table.nets.blows[5]] = 0.5  # as if a blow were on its way to these
+        w.obs[:, table.nets.striking] = 0
+        w.obs[2:, table.nets.blows[5]] = 0.5  # as if a blow were on its way to these
+        w.obs[2:, table.nets.striking[1]] = 1
+        w.obs[2:4, table.nets.lands_in[1]] = 0.3  # to these two not yet
+        w.obs[4:, table.nets.lands_in[1]] = 0.05
         w.mask[:, roll], w.mask[7, roll] = 1, 0  # and this one is out of breath
         pads, _, lp, _ = table.think(0, rng, try_roll=1.0)
         assert (pads[4:7, 1] == 2).all() and pads[7, 1] != 2
         assert (lp[4:7, roll] < np.log(0.9)).all()  # the odds that learning goes by are the runner's own
-        w.obs[4:, table.nets.blows[5]] = 0
+        assert table.led[0].tolist() == [False] * 4 + [True] * 3 + [False] * 5
+        early = sum((table.think(0, rng, try_roll=1.0)[0][2:4, 1] == 2).mean() for _ in range(20)) / 20
+        assert early < 0.8
+        w.obs[2:, table.nets.striking[1]] = 0
         rolls = sum((table.think(0, rng, try_roll=1.0)[0][:, 1] == 2).mean() for _ in range(20)) / 20
         assert 0.1 < rolls < 0.6  # nobody's hand is forced when nothing is coming
     finally:

@@ -47,6 +47,7 @@ ENDS = Judge.ENDS
 # the guards, so standing on the exit until morning pays nobody.
 WORTH = {"runner": np.array([1.0, -1.0, -1.0], np.float32), "guards": np.array([-1.0, 1.0, 0.0], np.float32)}
 ROLL = 2  # walk, sneak, roll
+LAST_MOMENT = 0.11  # seconds before a blow lands: a roll begun now carries the runner through it, one begun sooner is over too soon
 CASTS = ("runner live", "runner old", "runner script", "team live", "team old", "team script")
 
 
@@ -90,7 +91,8 @@ class Config:
     recite: float = 0.1  # the runner's exercise: say where the things it has seen are
     variety_runner: float = 0.005
     variety_guards: float = 0.01
-    try_roll: float = 0.0  # in training only: how often the learning runner is made to try a roll while a blow is on its way, fading to none by the end
+    try_roll: float = 0.0  # in training only: how often the learning runner is made to roll in the last moment before a blow lands, fading to none by halfway
+    show_roll: float = 1.0  # how strongly it learns to press what its hand was led to there, whatever came of it, fading alongside
     look_runner: float = 0.97  # credit fades with this per tenth of a second
     look_guards: float = 0.99
     look_judge: float = 0.985
@@ -144,7 +146,10 @@ class Networks:
         self.math, self.schema, self.fast = math, schema, fast
         self.legs = math if math.torch else Math("cpu")  # the runner's
         torch.set_grad_enabled(True)
-        self.blows = np.array([k for k, name in enumerate(columns(schema["layout"])) if name.startswith("blows/")])  # a blow it can see coming would land there
+        names = columns(schema["layout"])
+        self.blows = np.array([k for k, name in enumerate(names) if name.startswith("blows/")])  # a blow it can see coming would land there
+        self.striking = np.array([k for k, name in enumerate(names) if name.startswith("people/") and name.endswith("/about to strike")])
+        self.lands_in = np.array([k for k, name in enumerate(names) if name.startswith("people/") and name.endswith("/seconds until the blow")])
         self.names = {"runner": columns(schema["layout"]), "ctx": list(schema["ctx_names"]), "row": list(schema["row_names"])}
         self.seats: dict[tuple[str, str], Any] = {}
 
@@ -248,6 +253,7 @@ class Table:
         self.math = math or Math("numpy")
         self.nets = Networks(self.math, self.schema, fast)
         self.cuts = np.cumsum((0, *self.schema["actions"])).tolist()
+        self.led = [np.zeros(w.n, bool) for w in self.workers]  # whose hand was led to a roll by the last think
         self.waiting: list[list[dict[str, Any]]] = [[] for _ in self.workers]
         self.playing: list[list[dict[str, Any] | None]] = [[None] * w.n for w in self.workers]
         self.benches: list[dict[str, Bench]] = [{} for _ in self.workers]
@@ -282,18 +288,24 @@ class Table:
     def think(self, i: int, rng: np.random.Generator, sample: bool = True, try_roll: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Buttons for every runner and an answer for every guard who was asked, with their log-probabilities.
 
-        ``try_roll``: how often the learning runner's hand is forced to a roll while it can see a blow coming. A habit
+        ``try_roll``: how often the learning runner's hand is forced to a roll in the last moment before a blow that
+        it can see coming lands (``LAST_MOMENT``: sooner than that a roll is over before the blow arrives). A habit
         that has all but died out is never tried, so practice alone does not bring it back. The log-probabilities stay
-        the runner's own: a forced roll that turned out well counts like one it chose, and one that did not as well.
+        the runner's own, and ``led`` says whose hand it was.
         """
 
         w, seats, s = self.workers[i], self.playing[i], self.schema
         pads, answers = np.zeros((w.n, 3), np.uint8), np.zeros(w.n, np.uint8)
         lp_pads, lp_answers = np.zeros((w.n, s["mask"]), np.float32), np.zeros((len(w.who), s["rows"]), np.float32)
         noise = rng.gumbel(size=lp_pads.shape).astype(np.float32) if sample else None
+        led = np.zeros(w.n, bool)
         if try_roll > 0:
-            coming = (w.obs[:, self.nets.blows] > 0).any(1) & np.array([n is not None and n["runner"] == "live" for n in seats])
-            noise[coming & (rng.random(w.n) < try_roll), s["actions"][0] + ROLL] = 1e6  # short of what a button that cannot be pressed is held back by
+            nets = self.nets
+            now = ((w.obs[:, nets.striking] > 0) & (w.obs[:, nets.lands_in] < LAST_MOMENT)).any(1)
+            coming = now & (w.obs[:, nets.blows] > 0).any(1) & np.array([n is not None and n["runner"] == "live" for n in seats])
+            led = coming & (w.status & bridge.RUNS > 0) & (w.mask[:, s["actions"][0] + ROLL] > 0) & (rng.random(w.n) < try_roll)
+            noise[led, s["actions"][0] + ROLL] = 1e6
+        self.led[i] = led
         groups: dict[str, list[int]] = {}
         if "live" in self.benches[i]:
             groups["live"] = []  # a tape has to hear of every moment, also when somebody else plays all the nights
@@ -321,7 +333,7 @@ class Rollout:
         s, n = w.schema, w.n
         self.whole, self.cast = np.zeros((t + 1, n, s["whole"]), np.float32), np.zeros((t + 1, n, len(CASTS)), np.float32)
         self.signals, self.end = np.zeros((t, n, len(s["signals"])), np.float32), np.full((t, n), -1, np.int8)
-        self.on, self.learns = np.zeros((t + 1, n), bool), np.zeros((t, n), bool)  # a night is being played; the runner in it is learning
+        self.on, self.learns, self.led = np.zeros((t + 1, n), bool), np.zeros((t, n), bool), np.zeros((t, n), bool)  # a night is being played; the runner in it is learning; its hand was led
         self.pads, self.lp = np.zeros((t, n, 3), np.uint8), np.zeros((t, n, s["mask"]), np.float32)
         self.asks: list[tuple[Any, ...]] = []  # (t, envs, ctx, rows, can, picked, lp)
         self.stretch: Stretch | None = None  # what the runner saw, and its notebook at every moment
@@ -433,12 +445,18 @@ class Trainer:
                 x[k + (0 if name == "live" else 1 if played_by_python(name) else 2)] = 1
         return x
 
+    def _lesson(self) -> float:
+        """How much of the lesson in rolling is left: all of it at the start, nothing from halfway, so the rest is its own."""
+
+        return max(0.0, 1 - 2 * self.played / self.c.decisions)
+
     def play(self) -> list[Rollout]:
         c, table = self.c, self.table
         rolls = [Rollout(c.horizon, w) for w in table.workers]
         for i in range(len(rolls)):
             table.bench(i, "live").player.record(c.horizon)
         casts = [np.stack([self._cast(n) for n in seats]) for seats in table.playing]
+        lead = c.try_roll * self._lesson()
         for t in range(c.horizon + 1):
             for i, (w, r) in enumerate(zip(table.workers, rolls)):
                 if t:
@@ -453,9 +471,9 @@ class Trainer:
                 r.whole[t], r.cast[t], r.on[t] = w.whole, casts[i], [n is not None for n in seats]
                 if t == c.horizon:
                     continue
-                pads, answers, lp_pads, lp_answers = table.think(i, self.rng, try_roll=c.try_roll * max(0.0, 1 - self.played / c.decisions))
+                pads, answers, lp_pads, lp_answers = table.think(i, self.rng, try_roll=lead)
                 w.send_step(pads, answers)
-                r.pads[t], r.lp[t] = pads, lp_pads
+                r.pads[t], r.lp[t], r.led[t] = pads, lp_pads, table.led[i]
                 r.learns[t] = [n is not None and n["runner"] == "live" for n in seats]
                 ks = [k for k, env in enumerate(w.who) if seats[env]["team"] == "live"]
                 if ks:
@@ -621,6 +639,7 @@ class Trainer:
         stretch = Stretch.join([r.stretch for r in rolls])
         seen, where = self.parts.recital(whole)
         share, index = whole[..., self.parts.share], pads + torch.tensor(net.cuts[:-1], device=dev)
+        led, roll, show = cat("led").float(), self.table.schema["actions"][0] + ROLL, c.show_roll * self._lesson()
         sums, count = np.zeros(4), 0
         for _ in range(c.passes):
             for rows in self._batches(self.rng.permutation(len(pads)), c.batch_runner):
@@ -635,7 +654,8 @@ class Trainer:
                 said, ok = net.recite(z), seen[pick] * on[..., None]
                 recite = (F.binary_cross_entropy_with_logits(said[..., :3], seen[pick].float(), reduction="none").mean(-1) * on).sum() + (F.smooth_l1_loss(said[..., 3:9].unflatten(-1, (3, 2)), where[pick], beta=0.2, reduction="none").sum(-1) * ok).sum() / 3 + ((said[..., 9] - share[pick]) ** 2 * on).sum()
                 net.zero_grad()
-                (push + c.last_pull * away - c.variety_runner * mixed + c.recite * recite).backward()
+                shown = -(lp[..., roll] * led[pick]).sum()
+                (push + c.last_pull * away - c.variety_runner * mixed + c.recite * recite + show * shown).backward()
                 clipped = (((ratio - 1).abs() > c.clip) * on).sum()
                 grads, s = self._together([w.grad if w.grad is not None else torch.zeros_like(w) for w in net.params], torch.stack((away, mixed, clipped, recite)).detach().cpu().double().numpy(), float(on.sum()))
                 with torch.no_grad():

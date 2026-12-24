@@ -172,8 +172,33 @@ of a night grows from 1 to 43 seconds on average. The draw stays.
 **What they cannot do yet: roll through a blow.** Not one of the three does it, though they could afford to at three out of
 four blows. They meet swings with a shove instead. On 60 nights 29% of swings and 42% of lunges hit the runner from
 `both`; the skilled script, which rolls, was hit by 8% of swings and no lunge out of 41, on 14 nights. The habit had died out in school,
-and what is never tried is never learned. `--try-roll 0.08` forces the learning runner's hand to a roll on 8% of the moments when it can
-see a blow coming, in training only, fading to nothing by the end.
+and what is never tried is never learned.
+
+## Teaching it to roll
+
+**Is a roll worth it?** The runner from `both` played about 250 nights each way against its own guards. Led to a roll
+whenever a blow it could see was a tenth of a second from landing, it lost 1.16 hearts a minute instead of 1.49 and got
+away on 36% of nights instead of 29%. Led to one at any moment a blow was on its way, it did worse than without (1.82
+hearts, 48 nights): a roll begun early is over before the blow lands.
+
+Four short runs of 1.2 million moves, one after the other:
+
+| Run | What was done | Its own chance of a roll in that last tenth of a second |
+|---|---|---|
+| | the runner from `both`, before | 0.1% |
+| 1 | led to a roll on 8% of the moments under a blow, early or late | 0.1% |
+| 2 | led on up to half of the last moments, learning only from what came of it | 1.6% |
+| 3 | the same, and shown the button (weight 1) | 1.9% |
+| 4 | on from run 3, shown the button more strongly (weight 8) | 9.2% |
+
+**After run 4 it rolls through blows for the first time**, 85 times in 943 minutes against once in 843 before. On the
+same 480 nights as in the table above (script, rule, taught, `both`; settings 1 to 3) it is hit 1.21 times a minute instead
+of 1.44. It gets away on 30% of nights instead of 26%, which is 4.2 points give or take 5.6 and so not yet proof of a
+stronger runner. It still lets most chances go by.
+
+`--try-roll 0.5 --show-roll 8` is what the long run should use. Both fade to nothing by halfway, so whatever is left after that is what
+the runner finds worth doing. **This is a lesson from a rule, and results have to say so.** The rule sees only what the
+runner sees: a blow in plain view, and the time until it lands.
 
 ## Run it
 
