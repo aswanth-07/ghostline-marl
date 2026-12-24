@@ -51,7 +51,7 @@ export class Senses extends Perception {
   constructor() { super({ memory: false }); this.far = new Float32Array(RAYS); this.met = []; this.flying = []; }
   reset(sim, geo) {
     this.sim = sim; this.geo = geo; this.time = 0; this.seen = new Map(); this.camSeen = new Map(); this.heard = new Map();
-    this.x = this.lastX = sim.player.x; this.y = this.lastY = sim.player.y; this.vx = this.vy = this.stepX = this.stepY = 0; this.syncDoors(); this.look();
+    this.x = this.lastX = sim.player.x; this.y = this.lastY = sim.player.y; this.vx = this.vy = this.stepX = this.stepY = 0; this.more = false; this.syncDoors(); this.look();
   }
   // Every tick: ears, and what the legs are doing.
   tick(dt) {
@@ -63,13 +63,21 @@ export class Senses extends Perception {
       this.heard.set(key, { cos: dx / d, sin: dy / d, here, kind, actor: someone ? e.id : -1 });
     }
   }
-  // Every decision: eyes, and how far the legs have carried it since the last one.
+  // Every tenth of a second: eyes, and how far the legs have carried it since it last decided something
+  // (`more`: it has not decided since the last look, it only kept its buttons as they were).
   look() {
     const { sim } = this, p = sim.player, x = V.eyeX(sim), y = V.eyeY(sim); this.blind = V.inDuct(sim); this.told = true; this.seen.clear(); this.camSeen.clear();
-    this.stepX = p.x - this.lastX; this.stepY = p.y - this.lastY; this.lastX = p.x; this.lastY = p.y; if (this.blind) return;
+    if (!this.more) this.stepX = this.stepY = 0; this.stepX += p.x - this.lastX; this.stepY += p.y - this.lastY; this.lastX = p.x; this.lastY = p.y; if (this.blind) return;
     for (const a of sim.actors) { if (V.isAway(a) || !this.sees(x, y, a.x, a.y)) continue; this.seen.set(a.id, { a, x: a.x, y: a.y, f: V.lookOf(a), m: V.moodOf(a), b: V.blowOf(a), in: V.blowIn(a), r: V.blowReach(a), age: 0 }); }
     for (const c of sim.cameras) if (this.shows(x, y, c.x, c.y)) this.camSeen.set(c.id, c);
   }
+  // Is there anything to react to? Someone or something in sight that was not there a moment ago, a sound, a wall in the way.
+  stirs(buttons, before) {
+    const { sim } = this, p = sim.player; if (this.seen.size || this.camSeen.size || this.heard.size || this.flying.length || p.health !== before.health || V.suspicion(sim) > 0 || sim.alarm.phase !== before.alarm || V.promptOf(sim) !== before.prompt) return true;
+    if (this.met.length !== before.met.length || this.met.some((id) => !before.met.includes(id))) return true;
+    return buttons[0] > 0 && Exact.hypot(this.vx, this.vy) < 30;
+  }
+  moment() { const { sim } = this; return { health: sim.player.health, alarm: sim.alarm.phase, prompt: V.promptOf(sim), met: this.met.slice() }; }
   sees(x, y, u, v) { return Exact.hypot(u - x, v - y) < VIEW && this.geo.clear(x, y, u, v); }
   // Something that hangs on a wall or lies in an open cabinet is seen when nothing stands before it.
   shows(x, y, u, v) { const d = Exact.hypot(u - x, v - y); return d < VIEW && (d < 1 || this.geo.ray(x, y, (u - x) / d, (v - y) / d, d, false) >= d - 18); }

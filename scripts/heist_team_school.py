@@ -15,7 +15,7 @@ from dataclasses import fields
 
 from heist_team_common import BRAIN  # noqa: F401
 
-from ghostline.heist.team.school import Config, School
+from ghostline.heist.team.school import Config, run
 
 
 def main() -> None:
@@ -24,16 +24,12 @@ def main() -> None:
     parser.add_argument("--pay", nargs="*", default=[], help="name=value, to change what something is worth")
     for f in fields(Config):
         if f.default is None or isinstance(f.default, (int, float, str)):
-            parser.add_argument(f"--{f.name.replace('_', '-')}", type=str if f.default is None else type(f.default))
+            parser.add_argument(f"--{f.name.replace('_', '-')}", type=str if f.default is None else (lambda x: x.lower() in ("1", "true", "yes", "on")) if isinstance(f.default, bool) else type(f.default))
     args = {k: v for k, v in vars(parser.parse_args()).items() if v is not None}
     resume, pay = args.pop("resume"), args.pop("pay")
     config = Config(**args)
     config.pay |= {k: float(v) for k, v in (p.rsplit("=", 1) for p in pay)}
-    school = School(config, resume)
-    try:
-        school.run()
-    finally:
-        school.close()
+    run(config, resume)
 
 
 if __name__ == "__main__":

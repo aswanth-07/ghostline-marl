@@ -11,12 +11,18 @@ through time. Two things exist only here and never reach the player: a judge who
 sees the whole building and says how a night is going, and an exercise in which
 the network has to recite where the things it *has already seen* are, which
 teaches the notebook to be worth keeping.
+
+On a processor the work is split over ``ranks`` processes that each play and
+study their own nights and agree on every step the network takes (gradients are
+averaged), so all of them hold the same network all the time. On a graphics card
+one process does it all.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field
@@ -25,6 +31,7 @@ from typing import Any
 
 import numpy as np
 import torch
+import torch.distributed as dist
 from torch import Tensor, nn
 from torch.nn import functional as F
 
@@ -38,6 +45,9 @@ class Config:
     out: str = "runs/school"
     envs: int = 128
     workers: int = os.cpu_count() or 4
+    ranks: int = 0  # processes that learn together; 0 for one a core, or one on a graphics card
+    fast: bool = True  # compile the network (half a minute at the start, several times faster after it)
+    hold: int = 1  # with nothing to react to, buttons stay as they are for up to this many tenths of a second
     horizon: int = 128
     minutes: float = 30.0
     decisions: float = 1e12
@@ -48,8 +58,9 @@ class Config:
     level_max: float = 9.0
     step_up: float = 0.1
     ready: float = 0.7  # share of the hardest nights won before the next step
-    fresh: float = 0.5  # share of nights in a building nobody has seen yet
-    recent: int = 24
+    fresh: float = 0.3  # share of nights in a building nobody has seen yet
+    recent: int = 40
+    seen_first: float = 0.0  # share of the nights that are a whole heist in an empty building from the start
     lr: float = 4e-4
     lr_judge: float = 5e-4
     passes: int = 3
@@ -80,12 +91,12 @@ class Judge(nn.Module):
     def value(self, x: Tensor) -> Tensor:
         return self(x) * self.spread + self.mean
 
-    def follow(self, returns: Tensor, rate: float = 0.02) -> None:
+    def follow(self, middle: Tensor, wide: Tensor, rate: float = 0.02) -> None:
         """Move to a new scale without changing what is said."""
 
         mean, spread = self.mean.clone(), self.spread.clone()
-        self.mean += rate * (returns.mean() - self.mean)
-        self.spread += rate * (returns.std().clamp(min=0.05) - self.spread)
+        self.mean += rate * (middle - self.mean)
+        self.spread += rate * (wide.clamp(min=0.05) - self.spread)
         last = self.net[-1]
         last.weight.data *= spread / self.spread
         last.bias.data = (last.bias.data * spread + mean - self.mean) / self.spread
@@ -94,19 +105,21 @@ class Judge(nn.Module):
 class Lessons:
     """Which night comes next."""
 
-    def __init__(self, c: Config, workers: int):
-        self.c, self.level, self.count = c, c.level, 0
-        self.rng = np.random.default_rng(c.seed * 7 + 3)
+    def __init__(self, c: Config, workers: int, rank: int = 0, ranks: int = 1):
+        self.c, self.level, self.count, self.rank, self.ranks = c, c.level, 0, rank, ranks
+        self.rng = np.random.default_rng((c.seed * 7 + 3, rank))
         self.known: list[list[tuple[int, float]]] = [[] for _ in range(workers)]
         self.top: deque[bool] = deque(maxlen=120)
 
     def deal(self, worker: int, n: int) -> list[dict[str, Any]]:
         out, c = [], self.c
         for _ in range(n):
-            seed = SEEDS["train"] + self.count
+            seed = SEEDS["train"] + self.count * self.ranks + self.rank
             self.count += 1
             low = max(2.0, self.level - 0.25) if self.rng.random() < 0.6 else 2.0
             rung = float(self.rng.uniform(low, self.level))
+            if self.rng.random() < c.seen_first:
+                rung = 3.0
             setup: dict[str, Any] = {"rung": rung, "seed": seed}
             hard, known = max(1.0, rung - 3), self.known[worker]
             near = [k for k in known if abs(k[1] - hard) < 0.5]
@@ -122,8 +135,8 @@ class Lessons:
             out.append({"id": seed, "runner": 0, "team": "script", "setup": setup})
         return out
 
-    def result(self, night: dict[str, Any], won: bool) -> None:
-        if night["setup"]["rung"] > self.level - 0.25:
+    def result(self, rung: float, won: bool) -> None:
+        if self.level - 0.25 < rung <= self.level:
             self.top.append(won)
             if len(self.top) == self.top.maxlen and np.mean(self.top) >= self.c.ready and self.level < self.c.level_max:
                 self.level = min(self.c.level_max, round(self.level + self.c.step_up, 3))
@@ -158,26 +171,30 @@ class Whole:
 
 
 class School:
-    def __init__(self, c: Config, resume: bool = False):
-        self.c, self.dev = c, torch.device(c.device)
+    def __init__(self, c: Config, resume: bool = False, rank: int = 0, ranks: int = 1):
+        self.c, self.dev, self.rank, self.ranks = c, torch.device(c.device), rank, ranks
+        torch.set_num_threads(max(1, (os.cpu_count() or 1) // ranks))
         self.path = Path(c.out)
         self.path.mkdir(parents=True, exist_ok=True)
-        self.workers = bridge.workers(c.envs, c.workers)
+        self.envs = c.envs // ranks
+        self.workers = bridge.workers(self.envs, max(1, c.workers // ranks), hold=c.hold, bank=64)
         self.schema = s = self.workers[0].schema
         self.net = Runner(s, seed=c.seed).to(self.dev)
+        if c.fast:
+            self.net.speed_up()
         self.judge = Judge(s["whole"], seed=c.seed + 5).to(self.dev)
         self.whole = Whole(s)
         self.opt = torch.optim.Adam(self.net.parameters(), lr=c.lr, eps=1e-5)
         self.opt_judge = torch.optim.Adam(self.judge.parameters(), lr=c.lr_judge, eps=1e-5)
         self.players = [Player(self.net, w.n, c.device) for w in self.workers]
-        self.lessons = Lessons(c, len(self.workers))
+        self.lessons = Lessons(c, len(self.workers), rank, ranks)
         self.waiting: list[list[dict[str, Any]]] = [[] for _ in self.workers]
         self.playing: list[list[Any]] = [[None] * w.n for w in self.workers]
-        self.gen = torch.Generator().manual_seed(c.seed)
-        self.rng = np.random.default_rng(c.seed)
+        self.gen = torch.Generator().manual_seed(c.seed * 1000 + rank)
         self.update = self.played = 0
         self.spent = {"play": 0.0, "learn": 0.0}
         self.last: deque[dict[str, Any]] = deque(maxlen=300)
+        self.ended: list[dict[str, Any]] = []
         names = s["signals"]
         self.pay = np.zeros(len(names), np.float32)
         for name, value in c.pay.items():
@@ -188,7 +205,7 @@ class School:
             self.read(c.start)
         if resume and (self.path / "state.pt").exists():
             self.load()
-        else:
+        elif rank == 0:
             (self.path / "config.json").write_text(json.dumps(asdict(c), indent=1))
             (self.path / "progress.jsonl").write_text("")
         for i, w in enumerate(self.workers):
@@ -199,6 +216,32 @@ class School:
     def close(self) -> None:
         for w in self.workers:
             w.close()
+
+    # ------------------------------------------------------------ together
+    def _mean(self, x: Tensor) -> Tensor:
+        if self.ranks > 1:
+            dist.all_reduce(x)
+            x /= self.ranks
+        return x
+
+    def _step(self, net: nn.Module, opt: torch.optim.Optimizer, most: float) -> Tensor:
+        """One step of the network that all processes take alike."""
+
+        grads = [p.grad for p in net.parameters() if p.grad is not None]
+        if self.ranks > 1:
+            flat = self._mean(torch.cat([g.flatten() for g in grads]))
+            for g, part in zip(grads, flat.split([g.numel() for g in grads])):
+                g.copy_(part.view_as(g))
+        norm = nn.utils.clip_grad_norm_(net.parameters(), most)
+        opt.step()
+        return norm
+
+    def _all(self, thing: Any) -> list[Any]:
+        if self.ranks == 1:
+            return [thing]
+        out: list[Any] = [None] * self.ranks
+        dist.all_gather_object(out, thing)
+        return out
 
     # ------------------------------------------------------------ playing
     def _add(self, i: int, nights: list[dict[str, Any]]) -> None:
@@ -215,31 +258,29 @@ class School:
     def play(self) -> dict[str, Any]:
         c = self.c
         t0 = time.perf_counter()
-        torch.set_num_threads(1)
         rolls = []
         for w, p in zip(self.workers, self.players):
             p.record(c.horizon)
-            rolls.append({"pads": torch.zeros(w.n, c.horizon, 3, dtype=torch.int64), "lp": torch.zeros(w.n, c.horizon, p.mask), "whole": torch.zeros(w.n, c.horizon + 1, self.schema["whole"]), "pay": torch.zeros(w.n, c.horizon), "over": torch.zeros(w.n, c.horizon, dtype=torch.bool)})
+            rolls.append({"pads": torch.zeros(w.n, c.horizon, 3, dtype=torch.int64), "lp": torch.zeros(w.n, c.horizon, p.mask), "whole": torch.zeros(w.n, c.horizon + 1, self.schema["whole"]), "pay": torch.zeros(w.n, c.horizon), "took": torch.ones(w.n, c.horizon + 1), "over": torch.zeros(w.n, c.horizon, dtype=torch.bool)})
         for t in range(c.horizon + 1):
             for i, (w, p, r) in enumerate(zip(self.workers, self.players, rolls)):
                 if t:
                     w.receive()
                     pay = w.signals @ self.pay
-                    # every key and the vault are worth the same, and all of them together what a building's worth of goals is
                     for night, e in self._follow(i):
                         env = e["env"]
                         r["over"][env, t - 1] = True
                         pay[env] += c.pay[e["outcome"]]
-                        won = e["outcome"] == "escaped"
-                        self.lessons.result(night, won)
-                        self.last.append({"rung": night["setup"]["rung"], "won": won, "end": e["outcome"], "seconds": e["seconds"], "goals": e["goals"] / max(1, e["goals_total"]), "searched": e["life"]["searched"], "walked": e["life"]["walked"]})
+                        self.ended.append({"rung": night["setup"]["rung"], "won": e["outcome"] == "escaped", "end": e["outcome"], "seconds": e["seconds"], "goals": e["goals"] / max(1, e["goals_total"]), "searched": e["life"]["searched"], "walked": e["life"]["walked"]})
                     pay += c.pay["goal"] * w.signals[:, self.goals].sum(1)
                     r["pay"][:, t - 1] = torch.from_numpy(pay)
                 r["whole"][:, t] = torch.from_numpy(w.whole)
+                took = torch.from_numpy((w.status >> 4).astype(np.int64)) + 1
+                r["took"][:, t] = took
                 if t == c.horizon:
                     continue
                 noise = -torch.log(-torch.log(torch.rand(w.n, p.mask, generator=self.gen).clamp(1e-9, 1 - 1e-7)))
-                pads, lp = p.step(torch.from_numpy(w.obs).to(self.dev, copy=True), torch.from_numpy(w.mask).to(self.dev).bool(), torch.from_numpy((w.status & bridge.BEGUN) > 0).to(self.dev), noise.to(self.dev))
+                pads, lp = p.step(torch.from_numpy(w.obs).to(self.dev, copy=True), torch.from_numpy(w.mask).to(self.dev).bool(), torch.from_numpy((w.status & bridge.BEGUN) > 0).to(self.dev), noise.to(self.dev), took.to(self.dev))
                 pads = pads.cpu()
                 w.send_step(pads.numpy().astype(np.uint8), np.zeros(w.n, np.uint8))
                 r["pads"][:, t], r["lp"][:, t] = pads, lp.cpu()
@@ -249,7 +290,7 @@ class School:
                 nights = self.lessons.deal(i, short)
                 self._add(i, nights)
                 w.stock([n["setup"] for n in nights])
-        self.played += c.envs * c.horizon
+        self.played += self.envs * self.ranks * c.horizon
         self.spent["play"] += time.perf_counter() - t0
         out = {k: torch.cat([r[k] for r in rolls]).to(self.dev) for k in rolls[0]}
         out["stretch"] = Stretch.join([p.seats.tape.cut() for p in self.players])
@@ -259,37 +300,38 @@ class School:
     def learn(self, r: dict[str, Any]) -> dict[str, float]:
         c = self.c
         t0 = time.perf_counter()
-        torch.set_num_threads(os.cpu_count() or 1)
         n, time_, size = len(r["pads"]), c.horizon, r["whole"].shape[-1]
         with torch.no_grad():
             value = self.judge.value(r["whole"].view(-1, size)).view(n, time_ + 1)
         gain, run = torch.zeros(n, time_, device=self.dev), torch.zeros(n, device=self.dev)
+        fade = c.fade ** r["took"][:, 1:]  # a longer hold is further away from what comes after it
         for t in reversed(range(time_)):
             go = (~r["over"][:, t]).float()
-            step = r["pay"][:, t] + c.fade * go * value[:, t + 1] - value[:, t]
-            run = step + c.fade * c.trust * go * run
+            step = r["pay"][:, t] + fade[:, t] * go * value[:, t + 1] - value[:, t]
+            run = step + fade[:, t] * c.trust * go * run
             gain[:, t] = run
         returns = gain + value[:, :-1]
-        explained = 1 - (returns - value[:, :-1]).var() / returns.var().clamp(min=1e-6)
-        self.judge.follow(returns)
+        m = self._mean(torch.stack([returns.mean(), (returns**2).mean(), gain.mean(), (gain**2).mean(), r["pay"].sum(1).mean()]))
+        spread = lambda a, b: (b - a * a).clamp(min=1e-12).sqrt()  # noqa: E731
+        explained = 1 - spread(m[2], m[3]) ** 2 / spread(m[0], m[1]).clamp(min=1e-3) ** 2
+        self.judge.follow(m[0], spread(m[0], m[1]))
         want = (returns - self.judge.mean) / self.judge.spread
         whole = r["whole"][:, :-1]
         for _ in range(2):
-            for pick in torch.randperm(n * time_, generator=self.gen).to(self.dev).split(4096):
+            for pick in torch.randperm(n * time_, generator=self.gen).to(self.dev).split(4096 // self.ranks):
                 miss = F.smooth_l1_loss(self.judge(whole.reshape(-1, size)[pick]), want.reshape(-1)[pick], beta=1.0)
                 self.opt_judge.zero_grad()
                 miss.backward()
-                nn.utils.clip_grad_norm_(self.judge.parameters(), 1.0)
-                self.opt_judge.step()
-        gain = ((gain - gain.mean()) / (gain.std() + 1e-6)).clamp(-5, 5)
+                self._step(self.judge, self.opt_judge, 1.0)
+        gain = ((gain - m[2]) / (spread(m[2], m[3]) + 1e-6)).clamp(-5, 5)
         seen, where = self.whole.recital(whole)
         share = whole[..., self.whole.share]
-        cuts, sums, count = self.net.cuts, np.zeros(6), 0
+        cuts, sums, count = self.net.cuts, torch.zeros(6, device=self.dev), 0
         index = r["pads"] + torch.tensor(cuts[:-1], device=self.dev)
         for _ in range(c.passes):
-            for pick in torch.randperm(n, generator=self.gen).to(self.dev).split(c.batch):
+            for pick in torch.randperm(n, generator=self.gen).to(self.dev).split(max(1, c.batch // self.ranks)):
                 s = r["stretch"].pick(pick)
-                lp, z = self.net.stretch(s)
+                lp, z = self.net.stretch(s, r["pads"][pick])
                 old = r["lp"][pick]
                 now, then = (torch.gather(x, -1, index[pick]).sum(-1) for x in (lp, old))
                 ratio = torch.exp(now - then)
@@ -303,38 +345,47 @@ class School:
                 loss = push - c.variety * variety + c.recite * recite
                 self.opt.zero_grad()
                 loss.backward()
-                norm = nn.utils.clip_grad_norm_(self.net.parameters(), 0.5)
-                self.opt.step()
+                norm = self._step(self.net, self.opt, 0.5)
                 with torch.no_grad():
                     off = (((said[..., 3:9].unflatten(-1, (3, 2)) - where[pick]) ** 2).sum(-1).sqrt() * ok).sum() / ok.sum().clamp(min=1) * 440
-                    sums += [float((then - now).mean()), float(((ratio - 1).abs() > c.clip).float().mean()), float(variety), float(recite), float(off), float(norm)]
+                    sums += torch.stack([(then - now).mean(), ((ratio - 1).abs() > c.clip).float().mean(), variety, recite, off, norm])
                 count += 1
         for p in self.players:
             p.reread()
         self.spent["learn"] += time.perf_counter() - t0
-        sums /= max(1, count)
-        return dict(zip(("away", "clipped", "variety", "recite", "recite_off", "norm"), sums.tolist())) | {"judge_explains": float(explained), "pay": float(r["pay"].sum(1).mean())}
+        sums = self._mean(sums) / max(1, count)
+        return dict(zip(("away", "clipped", "variety", "recite", "recite_off", "norm"), sums.tolist())) | {"judge_explains": float(explained), "pay": float(m[4])}
 
     # ------------------------------------------------------------ running
     def run(self) -> None:
         c, began, saved = self.c, time.perf_counter(), time.perf_counter()
-        while (time.perf_counter() - began) / 60 < c.minutes and self.played < c.decisions and not (self.path / "STOP").exists():
+        go = True
+        while go:
             log = self.learn(self.play())
             self.update += 1
+            minutes = (time.perf_counter() - began) / 60
+            wants = {"ended": self.ended, "stop": minutes >= c.minutes or self.played >= c.decisions or (self.path / "STOP").exists(), "save": time.perf_counter() - saved > c.save_minutes * 60, "count": self.lessons.count}
+            self.ended = []
+            everybody = self._all(wants)
+            for night in (x for one in everybody for x in one["ended"]):
+                self.last.append(night)
+                self.lessons.result(night["rung"], night["won"])
+            go = not everybody[0]["stop"]
+            if self.rank:
+                continue
             if self.update % 10 == 0:
                 top = [x for x in self.last if x["rung"] > self.lessons.level - 0.25]
                 mean = lambda key, rows: float(np.mean([x[key] for x in rows])) if rows else 0.0  # noqa: E731
-                row = {"update": self.update, "played": self.played, "minutes": round((time.perf_counter() - began) / 60, 2), "level": self.lessons.level, "won_top": mean("won", top), "won": mean("won", list(self.last)), "goals": mean("goals", top), "seconds": mean("seconds", top), "searched": mean("searched", top), "caught": float(np.mean([x["end"] == "caught" for x in top])) if top else 0.0, **log, "play_s": round(self.spent["play"], 1), "learn_s": round(self.spent["learn"], 1)}
+                row = {"update": self.update, "played": self.played, "minutes": round(minutes, 2), "level": self.lessons.level, "won_top": mean("won", top), "won": mean("won", list(self.last)), "goals": mean("goals", top), "seconds": mean("seconds", top), "searched": mean("searched", top), "caught": float(np.mean([x["end"] == "caught" for x in top])) if top else 0.0, **log, "play_s": round(self.spent["play"], 1), "learn_s": round(self.spent["learn"], 1)}
                 with (self.path / "progress.jsonl").open("a") as file:
                     file.write(json.dumps(row) + "\n")
-            if time.perf_counter() - saved > c.save_minutes * 60:
-                self.save()
+            if everybody[0]["save"] or not go:
+                self.save(max(one["count"] for one in everybody))
                 saved = time.perf_counter()
-        self.save()
 
-    def save(self) -> None:
+    def save(self, count: int) -> None:
         part = self.path / "state.part"
-        torch.save({"net": self.net.state_dict(), "shape": self.net.shape, "judge": self.judge.state_dict(), "opt": self.opt.state_dict(), "opt_judge": self.opt_judge.state_dict(), "level": self.lessons.level, "count": self.lessons.count, "update": self.update, "played": self.played, "spent": self.spent}, part)
+        torch.save({"net": self.net.state_dict(), "shape": self.net.shape, "judge": self.judge.state_dict(), "opt": self.opt.state_dict(), "opt_judge": self.opt_judge.state_dict(), "level": self.lessons.level, "count": count, "update": self.update, "played": self.played, "spent": self.spent}, part)
         part.replace(self.path / "state.pt")
 
     def read(self, path: str | Path) -> dict[str, Any]:
@@ -349,3 +400,23 @@ class School:
         self.opt_judge.load_state_dict(saved["opt_judge"])
         self.lessons.level, self.lessons.count = saved["level"], saved["count"]
         self.update, self.played, self.spent = saved["update"], saved["played"], saved["spent"]
+
+
+def _one(rank: int, c: Config, resume: bool, ranks: int, meet: str) -> None:
+    if ranks > 1:
+        dist.init_process_group("gloo", init_method=f"file://{meet}", rank=rank, world_size=ranks)
+    school = School(c, resume, rank, ranks)
+    try:
+        school.run()
+    finally:
+        school.close()
+        if ranks > 1:
+            dist.destroy_process_group()
+
+
+def run(c: Config, resume: bool = False) -> None:
+    ranks = c.ranks or (1 if c.device != "cpu" else max(1, min(c.workers, os.cpu_count() or 1)))
+    if ranks == 1:
+        return _one(0, c, resume, 1, "")
+    with tempfile.TemporaryDirectory() as room:
+        torch.multiprocessing.spawn(_one, (c, resume, ranks, f"{room}/meet"), ranks)

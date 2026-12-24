@@ -162,8 +162,8 @@ def test_an_exported_network_answers_in_javascript_as_it_does_here(tmp_path):
     (tmp_path / "x.bin").write_bytes(ctx.tobytes() + rows.tobytes() + can.tobytes())
     script = f"""
 import {{ readFileSync }} from 'node:fs'; import {{ TeamNet }} from '{(find_worker().parent / "team" / "net.js").as_uri()}';
-const net = new TeamNet(JSON.parse(readFileSync('{tmp_path}/team.json'))), n = {n}, C = {s["ctx"]}, R = {s["row"]}, K = {s["rows"]};
-const raw = new Uint8Array(readFileSync('{tmp_path}/x.bin')).slice().buffer, ctx = new Float32Array(raw, 0, n * C), rows = new Float32Array(raw, 4 * n * C, n * K * R), can = new Uint8Array(raw, 4 * n * (C + K * R));
+const net = new TeamNet(JSON.parse(readFileSync('{tmp_path.as_posix()}/team.json'))), n = {n}, C = {s["ctx"]}, R = {s["row"]}, K = {s["rows"]};
+const raw = new Uint8Array(readFileSync('{tmp_path.as_posix()}/x.bin')).slice().buffer, ctx = new Float32Array(raw, 0, n * C), rows = new Float32Array(raw, 4 * n * C, n * K * R), can = new Uint8Array(raw, 4 * n * (C + K * R));
 const out = []; for (let i = 0; i < n; i++) out.push([...net.score(ctx, rows, can, i)].map((v) => (v === -Infinity ? null : v))); console.log(JSON.stringify(out));
 """
     (tmp_path / "run.mjs").write_text(script)

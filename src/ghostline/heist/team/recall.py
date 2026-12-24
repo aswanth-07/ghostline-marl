@@ -61,6 +61,69 @@ class Senses:
         self.telling = [at("things", k, r) for r in rows for k in kinds] + [at("doors", "has a keyhole", r) for r in range(self.parts["doors"]["rows"])]  # a page shows the moment that had most of these in view
 
 
+class Eight(nn.Module):
+    """What speaks for each of the eight ways to walk, all judged by the same yardstick.
+
+    The world looks alike whichever way it is turned, so a doorway to the left
+    and one ahead need to be learned only once. For every way this turns what is
+    in sight, what the notebook brought up and how much of the notebook lies that
+    way, near and far, lately and long ago, so that this way is always "ahead".
+    """
+
+    PAIRS = (("dx", "dy"), ("velocity x", "velocity y"), ("looking cos", "looking sin"), ("direction cos", "direction sin"), ("flying cos", "flying sin"))
+    BANDS = ((0.0, 90.0), (90.0, 200.0), (200.0, 400.0), (400.0, 1e9))
+
+    def __init__(self, senses: Senses, finds: int, z: int, wide: int = 64, each: int = 12, around: int = 4):
+        super().__init__()
+        self.wide, self.each = wide, each
+        way = torch.arange(8) * np.pi / 4
+        cos, sin = torch.cos(way), torch.sin(way)
+        self.register_buffer("turn", torch.stack((torch.stack((cos, sin), -1), torch.stack((-sin, cos), -1)), 1).float(), persistent=False)  # (8, along or across, x or y)
+        walls, sight = senses.parts["walls"], senses.parts["sight"]
+        step = walls["rows"] // 8
+        ray = (torch.arange(8)[:, None] * step + torch.arange(-around, around + 1)[None]) % walls["rows"]
+        self.register_buffer("rays", torch.cat((walls["at"] + (ray[..., None] * walls["cols"] + torch.arange(walls["cols"])).flatten(1), sight["at"] + ray), 1), persistent=False)
+        self.register_buffer("feel", torch.stack([senses.parts[f]["at"] + 1 + torch.arange(8) for f in ("danger", "blows")], 1), persistent=False)
+        own = senses.parts["self"]
+        at = lambda c: own["at"] + own["columns"].index(c)  # noqa: E731
+        self.register_buffer("own", torch.tensor([[at("velocity x"), at("velocity y")], [at("steps taken x"), at("steps taken y")], [at("facing cos"), at("facing sin")]]), persistent=False)
+        self.register_buffer("last", 1 + (torch.arange(8)[:, None] + torch.arange(8)[None]) % 8, persistent=False)
+        self.fields, self.turned, self.plain = [], nn.ModuleList(), nn.ModuleList()
+        for name in ("things", "people", "cameras", "sounds", "doors", "hides", "gadgets", "darts"):
+            p = senses.parts[name]
+            pairs = [[p["columns"].index(a), p["columns"].index(b)] for a, b in self.PAIRS if a in p["columns"]]
+            self.fields.append((p["at"], p["rows"], p["cols"], pairs))
+            self.turned.append(nn.Linear(2 * len(pairs), each, bias=False))
+            self.plain.append(_linear(p["cols"], each))
+        size = self.rays.shape[1] + 2 + 6 + 8 + each * len(self.fields) + finds * 6 + 2 * len(self.BANDS) * 3
+        self.first = _linear(size, wide)
+        self.also = _linear(z, wide)
+        self.second = _linear(wide, wide)
+        self.level = nn.LayerNorm(wide)
+
+    def forward(self, obs: Tensor, before: Tensor, z: Tensor, where: Tensor, ties: Tensor, there: Tensor) -> Tensor:
+        """obs (E,T,S), before (E,T,buttons), z (E,T,Z), where (E,T,N,TIES), ties (E,T,K,TIES), there (E,T,K) -> (E,T,8,wide)."""
+
+        turn = self.turn
+        parts = [obs[..., self.rays], obs[..., self.feel], torch.einsum("etpc,wac->etwpa", obs[..., self.own], turn).flatten(3), before[..., self.last]]
+        for (at, rows, cols, pairs), turned, plain in zip(self.fields, self.turned, self.plain):
+            x = obs[..., at : at + rows * cols].unflatten(-1, (rows, cols))
+            ahead = torch.einsum("etrpc,wac->etwrpa", x[..., pairs], turn).flatten(4)
+            parts.append((F.silu(turned(ahead) + plain(x)[:, :, None]) * x[:, :, None, :, :1]).sum(3))
+        found = torch.stack((where[..., 0:2], where[..., 2:4], where[..., 7:9]), 3)
+        parts.append(torch.einsum("etnpc,wac->etwnpa", found, turn).flatten(3))
+        # how much of the notebook lies that way
+        cos = torch.einsum("etkc,wc->etwk", ties[..., 2:4], turn[:, 0])
+        cone = torch.stack((torch.exp(4 * (cos - 1)), torch.exp(20 * (cos - 1))), 2)  # (E,T,2,8,K)
+        d = ties[..., 6] * 1000
+        band = torch.stack([((d >= a) & (d < b)) & there for a, b in self.BANDS], -1).to(cos.dtype)
+        kind = torch.stack((torch.ones_like(d), ties[..., 9], ties[..., 11]), -1)
+        weight = (band[..., None] * kind[..., None, :]).flatten(3)  # (E,T,K,bands * 3)
+        parts.append(torch.einsum("etcwk,etkf->etwcf", cone, weight).flatten(3) / 4)
+        x = F.silu(self.first(torch.cat(parts, -1)) + self.also(z)[:, :, None])
+        return F.silu(self.level(self.second(x)))
+
+
 class Runner(nn.Module):
     """Senses and memory -> move, pace, act."""
 
@@ -70,6 +133,7 @@ class Runner(nn.Module):
         self.senses, self.actions = Senses(schema), tuple(schema["actions"])
         self.cuts = np.cumsum((0, *self.actions)).tolist()
         self.heads, self.counts, self.key, self.mood_size, self.page_size = heads, counts, 16, mood, page
+        self.fast_glance = self.fast_ponder = None
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(seed)
             self.look = nn.Sequential(_linear(self.senses.size, wide), nn.LayerNorm(wide), nn.SiLU(), _linear(wide, mood), nn.LayerNorm(mood), nn.SiLU())
@@ -83,6 +147,12 @@ class Runner(nn.Module):
             self.says = nn.ModuleList([_linear(page, heads * (page // 2), 1.0) for _ in range(2)])
             self.mix = nn.Sequential(_linear(2 * mood + 2 * found, wide), nn.LayerNorm(wide), nn.SiLU())
             self.act = _linear(wide, sum(self.actions), 0.01)
+            # A hand on a stick mostly stays where it is. Starting out that way makes the first aimless
+            # walks long ones, and a held button held; how much of it to keep is learned like the rest.
+            self.eight = Eight(self.senses, 2 * (heads + counts), wide)
+            self.step = _linear(self.eight.wide, 1, 0.01)
+            self.then = _linear(self.eight.wide, sum(self.actions[1:]), 0.01)
+            self.keep = nn.Parameter(torch.tensor([3.0, 1.5, 1.5]))
             self.recite = _linear(wide, RECITE, 0.1)  # training only: say where the things it has seen are
 
     # ------------------------------------------------------------ the notebook
@@ -108,21 +178,39 @@ class Runner(nn.Module):
         a = torch.softmax(torch.cat((fit[:, :, :h].masked_fill(gone, -1e9), torch.zeros_like(fit[:, :, :h, :1])), -1), -1)[..., :-1]
         c = torch.sigmoid(fit[:, :, h:]).masked_fill(gone, 0.0) / 8.0
         words = torch.einsum("ethp,ephv->ethv", a, says)
-        return torch.cat((words.flatten(2), torch.einsum("ethp,etpf->ethf", a, ties).flatten(2), c.sum(-1), torch.einsum("etcp,etpf->etcf", c, ties).flatten(2)), -1)
+        where = torch.einsum("etnp,etpf->etnf", torch.cat((a, c), 2), ties)
+        return torch.cat((words.flatten(2), where.flatten(2), c.sum(-1)), -1), where
 
     def shelve(self, words: Tensor) -> list[tuple[Tensor, Tensor]]:
         return [(k(words).unflatten(-1, (self.heads + self.counts, self.key)), s(words).unflatten(-1, (self.heads, -1))) for k, s in zip(self.keys, self.says)]
 
-    def think(self, x: Tensor, h: Tensor, shelf: list[tuple[Tensor, Tensor]], ties: Tensor, there: Tensor) -> Tensor:
-        now, found = torch.cat((x, h), -1), []
+    def think(self, x: Tensor, h: Tensor, shelf: list[tuple[Tensor, Tensor]], ties: Tensor, there: Tensor) -> tuple[Tensor, Tensor]:
+        now, found, where = torch.cat((x, h), -1), [], []
         for hop in range(2):
-            found.append(self.leaf(hop, self.asks[hop](torch.cat((now, *found), -1)), shelf[hop], ties, there))
-        return self.mix(torch.cat((now, *found), -1))
+            leaf, at = self.leaf(hop, self.asks[hop](torch.cat((now, *found), -1)), shelf[hop], ties, there)
+            found.append(leaf)
+            where.append(at)
+        return self.mix(torch.cat((now, *found), -1)), torch.cat(where, 2)
 
-    def choose(self, z: Tensor, can: Tensor) -> Tensor:
-        logits = self.act(z)
+    def choose(self, z: Tensor, ways: Tensor, can: Tensor, before: Tensor, pads: Tensor | None = None, noise: Tensor | None = None) -> tuple[Tensor, Tensor]:
+        """Where to first, then how fast and what the hands do on the way there. ``pads``: the buttons that were pressed, to go over them again."""
+
+        moves = self.actions[0]
+        logits = self.act(z) + torch.cat([part * k for part, k in zip(before.split(self.actions, -1), self.keep)], -1)
         logits = logits.masked_fill(~can, -1e9)
-        return torch.cat([torch.log_softmax(part, -1) for part in logits.split(self.actions, -1)], -1)
+        go = logits[..., :moves] + F.pad(self.step(ways)[..., 0].masked_fill(~can[..., 1:moves], 0.0), (1, 0))
+        parts = [torch.log_softmax(go, -1)]
+        move = pads[..., 0] if pads is not None else (parts[0] if noise is None else parts[0] + noise[..., :moves]).argmax(-1)
+        along = torch.gather(F.pad(ways, (0, 0, 1, 0)), -2, move[..., None, None].expand(*move.shape, 1, ways.shape[-1]))[..., 0, :]
+        rest = (logits[..., moves:] + self.then(along)).masked_fill(~can[..., moves:], -1e9)
+        parts += [torch.log_softmax(part, -1) for part in rest.split(self.actions[1:], -1)]
+        if pads is None:
+            chosen, at = [move], moves
+            for part in parts[1:]:
+                chosen.append((part if noise is None else part + noise[..., at : at + part.shape[-1]]).argmax(-1))
+                at += part.shape[-1]
+            pads = torch.stack(chosen, -1)
+        return torch.cat(parts, -1), pads
 
     # ------------------------------------------------------------ learning
     def moods(self, x: Tensor, h: Tensor, fresh: Tensor) -> Tensor:
@@ -140,17 +228,37 @@ class Runner(nn.Module):
             at = end
         return torch.cat(out, 1)
 
-    def stretch(self, s: "Stretch") -> tuple[Tensor, Tensor]:
+    def stretch(self, s: "Stretch", pads: Tensor) -> tuple[Tensor, Tensor]:
         """Log-probabilities of every button at every moment of a stretch, and what was thought on the way."""
 
         x = self.look(s.obs)
         h = self.moods(torch.cat((x, s.before), -1), s.mood, s.fresh)
-        away = s.page_at[:, None] - s.at[:, :, None]
-        clock = s.clock[:, :, None]
-        there = (s.page_from[:, None] <= clock) & (clock < s.page_to[:, None])
-        ties = self.ties(away, (clock - s.page_time[:, None]).to(away.dtype).clamp(min=0), s.page_visits[:, None].expand_as(there))
-        z = self.think(x, h, self.shelve(self.write(s.page_raw.to(x.dtype))), ties, there)
-        return self.choose(z, s.can), z
+        return (self.fast_ponder or self.ponder)(x, h, s.obs, s.before, s.can, pads, s.at, s.clock, s.page_raw.to(x.dtype), s.page_at, s.page_time, s.page_visits, s.page_from, s.page_to)
+
+    def ponder(self, x: Tensor, h: Tensor, obs: Tensor, before: Tensor, can: Tensor, pads: Tensor, at: Tensor, clock: Tensor, raw: Tensor, page_at: Tensor, page_time: Tensor, visits: Tensor, begin: Tensor, end: Tensor) -> tuple[Tensor, Tensor]:
+        away = page_at[:, None] - at[:, :, None]
+        moment = torch.arange(x.shape[1], device=x.device)[None, :, None]
+        there = (begin[:, None] <= moment) & (moment < end[:, None])
+        ties = self.ties(away, (clock[:, :, None] - page_time[:, None]).to(away.dtype).clamp(min=0), visits[:, None].expand_as(there))
+        z, where = self.think(x, h, self.shelve(self.write(raw)), ties, there)
+        return self.choose(z, self.eight(obs, before, z, where, ties, there), can, before, pads)[0], z
+
+    # ------------------------------------------------------------ playing
+    def glance(self, obs: Tensor, before: Tensor, mood: Tensor, away: Tensor, age: Tensor, visits: Tensor, there: Tensor, keys0: Tensor, says0: Tensor, keys1: Tensor, says1: Tensor, can: Tensor, noise: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+        """One moment of many nights, with the notebook already in the network's words."""
+
+        x = self.look(obs)[:, None]
+        h, last = self.gru(torch.cat((x, before[:, None]), -1), mood[None])
+        ties, there = self.ties(away, age, visits)[:, None], there[:, None]
+        z, where = self.think(x, h, [(keys0, says0), (keys1, says1)], ties, there)
+        lp, pads = self.choose(z, self.eight(obs[:, None], before[:, None], z, where, ties, there), can[:, None], before[:, None], None, noise[:, None])
+        return lp[:, 0], pads[:, 0], last[0]
+
+    def speed_up(self) -> "Runner":
+        """Let PyTorch turn both ways through the network into machine code. The first call of each then takes half a minute."""
+
+        self.fast_glance, self.fast_ponder = torch.compile(self.glance, dynamic=True), torch.compile(self.ponder, dynamic=True)
+        return self
 
 
 RECITE = 10  # for the nearest key, the vault and the nearest way out: seen already, and where from here; and how much of the building it has looked through
@@ -184,13 +292,14 @@ NEVER = 2**30
 class Seats:
     """The memories of the runners at one worker's nights. ``record`` keeps what learning needs to go over them again."""
 
-    def __init__(self, senses: Senses, nights: int, mood: int, page: int, device: str = "cpu"):
+    def __init__(self, senses: Senses, nights: int, mood: int, shelf: Sequence[tuple[int, ...]], device: str = "cpu"):
         self.senses, self.n, self.device = senses, nights, device
         z = lambda *shape, kind=torch.float32: torch.zeros(shape, dtype=kind, device=device)  # noqa: E731
         k = PAGES + 1  # the last one is the page being written
         self.mood = z(nights, mood)
         self.at, self.clock = z(nights, 2), z(nights, kind=torch.int64)
-        self.raw, self.words = z(nights, k, len(senses.page), kind=torch.float16), z(nights, k, page)
+        self.raw = z(nights, k, len(senses.page), kind=torch.float16)
+        self.shelf = [z(nights, PAGES, *shape) for shape in shelf]  # the same pages in the network's own words
         self.page_at, self.time, self.visits = z(nights, k, 2), z(nights, k, kind=torch.int64), z(nights, k)
         self.patch = z(nights, k, 2, kind=torch.int64)
         self.there = z(nights, k, kind=torch.bool)
@@ -257,6 +366,7 @@ class Tape:
     def __init__(self, seats: Seats, time: int, mask: int):
         n, d, s = seats.n, seats.device, seats.senses
         self.t, self.time = 0, time
+        self.now, self.clock = torch.zeros(n, dtype=torch.int64, device=d), torch.zeros(n, time, dtype=torch.int64, device=d)  # tenths of a second since the stretch began
         self.obs, self.can = torch.zeros(n, time, s.size, device=d), torch.zeros(n, time, mask, dtype=torch.bool, device=d)
         self.before, self.fresh = torch.zeros(n, time, mask, device=d), torch.zeros(n, time, dtype=torch.bool, device=d)
         self.at, self.mood = torch.zeros(n, time, 2, device=d), seats.mood.clone()
@@ -291,16 +401,14 @@ class Tape:
 
         self.stop[who] = torch.where((self.start[who] < NEVER) & (self.stop[who] == NEVER), self.t, self.stop[who])
         self.fresh[who, self.t] = True
-        self.zero[who] = self.t
+        self.zero[who] = self.now[who]
 
     def moment(self, seats: Seats, obs: Tensor, can: Tensor) -> None:
-        self.obs[:, self.t], self.can[:, self.t], self.before[:, self.t], self.at[:, self.t] = obs, can, seats.before, seats.at
+        self.obs[:, self.t], self.can[:, self.t], self.before[:, self.t], self.at[:, self.t], self.clock[:, self.t] = obs, can, seats.before, seats.at, self.now
         self.t += 1
 
     def cut(self) -> Stretch:
-        n = len(self.obs)
-        clock = torch.arange(self.time, device=self.obs.device).expand(n, self.time)
-        return Stretch(obs=self.obs, can=self.can, before=self.before, mood=self.mood, fresh=self.fresh, at=self.at, clock=clock, page_raw=self.raw, page_at=self.page_at, page_time=self.page_time, page_visits=self.visits, page_from=self.start, page_to=self.stop)
+        return Stretch(obs=self.obs, can=self.can, before=self.before, mood=self.mood, fresh=self.fresh, at=self.at, clock=self.clock, page_raw=self.raw, page_at=self.page_at, page_time=self.page_time, page_visits=self.visits, page_from=self.start, page_to=self.stop)
 
 
 class Player:
@@ -308,27 +416,35 @@ class Player:
 
     def __init__(self, net: Runner, nights: int, device: str = "cpu"):
         self.net, self.device, self.mask = net, device, sum(net.actions)
-        self.seats = Seats(net.senses, nights, net.mood_size, net.page_size, device)
+        shelf = [(net.heads + net.counts, net.key), (net.heads, net.page_size // 2)] * 2
+        self.seats = Seats(net.senses, nights, net.mood_size, shelf, device)
         self.seats.before = torch.zeros(nights, self.mask, device=device)
 
     def record(self, time: int) -> None:
         self.seats.tape = Tape(self.seats, time, self.mask)
 
+    def _word(self, who: Tensor, slot: Tensor) -> None:
+        s = self.seats
+        told = [part for pair in self.net.shelve(self.net.write(s.raw[who, slot].float())) for part in pair]
+        for place, part in zip(s.shelf, told):
+            place[who, slot] = part
+
+    @torch.no_grad()
     def reread(self) -> None:
         """After the network has changed: its old pages in its new words."""
 
-        s = self.seats
-        with torch.no_grad():
-            top = int(s.there[:, :PAGES].sum(1).max())
-            if top:
-                who, slot = s.there[:, :PAGES].nonzero(as_tuple=True)
-                s.words[who, slot] = self.net.write(s.raw[who, slot].float())
+        who, slot = self.seats.there[:, :PAGES].nonzero(as_tuple=True)
+        if len(who):
+            self._word(who, slot)
 
     @torch.no_grad()
-    def step(self, obs: Tensor, can: Tensor, new: Tensor, noise: Tensor | None) -> tuple[Tensor, Tensor]:
-        """``new``: whose night has just begun. Returns the buttons (nights, 3) and all log-probabilities."""
+    def step(self, obs: Tensor, can: Tensor, new: Tensor, noise: Tensor | None, took: Tensor | int = 1) -> tuple[Tensor, Tensor]:
+        """``new``: whose night has just begun. ``took``: tenths of a second since the last decision. Returns the buttons (nights, 3) and all log-probabilities."""
 
         s, net = self.seats, self.net
+        s.clock += took
+        if s.tape is not None:
+            s.tape.now += took
         who = new.nonzero()[:, 0]
         if len(who):
             if s.tape is not None:
@@ -337,20 +453,14 @@ class Player:
         s.fresh_words = None
         s.sense(obs)
         if s.fresh_words is not None:
-            who, slot = s.fresh_words
-            s.words[who, slot] = net.write(s.raw[who, slot].float())
+            self._word(*s.fresh_words)
         if s.tape is not None:
             s.tape.moment(s, obs, can)
-        x = net.look(obs)[:, None]
-        h, last = net.gru(torch.cat((x[:, 0], s.before), -1)[:, None], s.mood[None])
-        s.mood = last[0]
         # a notebook is filled from the front, so nobody has to look past the last page in use
-        top = max(1, int(s.there[:, :PAGES].any(0).nonzero()[-1]) + 1 if bool(s.there[:, :PAGES].any()) else 1)
-        there = s.there[:, None, :top]
-        ties = net.ties(s.page_at[:, None, :top] - s.at[:, None, None], (s.clock[:, None, None] - s.time[:, None, :top]).float(), s.visits[:, None, :top])
-        lp = net.choose(net.think(x, h, net.shelve(s.words[:, :top]), ties, there), can[:, None])[:, 0]
-        score = lp if noise is None else lp + noise
-        pads = torch.stack([part.argmax(-1) for part in score.split(net.actions, -1)], -1)
-        s.before = torch.cat([F.one_hot(pads[:, i], a) for i, a in enumerate(net.actions)], -1).float()
-        s.clock += 1
+        used = s.there[:, :PAGES].any(0)
+        top = max(2, int(used.nonzero()[-1]) + 1 if bool(used.any()) else 1)
+        if noise is None:
+            noise = torch.zeros_like(can, dtype=obs.dtype)
+        lp, pads, s.mood = (net.fast_glance or net.glance)(obs, s.before, s.mood, s.page_at[:, :top] - s.at[:, None], (s.clock[:, None] - s.time[:, :top]).to(obs.dtype), s.visits[:, :top], s.there[:, :top], *(part[:, :top] for part in s.shelf), can, noise)
+        s.before = torch.cat([F.one_hot(pads[:, i], a) for i, a in enumerate(net.actions)], -1).to(obs.dtype)
         return pads, lp
