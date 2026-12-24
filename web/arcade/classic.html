@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ghostline — Procedural Stealth RL &amp; Live Browser Neural Policy</title>
+<meta name="description" content="Watch a 1.45M-parameter CNN + Attention + GRU-384 recurrent policy infiltrate procedural facilities live in your browser on identical player-equivalent rules, inspect its real-time internals, or race its ghost.">
+<meta name="theme-color" content="#090B0E">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ghostline — Stealth Infiltration Played by a Recurrent Neural Network">
+<meta property="og:description" content="1.45M FP32 parameters running locally in a Web Worker with 6,256/6,256 ONNX parity. Watch live, inspect GRU-384 internals & 24-ray LiDAR, or race the AI ghost.">
+<meta property="og:image" content="https://ghostline-rho.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Ghostline stealth infiltration studio showing a neural runner navigating analytic vision cones with live GRU-384 telemetry">
+<meta property="og:url" content="https://ghostline-rho.vercel.app/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{CSS}}">
+</head>
+<body>
+<div id="boot" role="status">INITIALIZING GHOSTLINE…</div>
+<canvas id="screen" tabindex="0" aria-label="Ghostline tactical facility viewport"></canvas>
+<div id="crt" aria-hidden="true"></div>
+<div id="interface"></div>
+<p id="announce" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+<p id="announce-alarm" class="sr-only" aria-live="assertive" aria-atomic="true"></p>
+<noscript>Ghostline requires JavaScript to run the deterministic simulation and neural policy.</noscript>
+<script src="{{APP}}" defer></script>
+</body>
+</html>

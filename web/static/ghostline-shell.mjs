@@ -70,13 +70,13 @@ function renderComparison() {
     if (!comparison.matched && runHistory.human && runHistory.agent) {
       root.innerHTML = `
         <strong class="metric-result refused">NOT COMPARED</strong>
-        <span>T${record.tier} / seed ${record.seed}</span>
+        <span>L${record.tier} / seed ${record.seed}</span>
         <span>Run the identical contract to unlock metrics.</span>`;
       continue;
     }
     root.innerHTML = `
       <strong class="metric-result ${record.status}">${record.status === "success" ? "CLEARED" : "FAILED"}</strong>
-      <span>T${record.tier} / seed ${record.seed}</span>
+      <span>L${record.tier} / seed ${record.seed}</span>
       <span>${record.data}/${record.quota} data</span>
       <span>${record.time.toFixed(1)} s</span>
       <span>${record.trace.toFixed(0)}% trace</span>
@@ -94,23 +94,23 @@ function setBootState(state, message = "") {
   if (state === "ready") {
     gameReady = true;
     title.textContent = "THE LINE IS OPEN";
-    copy.textContent = "Click to unlock audio and route keyboard input to the game.";
+    copy.textContent = "Steal the data, then reach the green exit. Enter to enable sound and keyboard controls.";
     button.textContent = "ENTER FACILITY";
     button.hidden = false;
     overlay.hidden = false;
     maybeAutoplay();
   } else if (state === "engage") {
-    title.textContent = "AUTHORIZE AUDIO";
-    copy.textContent = message || "One click lets the browser start audio and the secure simulation.";
-    button.textContent = "INITIALIZE GHOSTLINE";
+    title.textContent = "YOUR MISSION IS READY";
+    copy.textContent = message || "Enter the facility to enable sound and start playing.";
+    button.textContent = "ENTER FACILITY";
     button.hidden = false;
     overlay.hidden = false;
   } else if (state === "running") {
     overlay.hidden = true;
     $("canvas")?.focus();
   } else {
-    title.innerHTML = "PLAY THE CONTRACT.<br><em>OR WATCH THE POLICY.</em>";
-    copy.textContent = message || "Preparing the deterministic game and recurrent policy runtime.";
+    title.innerHTML = "STEAL THE SIGNAL.<br><em>MAKE YOUR ESCAPE.</em>";
+    copy.textContent = message || "Preparing your route into the facility.";
     button.hidden = true;
     overlay.hidden = false;
   }
@@ -178,7 +178,7 @@ function setControlMode(mode) {
     chip.textContent = mode === "agent"
       ? "AGENT CONTROL"
       : mode === "handoff"
-        ? "AGENT HANDOFF"
+        ? "AGENT TAKEOVER"
         : "HUMAN CONTROL";
   }
   const takeover = $("agent-control");
@@ -186,7 +186,7 @@ function setControlMode(mode) {
   if (takeover) takeover.hidden = mode !== "human";
   if (manual) {
     manual.hidden = mode === "human";
-    manual.textContent = mode === "handoff" ? "CANCEL HANDOFF" : "TAKE CONTROL";
+    manual.textContent = mode === "handoff" ? "CANCEL TAKEOVER" : "TAKE CONTROL";
   }
 }
 
@@ -198,7 +198,7 @@ function updateMetrics(serialized) {
     return;
   }
   currentMetrics = metrics;
-  $("live-tier").textContent = `T${metrics.tier}`;
+  $("live-tier").textContent = `L${metrics.tier}`;
   $("live-seed").textContent = formatMetric(metrics.seed);
   $("live-data").textContent = `${metrics.data}/${metrics.quota}`;
   $("live-time").textContent = `${Number(metrics.time).toFixed(1)}s`;
@@ -239,7 +239,7 @@ async function requestAgentControl({ fresh = false } = {}) {
   if (agentActivationPending) return;
   // A Watch Agent request from the menu should demonstrate the selected
   // recurrent policy, not roll directly into its known procedural failure
-  // tail. Live mid-contract handoffs still preserve the active human seed.
+  // tail. Live mid-contract transfers still preserve the active human seed.
   const activeContract = currentMetrics?.status === "active" && Number(currentMetrics?.time || 0) > 0;
   if (activeContract && currentMetrics?.contract === "GhostlineEnv-v2") {
     showNotice("The published runner policy uses the frozen single-agent v1 contract. Finish this v2 run or launch the published game before takeover.", "info");
@@ -250,11 +250,11 @@ async function requestAgentControl({ fresh = false } = {}) {
   }
   agentActivationPending = true;
   if (gameReady) setBootState("running");
-  else setBootState("booting", "Initializing the game before agent handoff…");
+  else setBootState("booting", "Initializing the game before agent takeover…");
   queue("focus");
   setControlMode("handoff");
   setPolicyState("loading", "LOADING AGENT 0%");
-  showNotice("Loading the recurrent policy. You can cancel the handoff at any time.", "info");
+  showNotice("Loading the recurrent policy. You can cancel the takeover at any time.", "info");
   try {
     const loaded = await ghostlinePolicy.load();
     if (!agentActivationPending) return;
@@ -278,7 +278,7 @@ async function replayPortfolioAgentRun() {
   if ($("directive-select")) $("directive-select").value = "standard";
   if ($("tier-select")) $("tier-select").value = String(portfolioDemo.tier);
   if ($("seed-input")) $("seed-input").value = String(portfolioDemo.seed);
-  showNotice("Loading the exact tier-six contract and checkpoint used by the portfolio recording.", "info");
+  showNotice("Loading the exact level-six contract and checkpoint used by the portfolio recording.", "info");
   setIntelPanel(false, { focus: true, closeTarget: "canvas" });
   await requestAgentControl({ fresh: true });
 }
@@ -288,7 +288,7 @@ function restoreHumanControl() {
   agentActivationPending = false;
   setControlMode("human");
   queue("human");
-  if (cancelledHandoff) showNotice("Agent handoff cancelled. Manual control remains active.", "info");
+  if (cancelledHandoff) showNotice("Agent takeover cancelled. Manual control remains active.", "info");
 }
 
 function maybePublishEmbedReady() {
