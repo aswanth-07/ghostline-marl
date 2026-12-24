@@ -26,6 +26,8 @@ export function rule(ctx, rows, mask) {
       case 'exit': s = gone ? 1 - 0.3 * f('from them') + 0.2 * first - 0.9 * twice : 0; break;
       case 'vault': s = gone ? 0 : (c('keys still there') < 0.05 ? 1 : 0.35) - 0.2 * f('walk') - 0.9 * twice; break;
       case 'key': s = gone ? 0 : 0.75 - 0.2 * f('walk') - 0.9 * twice - 0.1 * standing; break;
+      case 'stand off': s = c('they had a stun gun') && after < 1 ? 1.4 : c('armed') && after >= 1 ? 1.1 : 0; break; // nobody runs at a stun gun by themselves
+      case 'arm': s = 1.3 - 0.4 * f('walk'); break;
       default: s = 0;
     }
     if (i && f('already')) s += 0.35; if (s > top) { top = s; best = i; }

@@ -1,5 +1,5 @@
 // How hard is a night? Plays many nights with scripted players of different skill.
-//   node dev/measure.mjs [--d 1,2,3,4,5,6] [--skills rusher,novice,average,expert] [--n 40] [--jobs 4] [--level sample|gen]
+//   node web/arcade/dev/measure.mjs [--d 1,2,3,4,5,6] [--skills rusher,novice,average,expert] [--n 40] [--jobs 4] [--level sample|gen]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 const opt = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
 if (isMainThread) {

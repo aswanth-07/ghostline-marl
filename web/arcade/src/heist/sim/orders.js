@@ -7,6 +7,7 @@ import { RADIO } from './senses.js';
 import { secs } from './building.js';
 import { enter, hold } from './mind.js';
 import { claim, jammed } from './team.js';
+import { wants } from './arms.js';
 import { Exact } from '../level/exact.js';
 
 const { atan2, hypot } = Exact;
@@ -38,8 +39,10 @@ export function direct(sim, id, o) {
     case 'wait': // not a sound: where are they?
       enter(sim, a, 'hold', o.why || 'listening'); a.role = null; a.ref = -1; a.gx = a.x; a.gy = a.y; a.gf = a.scan = atan2(o.y - a.y, o.x - a.x); a.step = 2; a.until = sim.tick + secs(2.4); return true;
     case 'chase':
-      if (a.mode === 'pursue') { a.side = o.side; return true; }
+      if (a.mode === 'pursue') { a.side = o.side; if (o.why) a.thought = o.why; return true; }
       enter(sim, a, 'challenge', 'there you are'); a.until = sim.tick + secs(sim.T.challenge * 0.6); hold(sim, a, 'point', a.until - sim.tick); sim.say(a, 'spot', null, true); return true;
+    case 'arm': // their own weapon, over there
+      { const t = sim.things.find((q) => q.id === o.ref); if (!t || !wants(a, t)) return false; enter(sim, a, 'arm', o.why || 'that is mine'); a.ref = t.id; return true; }
     case 'call': a.news = o.news || 'odd'; enter(sim, a, 'call', o.why || 'calling it in'); return true;
     default: return false;
   }

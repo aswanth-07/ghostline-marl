@@ -6,7 +6,7 @@ import { arrow, icon } from '../art/icons.js';
 const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
 const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const PAPER = { say: ['#1c1638', '#f6f0e2', '#cfc4d6', '#2a2048'], loud: ['#4a0c24', '#fff1e4', '#ffb8a0', '#8c1230'], radio: ['#0e2446', '#dff2ff', '#9ccbe8', '#16406c'], cold: ['#0c2a38', '#d8fff6', '#8ce0d0', '#0e4a50'] };
-const WORDS = { key: 'Take the key', loot: 'Take it', vault: 'Crack the vault', hide: 'Hide', unhide: 'Step out', switch: 'Light switch', console: 'Use the console', door: 'Open the door', pick: 'Force the door', vent: 'Crawl in', takedown: 'Put to sleep', drag: 'Drag', drop: 'Let go', stash: 'Hide them here' };
+const WORDS = { key: 'Take the key', loot: 'Take it', vault: 'Crack the vault', hide: 'Hide', unhide: 'Step out', switch: 'Light switch', console: 'Use the console', door: 'Open the door', pick: 'Force the door', vent: 'Crawl in', takedown: 'Put to sleep', arm: 'Swap weapons', drag: 'Drag', drop: 'Let go', stash: 'Hide them here' };
 const CALM = { sleep: ['#a8c4ff', 'Zzz'], hum: ['#ffe08c', 'note'] };
 const NOTICE = '#fff2b8', WARY = '#ffb43c', HOT = '#ff4a5c', MINT = '#4ff0b8';
 

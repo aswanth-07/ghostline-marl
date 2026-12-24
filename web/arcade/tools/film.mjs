@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const { createCanvas } = createRequire(`${process.env.GHOSTLINE_CANVAS || '/opt/node-tools/node_modules'}/`)('@napi-rs/canvas');
+const { createCanvas } = createRequire(`${process.env.GHOSTLINE_CANVAS || join(process.cwd(), 'node_modules')}/`)('@napi-rs/canvas');
 globalThis.document = { createElement: () => createCanvas(1, 1) };
 globalThis.OffscreenCanvas ??= class { constructor(w, h) { return createCanvas(w, h); } };
 await import('../src/heist/shell/mind.js');

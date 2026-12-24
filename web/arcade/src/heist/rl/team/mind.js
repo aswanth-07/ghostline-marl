@@ -1,6 +1,6 @@
 // The guards' own minds, one guard at a time. Hang it on a night and, whenever
 // somebody on alert has a real decision to make, it says who; show them their
-// thirty-two choices, take one, and the sim carries it out. Asking changes
+// choices, take one, and the sim carries it out. Asking changes
 // nothing: a team that always answers 0 plays the scripted night to the bit.
 //
 //   const team = new TeamMind(); team.attach(sim);

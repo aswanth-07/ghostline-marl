@@ -253,6 +253,9 @@ def test_security_reset_boundary_chunking_matches_stepwise_gru() -> None:
     )
     observations, _ = env.reset(seed=20_600_016)
     agents = env.agents[:2]
+    # The same weights every time, and room for single-precision rounding: a whole
+    # sequence and seven single steps add up in a different order.
+    torch.manual_seed(20_600_016)
     policy = SharedSecurityActorCritic(recurrent_size=256)
     time_steps = 7
     sequence = {
@@ -292,9 +295,9 @@ def test_security_reset_boundary_chunking_matches_stepwise_gru() -> None:
         assert torch.allclose(
             head,
             torch.stack(step_heads[factor]),
-            atol=1e-6,
+            atol=1e-5,
         )
-    assert torch.allclose(sequence_hidden, hidden, atol=1e-6)
+    assert torch.allclose(sequence_hidden, hidden, atol=1e-5)
     env.close()
 
 

@@ -46,6 +46,7 @@ def main() -> None:
     parser.add_argument("--shaping-scale", type=float, default=1 / 400, help="what a unit of the way is worth, beside 1 for the win")
     parser.add_argument("--seen-cost", type=float, default=0.0, help="taken off for each second in someone's view")
     parser.add_argument("--hit-cost", type=float, default=0.0, help="taken off for each heart lost")
+    parser.add_argument("--habits", action="store_true", help="practise with an urge to leave a hiding place that grows with the wait")
     parser.add_argument("--guide", choices=("route", "compass"), default="route")
     parser.add_argument("--game", default="heist", choices=("heist", "sample"))
     args = parser.parse_args()
@@ -57,7 +58,7 @@ def main() -> None:
             print(f"{row['step']:>10,} steps  {row['seconds']:>6.0f} s  lesson {row['frontier']:.2f}  wins {(row['success'] or 0):>4.0%}  caught {(row['caught'] or 0):>4.0%}  {row['steps_per_second']:,} steps/s", flush=True)
 
     options = {"reward": args.reward, "shaping": args.shaping, "shapingScale": args.shaping_scale, "seenCost": args.seen_cost, "hitCost": args.hit_cost, "guide": args.guide}
-    train(Config(out=args.out, minutes=args.minutes, max_steps=args.steps, gamma=args.gamma, epochs=args.epochs, lr=args.lr, critic_lr=args.critic_lr, horizon=args.horizon, lam=args.lam, average=args.average, promote=args.promote, keep_every=args.keep_every, resume=args.resume, seed=args.seed, envs=args.envs, workers=args.workers, rung=args.rung, start=args.start, spread=args.spread, warm=args.warm, entropy=args.entropy, entropy_end=min(args.entropy, Config.entropy_end), game=args.game, options=options), report)
+    train(Config(out=args.out, minutes=args.minutes, max_steps=args.steps, gamma=args.gamma, epochs=args.epochs, lr=args.lr, critic_lr=args.critic_lr, horizon=args.horizon, lam=args.lam, average=args.average, promote=args.promote, keep_every=args.keep_every, resume=args.resume, seed=args.seed, envs=args.envs, workers=args.workers, rung=args.rung, start=args.start, spread=args.spread, warm=args.warm, habits=args.habits, entropy=args.entropy, entropy_end=min(args.entropy, Config.entropy_end), game=args.game, options=options), report)
 
 
 if __name__ == "__main__":

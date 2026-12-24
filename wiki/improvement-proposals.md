@@ -7,8 +7,8 @@ status: resolved
 # Readiness audit
 
 This page records how the 2026-07-27 architecture audit was resolved. It is not
-a work order. Current contracts live in [implementation.md](implementation.md)
-and [training.md](training.md).
+a work order. The contracts it speaks of live in
+[multi-agent-v2.md](multi-agent-v2.md).
 
 ## Immutable boundary
 

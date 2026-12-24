@@ -1,8 +1,12 @@
 # Ghostline
 
-A pixel-art heist against people who are learning to stop you. Slip into a building, find the keys, open the vault and get out, while guards who see, hear and talk to each other work out where you are.
+A pixel-art heist against people who work together to stop you. Slip into a building, find the keys, open the vault and get out, while guards who see, hear and talk to each other work out where you are. Roll through their blows, hit back while they are off balance, take their weapons, and lose them in smoke.
 
-This repository is where Ghostline becomes a multi-agent game: one runner against a team of guards, each with a mind of its own. The runner side is finished and trained. **The guards' minds are built and tested, but no guard team has been trained yet**, and nothing here claims otherwise.
+This repository is where Ghostline becomes a multi-agent game: one runner against a team of guards, each with a mind of its own.
+
+- **Built and playable:** the heist, with the rebuilt dodge, guards who carry their weight, and weapons on both sides. On the page the guards follow their script.
+- **Built and tested, not trained:** a mind for every guard. A hand-written rule uses it today. **No guard team has been trained yet.**
+- **Still to come:** the two sides trained against each other, with a runner that explores with its own memory and is told nothing about where things are. The trained agent on the page is the earlier one, which is shown a route.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.12–3.14-blue.svg)](pyproject.toml)
@@ -22,7 +26,7 @@ It needs only Node 18 or newer. Play with a keyboard and mouse, a gamepad or a t
 People in these buildings have an evening of their own: rounds, coffee, gossip, a dog to walk. That stays. Once something is wrong, each guard, door sentry and captain becomes an agent that decides what to do next.
 
 - **One question at a time.** Ten times a second, at most one guard on alert is asked. The others already know what their mates chose, so they can split up instead of all running to the same place.
-- **Thirty-two choices.** Carry on as they would have, call it in, chase straight or from either side, stop and listen, go to where you were or to where you are heading, take a room, open a locker, hold a doorway, a way out, the vault or a key.
+- **Thirty-four choices.** Carry on as they would have, call it in, chase straight or from either side, keep away from a stun gun, fetch a dropped weapon, stop and listen, go to where you were or to where you are heading, take a room, open a locker, hold a doorway, a way out, the vault or a key.
 - **Only what that guard could know.** What they saw and heard, and what came over the radio while their own radio worked. Pick a guard's pocket and they are on their own. A test scrambles everything a guard cannot know and checks that not one number they are shown changes.
 - **Carrying on is the scripted guard, exactly.** A team that always carries on plays the same night as the scripted game, to the bit, so any difference comes from the choices.
 
@@ -32,13 +36,12 @@ People in these buildings have an evening of their own: rounds, coffee, gossip, 
 
 | | Status |
 |---|---|
-| Trained runner against scripted guards | Measured on 120 buildings it never trained on, at each difficulty: gets away in 94%, 87%, 57% and 34% of nights at 2, 3, 4 and 5 |
-| Guards choosing by a simple hand-written rule | A first look only, 60 nights at difficulty 3: a scripted runner gets away in 28% of nights instead of 68%. Many of those nights end with the clock, so this team guards well but is not yet fun to play against |
+| The earlier trained runner against scripted guards | Before the new fights, on 50 buildings it never trained on, at each difficulty: gets away in 98%, 90%, 62% and 38% of nights at 2, 3, 4 and 5. With the new fights and no new practice: 98%, 86%, 72% and 40% on 50 other buildings. It never strikes, because it learned before there were weapons |
+| Guards choosing by a simple hand-written rule | A first look only, at difficulty 3. A scripted runner who hides and runs gets away in 27% of 60 nights instead of 63%, one who fights back in 43% instead of 80%, and the trained runner in 74% of 50 instead of 86%. Many nights end with the clock, so this team guards well but is not yet fun to play against |
 | Trained guard team | **Not trained yet. No result.** |
-| Runner and guards trained against each other | **Not started.** |
+| A runner that explores with its own memory | **Not trained yet. No result.** |
+| Runner and guards trained against each other | **Not trained yet. No result.** |
 | How hard or how much fun it is for people | Not studied |
-
-The trained runner can sit in one hiding place for minutes; a fix is on its way.
 
 ## Train an agent
 
@@ -56,7 +59,7 @@ The rules live once, in JavaScript. Python starts Node processes that step many 
 |---|---|---|
 | **The heist** | The game above | [`web/arcade/src/heist`](web/arcade/src/heist), [guide](wiki/heist.md) |
 | **Levels** | The first Ghostline: six levels, a Python game and `GhostlineEnv-v1`. Its released policy escaped 89.6% of 500 held-out missions on level 6 | `ghostline play`, [results and evidence](https://github.com/aswanth-07/ghostline#policy-results) |
-| **Multi-agent v2** | The earlier multi-agent study on tiles: a runner with tools against up to five learned operatives, co-trained against frozen opponents. **No policy from it was ever accepted, and its final-test slices are unopened** | `ghostline co-train-v2`, [plan](wiki/co-training-plan.md) |
+| **Multi-agent v2** | The earlier multi-agent study on tiles: a runner with tools against up to five learned operatives, co-trained against frozen opponents. **No policy from it was ever accepted, and its final-test slices are unopened** | `ghostline co-train-v2`, [notes](wiki/multi-agent-v2.md) |
 
 The lessons of the tile study carry over: opponents stay frozen while the other side learns, only checkpoints that win on held-out seeds join the pool, and a training-only critic never reaches a guard in play.
 

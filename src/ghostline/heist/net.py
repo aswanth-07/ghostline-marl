@@ -75,8 +75,26 @@ class Adam:
         return norm
 
 
+def habits(fields: dict[str, Any], after: float = 6.0, rate: float = 0.5, back: float = 4.0, wall: float = 4.0) -> dict[str, float]:
+    """What a person would never do and practice did not quite unlearn, as a nudge on the choices an agent is torn between.
+
+    The urge to leave a hiding place grows by ``rate`` for every second inside beyond ``after``, climbing straight back into the
+    one it just left costs up to ``back``, and standing there pushing at a bare wall costs ``wall``, all in the units of its own
+    preferences. ``fields`` is ``HeistBatch.fields``. Set the result as ``policy.habits`` before practice, or on a finished agent.
+    """
+
+    at = lambda field, column: fields[field][0].start + fields[field][2].index(column)  # noqa: E731
+    return {
+        "inside": at("self", "seconds in this hiding place, t / (t + 10)"), "beside": at("hands", "interact would: hide"), "left": at("hides", "how recently I left it"),
+        "speed": at("self", "velocity x"), "walls": at("walls", "free distance to walk"), "step": fields["walls"][1][1], "touch": 10.5 / 440,
+        "use": 13, "after": after, "rate": rate, "back": back, "wall": wall,
+    }
+
+
 class Policy:
     """Three categorical choices (move, pace, act) and a value, from one observation."""
+
+    habits: dict[str, float] | None = None
 
     def __init__(self, obs_size: int, heads: Sequence[int], hidden: Sequence[int] = (256, 128), seed: int = 0):
         rng = np.random.default_rng(seed)
@@ -91,11 +109,26 @@ class Policy:
 
     def log_probs(self, obs: np.ndarray, mask: np.ndarray, keep: bool = False) -> np.ndarray:
         logits = self.actor.forward(obs, keep)
+        if self.habits:
+            logits = logits + self.nudge(obs)
         logits = np.where(mask > 0, logits, -1e8)
         out = np.empty_like(logits)
         for a, b in zip(self.cuts[:-1], self.cuts[1:]):
             part = logits[:, a:b] - logits[:, a:b].max(1, keepdims=True)
             out[:, a:b] = part - np.log(np.exp(part).sum(1, keepdims=True))
+        return out
+
+    def nudge(self, obs: np.ndarray) -> np.ndarray:
+        """The same sums as ``habits`` in policy.js. It depends on the observation alone, so gradients are the network's own."""
+
+        h, out = self.habits, np.zeros((len(obs), sum(self.heads)), np.float32)
+        inside = 10.0 / (1.0 - np.minimum(0.9999, obs[:, h["inside"]].astype(np.float64))) - 10.0
+        out[:, h["use"]] = h["rate"] * np.maximum(0.0, inside - h["after"]) - h["back"] * np.where(obs[:, h["beside"]] != 0, obs[:, h["left"]], 0.0)
+        still = np.abs(obs[:, h["speed"]]) + np.abs(obs[:, h["speed"] + 1]) <= 0.01
+        rays = h["walls"] + h["step"] * np.arange(0, 32, 8)  # right, down, left, up
+        bare = (obs[:, rays] < h["touch"]) & (obs[:, rays + 1] == 0) & still[:, None]
+        out[:, [1, 3, 5, 7]] = -h["wall"] * bare
+        out[:, [2, 4, 6, 8]] = -h["wall"] * (bare & np.roll(bare, -1, 1))
         return out
 
     def value(self, obs: np.ndarray, keep: bool = False) -> np.ndarray:
@@ -116,13 +149,14 @@ class Policy:
 
     # ------------------------------------------------------------- files
     def save(self, path: str | Path, **meta: Any) -> None:
-        np.savez_compressed(path, *self.params, meta=json.dumps({"obs": self.obs_size, "heads": self.heads, "hidden": self.hidden, **meta}))
+        np.savez_compressed(path, *self.params, meta=json.dumps({"obs": self.obs_size, "heads": self.heads, "hidden": self.hidden, **({"habits": self.habits} if self.habits else {}), **meta}))
 
     @classmethod
     def load(cls, path: str | Path) -> tuple["Policy", dict[str, Any]]:
         with np.load(path, allow_pickle=False) as data:
             meta = json.loads(str(data["meta"]))
             policy = cls(meta["obs"], meta["heads"], meta["hidden"])
+            policy.habits = meta.get("habits")
             for i, p in enumerate(policy.params):
                 p[...] = data[f"arr_{i}"]
         return policy, meta
@@ -139,5 +173,5 @@ class Policy:
                 continue
             scale = np.maximum(np.abs(p).max(1), 1e-6).astype("<f4") / 127
             layers.append({"shape": list(p.shape), "i8": text(np.rint(p / scale[:, None]).astype("<i1")), "scale": text(scale)})
-        file = json.dumps({"ghostline": "heist-policy", "version": 2, "obs": self.obs_size, "heads": self.heads, "layers": layers, **meta})
+        file = json.dumps({"ghostline": "heist-policy", "version": 2, "obs": self.obs_size, "heads": self.heads, "layers": layers, **({"habits": self.habits} if self.habits else {}), **meta})
         Path(path).write_text(f"export const BRAIN = {file};\n" if Path(path).suffix == ".js" else file)

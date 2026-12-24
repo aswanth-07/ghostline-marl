@@ -47,21 +47,25 @@ name without touching the fingerprinted bytes, and reports the old label as
 
 - `implementation.md`: simulation, generator, presentation, and the public
   contract.
-- `heist.md`: the browser game on the site's front page, its rules, code and
-  training environment.
+- `heist.md`: the browser game on the front page of the build, its rules, code
+  and training environment.
 - `heist-team.md`: the heist's guards as agents: who is asked and when, what each
   one knows, the choices, and how to write a team.
-- `heist-art.md`: how the browser game is drawn: the rules of the look, the six
-  styles, and how to add a prop, a floor, a person or a pose.
+- `heist-art.md`: how the heist is drawn: the rules of the look, the six styles,
+  and how to add a prop, a floor, a person or a pose.
 - `training.md`: teacher, imitation lineage, seed namespaces, and evaluation.
 - `setup.md`: install, play, verify, train, record, and package.
 - `assets.md`: visual and audio workflow, with authorship disclosure.
 - `web-deployment.md`: static Pygbag/ONNX Runtime Web architecture, build,
   Chrome QA, and Vercel release.
+- `multi-agent-v2.md`: the earlier multi-agent study on tiles: contracts,
+  networks, rewards, training and its reserved tests.
+- `rl-architecture-proposals.md`, `improvement-proposals.md` and
+  `co-training-plan.md`: how that study was planned and reviewed.
 
 ## Related research
 
-This repository is the finished single-agent v1 release. The separate
-[`ghostline-marl`](https://github.com/aswanth-07/ghostline-marl) repository
-contains the active multi-agent adversarial research track. It is intentionally
-kept separate and does not claim a validated result yet.
+The single-agent release lives in
+[`ghostline`](https://github.com/aswanth-07/ghostline). This repository holds the
+same games and is where the multi-agent version is being built. No multi-agent
+result is claimed yet.

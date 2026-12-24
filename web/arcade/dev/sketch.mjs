@@ -3,7 +3,8 @@
 //   import { film } from './sketch.mjs'
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-const { createCanvas, GlobalFonts } = createRequire('/opt/node-tools/')('@napi-rs/canvas');
+import { join } from 'node:path';
+const { createCanvas, GlobalFonts } = createRequire(`${process.env.GHOSTLINE_CANVAS || join(process.cwd(), 'node_modules')}/`)('@napi-rs/canvas');
 const F = 'Inter, "DejaVu Sans", sans-serif';
 const FLOOR = { terrazzo: '#3d4760', marble: '#49546c', carpet: '#354c70', planks: '#5a4a48', parquet: '#5f4e44', checker: '#40525f', tile: '#3a5a66', concrete: '#3d4353', rubber: '#383e55', grate: '#2e3c52', brass: '#66553a', steel: '#3f4d66', paving: '#375343', grass: '#33593f', soil: '#4d483b', plate: '#3e4658', ice: '#3f6580' };
 const FILL = { green: ['plant', 'planter', 'hedge', 'tree', 'palm', 'cactus', 'thicket', 'grow_bed', 'trellis', 'hive'], soft: ['sofa', 'armchair', 'chair', 'stool', 'bench', 'booth', 'seats', 'bed', 'bunk', 'piano'], wood: ['desk', 'lead_desk', 'reception', 'meeting_table', 'table', 'long_table', 'low_table', 'counter', 'island', 'bar', 'side_table', 'workbench', 'bookshelf', 'shelf'], tech: ['rack', 'cooling', 'battery', 'console', 'monitor_wall', 'panel', 'generator', 'screen_wall', 'core_rack', 'printer'], gold: ['pedestal', 'safe', 'deposit_boxes', 'statue', 'plinth', 'display'] };

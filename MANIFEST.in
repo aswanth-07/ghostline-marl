@@ -30,6 +30,7 @@ include wiki/web-deployment.md
 include wiki/improvement-proposals.md
 include wiki/rl-architecture-proposals.md
 include wiki/co-training-plan.md
+include wiki/multi-agent-v2.md
 
 # Ship the active game tests, but not the first prototype or its three suites:
 # neon_arena stays in Git as history and is not part of the distribution.

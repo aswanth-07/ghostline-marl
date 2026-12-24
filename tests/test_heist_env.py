@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node is ne
 
 from ghostline.heist.bridge import BridgeError, HeistBatch, find_worker  # noqa: E402
 from ghostline.heist.curriculum import LadderCurriculum  # noqa: E402
-from ghostline.heist.net import Policy  # noqa: E402
+from ghostline.heist.net import Policy, habits  # noqa: E402
 from ghostline.heist.protocol import cleared, episodes, interval, play, score  # noqa: E402
 
 
@@ -221,13 +221,23 @@ def test_exported_policy_agrees_with_python(tmp_path):
     with HeistBatch(1, workers=1, rung=4) as batch:
         obs, mask = batch.reset(4).copy(), batch.mask.copy()
         policy = Policy(batch.obs_size, batch.action_sizes, (32, 16), 3)
+        policy.habits = h = habits(batch.fields)
     for p in policy.actor.params:
         p[...] = p.astype(np.float16)
     policy.export(tmp_path / "p.json")
+    obs = np.repeat(obs[:1], 4, 0)
+    mask = np.ones((4, mask.shape[1]), np.uint8)
+    obs[0, h["inside"]] = 30 / 40  # half a minute in a locker
+    obs[1, [h["beside"], h["left"]]] = 1, 0.8  # just out of one, and still beside it
+    obs[2, h["speed"] : h["speed"] + 2] = 0  # standing in a corner, walls to the right and below
+    obs[2, h["walls"] :: h["step"]][:32] = 0.5
+    obs[2, h["walls"] + h["step"] * np.array([0, 8])] = 0.02
+    nudge = policy.nudge(obs)
+    assert nudge[0, 13] == 12 and nudge[1, 13] < -3 and np.flatnonzero(nudge[2]).tolist() == [1, 2, 3]
     script = """
 import { readFileSync } from 'node:fs'; const { Policy } = await import(process.argv[1]);
-const { file, obs, mask } = JSON.parse(readFileSync(process.argv[2])); console.log(JSON.stringify(new Policy(JSON.parse(readFileSync(file))).forward(Float32Array.from(obs), mask).flatMap((p) => [...p])));
+const { file, obs, mask } = JSON.parse(readFileSync(process.argv[2])); const p = new Policy(JSON.parse(readFileSync(file))); console.log(JSON.stringify(obs.map((o, i) => p.forward(Float32Array.from(o), mask[i]).flatMap((q) => [...q]))));
 """
-    (tmp_path / "in.json").write_text(json.dumps({"file": str(tmp_path / "p.json"), "obs": obs[0].tolist(), "mask": mask[0].tolist()}))
+    (tmp_path / "in.json").write_text(json.dumps({"file": str(tmp_path / "p.json"), "obs": obs.tolist(), "mask": mask.tolist()}))
     out = subprocess.run(["node", "--input-type=module", "-e", script, (find_worker().parent / "policy.js").as_uri(), str(tmp_path / "in.json")], capture_output=True, text=True, check=True)
-    np.testing.assert_allclose(json.loads(out.stdout), np.exp(policy.log_probs(obs, mask))[0], atol=1e-4)
+    np.testing.assert_allclose(json.loads(out.stdout), np.exp(policy.log_probs(obs, mask)), atol=1e-4)
