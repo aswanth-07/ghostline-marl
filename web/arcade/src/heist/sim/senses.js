@@ -1,6 +1,6 @@
 // What people can see and hear. Nobody is told anything: every fact in a head
 // came in through here, or through somebody else's mouth.
-import { wrap } from './building.js';
+import { wrap, veiled } from './building.js';
 import { Exact } from '../level/exact.js';
 
 const { atan2, hypot } = Exact;
@@ -12,7 +12,7 @@ export const RADIO = { guard: true, sentry: true, captain: true, drone: true, ho
 export function odd(sim) {
   const p = sim.player, r = p.room, access = r < 0 ? 'hall' : sim.level.rooms[r].access;
   let v = access === 'public' ? 0.6 : access === 'staff' ? 0.9 : access === 'hall' ? 0.85 : 1.2;
-  if (p.dash || p.carrying !== null) v = Math.max(v, 1.4); else if (p.holdKind) v = Math.max(v, 1.2);
+  if (p.dash || p.carrying !== null) v = Math.max(v, 1.4); else if (p.holdKind) v = Math.max(v, 1.2); if (p.blow) v = Math.max(v, 1.4); else if (p.weapon) v = Math.max(v, p.weapon === 'stun' ? 1.25 : 1.1); // nobody carries one of those to the coffee machine
   const phase = sim.alarm.phase; if (phase >= 2) v = Math.max(v, 1.4); else if (phase === 1) v = Math.max(v, 1.05);
   return v;
 }
@@ -32,12 +32,14 @@ export function sight(sim, a) {
   const far = reach * (0.42 + 0.62 * p.light) * pace * (side < 1 ? 0.35 + 0.65 * side : 1) * (sim.alarm.phase >= 2 ? 1.08 : 1);
   if (d > far) return 0;
   const w = sim.world; if (!w.clear(a.x, a.y, p.x, p.y, sim.shut)) return 0;
+  if (sim.clouds.length && a.kind !== 'drone' && a.kind !== 'hound' && veiled(sim, a.x, a.y, p.x, p.y)) return 0;
   if (p.sneaking && a.kind !== 'drone' && w.covered(a.x, a.y, p.x, p.y)) return 0;
   const near = 1 - d / far; let s = side * (0.45 + 0.55 * Math.min(1, near * 1.8));
   if (d < 60) s = Math.max(s, side * 0.95);
   if (p.crowd >= 2 && !p.sneaking && !p.dash && p.carrying === null && d > 48 && a.awareness < 1) s *= 0.34; // one more face
   return s;
 }
+
 
 // A sound goes out once. Walls muffle it, tired people miss it, dogs do not.
 export function carry(sim, x, y, radius, kind, by = -1) {

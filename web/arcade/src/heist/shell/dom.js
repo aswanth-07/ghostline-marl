@@ -35,7 +35,7 @@ export class Page {
       app.audio.unlock(); const [x, y] = at(e);
       if (!app.playing) return;
       e.preventDefault();
-      if (e.pointerType === 'mouse') { app.input.device = 'keys'; app.ui.device = 'keys'; if (!app.watching) app.input.press(e.button === 2 ? 'nextTool' : 'tool', 'keys'); return; }
+      if (e.pointerType === 'mouse') { app.input.device = 'keys'; app.ui.device = 'keys'; if (!app.watching) app.input.press(e.button === 2 ? 'tool' : 'strike', 'keys', true); return; }
       try { this.canvas.setPointerCapture(e.pointerId); } catch { /* already gone */ }
       const action = app.touchAt(x, y);
       if (action || (x < app.ui.w * 0.55 && !app.watching)) app.input.touchStart(e.pointerId, x, y, action, 26);

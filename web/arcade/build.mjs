@@ -141,7 +141,11 @@ function link(entry, { stubs = new Map() } = {}) {
 
 // Safe, zero-dependency JS compactor: preserves all strings, template literals,
 // regexes, and newlines (ASI-safe) while stripping comments and collapsing spaces.
-function compact(code) {
+// Packed `tight`, a space stays only between two words (and in "a + +b"), a last
+// semicolon goes, and so does the nought of 0.5. The older game keeps the plain way,
+// since its files are named by what is in them.
+function compact(code, tight = false) {
+  const parens = []; let loop = false; // was the bracket just closed the head of a loop or an if? Then an empty statement after it has to stay
   let out = '';
   let i = 0;
   const n = code.length;
@@ -198,7 +202,7 @@ function compact(code) {
     }
     if (c === '\r') { i += 1; continue; }
     if (c === '\n') {
-      if (out.length && out[out.length - 1] !== '\n') out += '\n';
+      if (out.length && out[out.length - 1] !== '\n' && !(tight && ',([{:?=&|<>'.includes(prev))) out += '\n';
       prev = '\n';
       i += 1;
       continue;
@@ -217,9 +221,17 @@ function compact(code) {
         || '({[;,?:=<>!&|*%^'.includes(prev) || ')}];,?:=<>!&|*%^'.includes(ahead)
         || (prev === '+' && ahead !== '+') || (ahead === '+' && prev !== '+')
         || (prev === '-' && ahead !== '-') || (ahead === '-' && prev !== '-');
-      if (!drop || needSpace) { out += ' '; prev = ' '; }
+      const glue = tight ? (/[\w$]/.test(prev) && /[\w$]/.test(ahead)) || (/[+\-*/]/.test(prev) && /[+\-*/]/.test(ahead)) : !drop || needSpace;
+      if (glue) { out += ' '; prev = ' '; }
       i += 1;
       continue;
+    }
+    if (tight) {
+      if (c === '(') parens.push(/(?:^|[^\w$.])(?:for|while|if|with)$/.test(out.slice(-8)));
+      else if (c === ')') loop = parens.pop();
+      if (out[out.length - 1] === '\n' && ')]},.?:&|'.includes(c)) out = out.slice(0, -1);
+      if (c === '}' && /[^;{]$/.test(out.slice(0, -1).slice(-1)) && out[out.length - 1] === ';' && !(out[out.length - 2] === ')' && loop)) out = out.slice(0, -1);
+      if (c === '0' && next === '.' && /\d/.test(code[i + 2] || '') && !/[\w$.]/.test(prev)) { i += 1; continue; }
     }
     out += c;
     prev = c;
@@ -398,21 +410,21 @@ function build() {
   // The game itself: one page, one script, nothing else on first load.
   // The sound engine is a file of its own, fetched at the first press: once as an
   // audio worklet that plays, once as a worker that computes the sounds.
-  const soundCode = compact(link(join(HERE, 'src', 'heist', 'audio', 'worklet.js')));
+  const soundCode = compact(link(join(HERE, 'src', 'heist', 'audio', 'worklet.js')), true);
   new Script(soundCode, { filename: 'heist-sound.js' });
   const soundName = `heist-sound.${hash(soundCode).slice(0, 12)}.js`;
   writeFileSync(join(OUT, soundName), soundCode);
   // So are the agents' minds: only someone who watches, and the picture behind the title, need them.
-  const mindCode = compact(link(join(HERE, 'src', 'heist', 'shell', 'mind.js')));
+  const mindCode = compact(link(join(HERE, 'src', 'heist', 'shell', 'mind.js')), true);
   new Script(mindCode, { filename: 'heist-mind.js' });
   const mindName = `heist-mind.${hash(mindCode).slice(0, 12)}.js`;
   writeFileSync(join(OUT, mindName), mindCode);
   // And what the trained agent learned: only someone who watches it needs that.
-  const brainCode = compact(link(join(HERE, 'src', 'heist', 'shell', 'brain.js')));
+  const brainCode = compact(link(join(HERE, 'src', 'heist', 'shell', 'brain.js')), true);
   new Script(brainCode, { filename: 'heist-brain.js' });
   const brainName = `heist-brain.${hash(brainCode).slice(0, 12)}.js`;
   writeFileSync(join(OUT, brainName), brainCode);
-  const heistCode = compact(`globalThis.GHOSTLINE_RELEASE=${JSON.stringify({ heistAudio: soundName, heistMind: mindName, heistBrain: brainName })};\n${link(join(HERE, 'src', 'heist', 'shell', 'main.js'))}`);
+  const heistCode = compact(`globalThis.GHOSTLINE_RELEASE=${JSON.stringify({ heistAudio: soundName, heistMind: mindName, heistBrain: brainName })};\n${link(join(HERE, 'src', 'heist', 'shell', 'main.js'))}`, true);
   new Script(heistCode, { filename: 'heist.js' });
   const heistName = `heist.${hash(heistCode).slice(0, 12)}.js`;
   writeFileSync(join(OUT, heistName), heistCode);

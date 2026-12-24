@@ -104,6 +104,13 @@ export function setRoomLight(sim, room, on, x, y, mine) {
 }
 // e to the power of -x, for x from 0 to about 10.
 export function fade(x) { const y = -x / 64; let v = 1 + y * (1 + y / 2 * (1 + y / 3 * (1 + y / 4 * (1 + y / 5 * (1 + y / 6 * (1 + y / 7)))))); for (let i = 0; i < 6; i++) v *= v; return v; }
+// Smoke between two points? An arm's length you can still see through it. The dog
+// goes by nose, and the drone by heat.
+export function veiled(sim, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy; if (l2 < 34 * 34) return false; const l = Math.sqrt(l2);
+  for (const c of sim.clouds) { const on = ((c.x - ax) * dx + (c.y - ay) * dy) / l, off = ((c.x - ax) * dy - (c.y - ay) * dx) / l, h2 = c.r * c.r - off * off; if (h2 <= 0) continue; const h = Math.sqrt(h2); if (Math.min(l, on + h) - Math.max(0, on - h) > 26) return true; }
+  return false;
+}
 export function lightAt(sim, x, y) {
   const w = sim.world, cx = (x / LIGHT) | 0, cy = (y / LIGHT) | 0; if (cx < 0 || cy < 0 || cx >= w.lw || cy >= w.lh) return 0;
   const c = cy * w.lw + cx, r = w.lightRoom[c];
@@ -144,7 +151,7 @@ export function stepCameras(sim) {
     let sees = false;
     if (!p.hidden) {
       const dx = p.x - c.x, dy = p.y - c.y, d = hypot(dx, dy);
-      if (d < c.range && Math.abs(wrap(atan2(dy, dx) - c.look)) < c.cone && sim.world.clear(c.x, c.y, p.x, p.y, sim.shut)) sees = true;
+      if (d < c.range && Math.abs(wrap(atan2(dy, dx) - c.look)) < c.cone && sim.world.clear(c.x, c.y, p.x, p.y, sim.shut) && !(sim.clouds.length && veiled(sim, c.x, c.y, p.x, p.y))) sees = true;
     }
     if (sees && !c.sees && c.awareness < 0.05) sim.emit('camera_notice', c.x, c.y, i, 0.4);
     c.sees = sees;

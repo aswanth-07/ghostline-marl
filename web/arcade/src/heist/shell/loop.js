@@ -30,7 +30,7 @@ export class FixedLoop {
 export class BlendedView {
   constructor(sim) {
     this.sim = sim; this.before = new Map(); this.slots = new Map();
-    this.view = Object.create(sim, { player: { value: null, writable: true }, actors: { value: [], writable: true }, shots: { value: [], writable: true }, alpha: { value: 1, writable: true } });
+    this.view = Object.create(sim, { player: { value: null, writable: true }, actors: { value: [], writable: true }, shots: { value: [], writable: true }, darts: { value: [], writable: true }, alpha: { value: 1, writable: true } });
     this.remember(); this.at(1);
   }
   // Call just before each tick.
@@ -57,7 +57,7 @@ export class BlendedView {
     view.player = this.blend('player', sim.player, t);
     view.actors.length = sim.actors.length;
     for (let i = 0; i < sim.actors.length; i++) view.actors[i] = this.blend(sim.actors[i].id, sim.actors[i], t);
-    const back = DT * (1 - t); view.shots.length = 0; for (const s of sim.shots || []) view.shots.push({ ...s, x: s.x - s.vx * back, y: s.y - s.vy * back }); // darts fly straight
+    const back = DT * (1 - t); for (const k of ['shots', 'darts']) { view[k].length = 0; for (const s of sim[k] || []) view[k].push({ ...s, x: s.x - s.vx * back, y: s.y - s.vy * back }); } // darts fly straight
     return view;
   }
 }

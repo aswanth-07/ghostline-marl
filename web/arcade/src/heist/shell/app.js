@@ -14,6 +14,7 @@ import { Store } from './store.js';
 import { INK, NAMES, Ui, uiScale } from './ui.js';
 
 const SPEEDS = [1, 2, 4];
+const STILL = { parry: [0.07, 0.26, 24], floor: [0.06, 0.12, 24], block: [0.04, 0, 12], thump: [0.03, 0, 0], zap: [0.03, 0, 30], trip: [0, 0.14, 0] }; // a beat of stillness, then of slowness, and a buzz
 const ENDING = 1.35; // seconds between the last tick and the results
 const nothing = () => {};
 
@@ -26,7 +27,7 @@ export class App {
     seed ??= nextSeed(store.get('recent')); this.mission = { seed, difficulty: snapDifficulty(store.get('difficulty')) };
     this.screen = 'title'; this.screenT = 0; this.under = []; this.run = null; this.attract = null; this.stale = 0; this.veil = 1; this.veilTo = 0;
     this.typed = ''; this.typedBad = false; this.copied = 0; this.speed = 1; this.sight = false; this.agentId = AGENTS[0].id; this.tool = 0; this.map = false; this.mapT = 0;
-    this.goalT = 9; this.goalKey = ''; this.hurt = 0; this.stop = 0; this.ending = 0; this.result = null; this.nudge = null; this.beat = null; this.wasWatching = false; this.shownRun = null; this.counted = 0;
+    this.goalT = 9; this.goalKey = ''; this.hurt = 0; this.stop = this.slow = 0; this.ending = 0; this.result = null; this.nudge = null; this.beat = null; this.wasWatching = false; this.shownRun = null; this.counted = 0;
     this.follow = -1; this.level = null;
     this.applySettings();
   }
@@ -60,7 +61,7 @@ export class App {
   same() { const l = this.level, m = this.mission; return l && l.seed === m.seed && l.difficulty === m.difficulty ? l : null; }
   start(watch = false) {
     this.run = new Run(this.mission, { level: this.same(), driver: watch ? this.makeAgent() : null });
-    this.attract = null; this.under.length = 0; this.go('play'); this.news.clear(); this.threat.clear(); this.coach.reset(); this.speed = 1; this.sight = false; this.follow = -1; this.tool = 0; this.map = false; this.ending = 0; this.result = null; this.hurt = 0; this.stop = 0; this.goalKey = ''; this.goalT = 9; this.wasWatching = watch;
+    this.attract = null; this.under.length = 0; this.go('play'); this.news.clear(); this.threat.clear(); this.coach.reset(); this.speed = 1; this.sight = false; this.follow = -1; this.tool = 0; this.map = false; this.ending = 0; this.result = null; this.hurt = 0; this.stop = this.slow = 0; this.goalKey = ''; this.goalT = 9; this.wasWatching = watch;
     this.veil = 0; this.show(this.run); this.met();
     this.audio.start(this.run.level); this.host.setUrl(`?b=${missionCode(this.mission)}${watch ? '&watch=1' : ''}`);
   }
@@ -155,7 +156,7 @@ export class App {
       else if (c === 'nextTool') this.nextTool(1); else if (c.startsWith('slot')) { const i = Number(c.slice(4)) - 1; if (i < this.hud.tools.length) this.tool = i; }
     }
   }
-  nextTool(by) { const n = this.hud?.tools.length || 0; if (n) this.tool = (this.tool + by + n) % n; }
+  nextTool(by) { const n = this.hud?.tools.length || 0; for (let i = 0; i < n; i++) { this.tool = (this.tool + by + n) % n; if (this.hud.tools[this.tool].count) return; } }
   aim() {
     const m = this.input.mouse, cam = this.renderer.camera, i = this.input, p = this.run.shown.player;
     if (i.pad.aim.m) return { x: i.pad.aim.x * i.pad.aim.m, y: i.pad.aim.y * i.pad.aim.m };
@@ -166,8 +167,10 @@ export class App {
   react(events) {
     const h = (this.hud = readHud(this.run.sim)); this.news.read(events, h); this.threat.read(events); this.renderer.ingest(events, this.run.sim); this.audio.ingest(events, this.followed || this.run.sim.player);
     for (const e of events) {
-      if (e.type === 'spot' && !this.ui.still) this.stop = Math.max(this.stop, 0.07);
-      if (e.type === 'hit') { this.zapped = e.text === 'dart'; this.hurt = this.zapped ? 0.6 : 1; if (!this.ui.still) this.stop = Math.max(this.stop, 0.09); this.host.buzz(60); }
+      if (this.ui.still) { if (e.type === 'hit') this.host.buzz(60); } else if (e.type === 'spot') { if (!this.run.sim.player.dash) this.stop = Math.max(this.stop, 0.06); } // never in the middle of a dodge
+      else if (e.type === 'near_miss' && e.text === 'slip') { this.stop = Math.max(this.stop, 0.035); this.slow = 0.34; this.host.buzz(18); } // through it by a hair: the world holds its breath
+      else if (!this.ui.still && STILL[e.type]) { const q = STILL[e.type]; this.stop = Math.max(this.stop, q[0]); if (q[1]) this.slow = Math.max(this.slow, q[1]); if (q[2]) this.host.buzz(q[2]); }
+      if (e.type === 'hit') { this.zapped = e.text === 'dart'; this.hurt = this.zapped ? 0.6 : 1; if (!this.ui.still) { this.stop = Math.max(this.stop, 0.08); this.host.buzz(60); } }
     }
     const key = `${h.keys}${h.prize}`; if (key !== this.goalKey) { if (this.goalKey) this.goalT = 0; this.goalKey = key; }
   }
@@ -176,6 +179,7 @@ export class App {
     if (run.over) { this.ending += dt; if (this.ending > ENDING) this.finish(); return dt * 0.35; }
     // A beat of stillness when someone spots you: long enough to feel, too short to annoy.
     if (this.stop > 0) { this.stop -= dt; return 0; }
+    if (this.slow > 0) { this.slow -= dt; dt *= this.slow > 0.12 ? 0.32 : 1 - 0.68 * Math.max(0, this.slow) / 0.12; }
     if (this.map && !this.watching) return 0; // reading the plan takes no time
     const input = run.driver ? null : { tool: this.hud.tools[this.tool]?.count ? this.hud.tools[this.tool].name : null };
     const alpha = run.loop.advance(dt, () => { this.react(run.tick(run.driver ? null : this.input.sample({ ...input, aim: this.aim() }))); return !(run.over || this.stop > 0); }, run.driver ? this.speed : 1);
@@ -216,7 +220,7 @@ export class App {
       if (!this.ending) {
         const base = ui.h; if (this.watching) ui.h -= 25; drawHud(ui, h, o); ui.h = base;
         if (ui.device === 'touch' && !this.watching) drawTouch(ui, h, o, this.input); else if (ui.device === 'touch') corner(ui);
-        this.threat.draw(ui, run.shown, place); this.news.draw(ui, ui.tall ? 62 : 8); if (!this.watching && !h.tip && !(this.threat.t < 0.9)) this.coach.draw(ui, ui.h - (ui.device === 'touch' ? 122 : 58));
+        this.threat.draw(ui, run.shown, place); this.news.draw(ui, ui.tall ? 62 : 8); if (!this.watching && !h.tip && !(this.threat.t < 0.9)) this.coach.draw(ui, ui.h - (ui.device !== 'touch' ? 58 : ui.tall ? 160 : 30));
         if (this.map) mapScreen(ui, this); if (this.watching) watchBar(ui, this);
       } else { const k = Math.min(1, this.ending * 4); ui.rect(0, 0, ui.w, 18 * k, INK.night); ui.rect(0, ui.h - 18 * k, ui.w, 18 * k, INK.night); }
     } else {

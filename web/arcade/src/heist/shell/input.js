@@ -3,14 +3,14 @@
 
 const KEYS = {
   up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  sneak: ['ShiftLeft', 'ShiftRight', 'ControlLeft', 'KeyC'], dash: ['Space'], interact: ['KeyE', 'Enter', 'KeyF'], tool: ['KeyQ'],
+  sneak: ['ShiftLeft', 'ShiftRight', 'ControlLeft', 'KeyC'], dash: ['Space'], interact: ['KeyE', 'Enter'], tool: ['KeyQ'], strike: ['KeyF', 'KeyJ'],
   nextTool: ['KeyX'], map: ['Tab', 'KeyM'], pause: ['Escape', 'KeyP'], restart: ['KeyR'], take: ['KeyT'], speed: ['KeyV'], sight: ['KeyG'],
 };
 const ACTION = new Map(Object.entries(KEYS).flatMap(([a, codes]) => codes.map((c) => [c, a])));
 export const actionOf = (code) => ACTION.get(code) || (/^Digit[1-9]$/.test(code) ? `slot${code.slice(5)}` : null);
 
 // Standard gamepad layout.
-const PAD = { 0: 'dash', 1: 'tool', 2: 'interact', 3: 'nextTool', 4: 'sneak', 6: 'sneak', 5: 'nextTool', 7: 'tool', 8: 'map', 9: 'pause' };
+const PAD = { 0: 'dash', 1: 'tool', 2: 'interact', 3: 'nextTool', 4: 'sneak', 6: 'sneak', 5: 'strike', 7: 'strike', 8: 'map', 9: 'pause' };
 const PAD_MENU = { 0: 'accept', 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 9: 'pause', 3: 'restart' };
 const DEAD = 0.22, GENTLE = 0.62; // a gently held stick sneaks
 export function stick(x, y, dead = DEAD) {
@@ -25,17 +25,17 @@ export class Input {
     this.held = new Set(); this.taps = new Set(); this.commands = [];
     this.pad = { move: { x: 0, y: 0, m: 0 }, aim: { x: 0, y: 0, m: 0 }, down: new Set(), menu: new Set(), on: false, repeat: 0 };
     this.touch = { id: null, ox: 0, oy: 0, x: 0, y: 0, move: { x: 0, y: 0, m: 0 }, down: new Map(), on: false };
-    this.mouse = null; this.sneakToggle = false; this.sneaking = false; this.device = 'keys';
+    this.mouse = null; this.sneakToggle = false; this.sneaking = false; this.device = 'keys'; this.pointed = false;
   }
   clear() {
     this.held.clear(); this.taps.clear(); this.commands.length = 0; this.touch.down.clear(); this.touch.id = null;
     this.touch.move = { x: 0, y: 0, m: 0 }; this.sneaking = false;
   }
-  press(action, device) {
+  press(action, device, pointed = false) {
     this.device = device;
-    if (['dash', 'interact', 'tool'].includes(action)) this.taps.add(action);
+    if (['dash', 'interact', 'tool', 'strike'].includes(action)) this.taps.add(action); if (action === 'strike') this.pointed = pointed;
     if (action === 'sneak' && this.sneakToggle) this.sneaking = !this.sneaking;
-    if (!['up', 'down', 'left', 'right', 'sneak', 'dash', 'interact', 'tool'].includes(action)) this.commands.push(action);
+    if (!['up', 'down', 'left', 'right', 'sneak', 'dash', 'interact', 'tool', 'strike'].includes(action)) this.commands.push(action);
   }
   key(code, isDown, repeat = false) {
     const action = actionOf(code);
@@ -68,7 +68,7 @@ export class Input {
     else this.pad.move = stick((down(15) ? 1 : 0) - (down(14) ? 1 : 0), (down(13) ? 1 : 0) - (down(12) ? 1 : 0));
     this.pad.aim = stick(p.axes[2] || 0, p.axes[3] || 0);
     // A button still held from the menu must be let go before it acts in the game.
-    for (const a of now) if (!this.pad.down.has(a) && !(this.pad.menu.size && (a === 'dash' || a === 'pause' || a === 'tool' || a === 'nextTool'))) this.press(a, 'pad');
+    for (const a of now) if (!this.pad.down.has(a) && !(this.pad.menu.size && (a === 'dash' || a === 'pause' || a === 'tool' || a === 'strike' || a === 'nextTool'))) this.press(a, 'pad');
     if (this.pad.menu.size && now.size) now.delete('dash'); else this.pad.menu.clear();
     if (move.m) this.device = 'pad';
     this.pad.down = now;
@@ -102,10 +102,11 @@ export class Input {
   }
   // One tick's input. Reads and forgets the taps.
   sample({ tool = null, aim = null } = {}) {
-    const m = this.movement(), tap = (a) => this.taps.has(a) || (a !== 'tool' && this.isHeld(a));
+    const m = this.movement(), tap = (a) => this.taps.has(a) || (a !== 'tool' && this.isHeld(a)), hit = tap('strike');
+    if (hit && !this.taps.has('tool') && !this.pointed && !this.pad.aim.m) aim = null; // a key has no direction of its own: the hands find who is nearest
     const out = {
       moveX: m.x, moveY: m.y, sneak: m.gentle || (this.sneakToggle ? this.sneaking : this.isHeld('sneak')),
-      dash: tap('dash'), interact: tap('interact'), tool: this.taps.has('tool') ? tool : null, aimX: aim?.x ?? 0, aimY: aim?.y ?? 0,
+      dash: tap('dash'), interact: tap('interact'), tool: this.taps.has('tool') ? tool : null, aimX: aim?.x ?? 0, aimY: aim?.y ?? 0, strike: hit,
     };
     this.taps.clear();
     return out;
