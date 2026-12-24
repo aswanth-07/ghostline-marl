@@ -1,0 +1,132 @@
+---
+title: How both sides learn
+updated: 2026-12-24
+status: active
+---
+
+# How both sides learn
+
+One runner who finds its own way, against a [team of guards](heist-team.md) who know their building. The code is
+`src/ghostline/heist/team` (Python, needs PyTorch) and `web/arcade/src/heist/rl/team` (the game's side of it).
+
+**Where it stands on 24 December 2026:** the trainer works and is tested. **No runner and no team from it has been
+accepted yet, and no weights are published.** Results will be added here when there are any, bad ones too.
+
+## The runner that finds its own way
+
+**What it gets.** Only what it can see, hear and feel at this moment, 840 numbers (`sense.js`): its own body, hands
+and pockets, 32 rays, and people, cameras, doors, lockers, gadgets, darts, weapons on the floor, smoke and glue *in
+clear sight*, sounds by direction and loudness. A key, the vault or a way out counts only while it stands in clear
+sight. No direction, route, distance or count of anything unseen, and the game keeps no notes for it: whoever steps out
+of sight is gone. `tests/heist-team-senses.test.js` moves, opens, locks or takes everything the runner cannot see and
+demands that not one of its numbers changes.
+
+**The number of keys.** It starts without it. The vault stands behind a door that stays shut until all keys are held, so
+it reads the locks still shut off that door when the door is in clear sight, as a person does.
+
+**Its memory is the network's own** (`recall.py`, about a million weights, wiped every night):
+
+- a recurrent layer for the last seconds;
+- a notebook: for each patch of floor it leaves, the network writes one page, in its own words, of what it saw from
+  there. It looks things up twice for every decision, by what a page says and by where it lies. "Where" comes from
+  counting its own steps from the front door, nothing else;
+- one yardstick for the eight ways to walk: for each way, what is in sight there, and how much of its own notebook lies
+  that way, near or far, lately or long ago. This tells it nothing new, it only lays out what it already has. It is a
+  design choice of ours and not something it learned, so we say so.
+
+Why a notebook and not only a recurrent layer:
+
+- A recurrent layer alone can hold a map: agents that felt only their own steps reached 95% in new houses, with maps in
+  their memory. But that took about 2 billion steps. [2301.13261]
+- A memory that keeps every past look and searches it beat recurrent ones at long searches in buildings. [1903.03878]
+- DeepMind's Capture the Flag agents had an external memory beside a fast and a slow recurrent layer. [1807.01281]
+- Recurrent plain policy gradients, set up with care, beat six special methods in 18 of 21 hidden-information tasks. So
+  the learning method stays the same, only the network changes. [2110.05038]
+- Judging every direction by the same yardstick made recurrent agents learn from fewer tries. [2408.14336]
+
+**Its school** (`school.py`, `scripts/heist_team_school.py`). PPO in an empty building first, then the whole heist, then
+the usual cast, then the dial. Pay: keys, the vault, getting away, and every bit of the building it lays eyes on for the
+first time, as papers on exploring agents do. [1903.01959, 2001.02192] No pay for getting nearer to something it has not
+seen: that would use hidden distances.
+
+It can learn from nothing or with a **tutor** (`--tutor explorer`). The tutor is a plain search script with exactly the
+same senses (`explorer.js`): it counts its own steps, sketches what it has looked at and walks to the nearest edge of the
+sketch. For a while it says what it would press, and with `--led` it presses the buttons itself in a share of the nights.
+Both fade to nothing, and after that only winning counts. [1803.03835] The tutor never knows more than the runner. A
+runner that had one says so in its file (`tutor`), and any table must say so too.
+
+**What exists only in training and never reaches the player:** a judge that sees the whole building and says how the
+night is going, and an exercise where the network must say where the keys, vault and ways out *it has already seen* lie.
+
+**How it is checked** (`scripts/heist_team_finds.py`): always in buildings it never trained in; with its memory kept
+against wiped; how straight it goes back to a vault door it passed earlier; and how much of a building it looks through,
+beside the search script. The script gets through about 97% of whole heists in empty buildings, so the senses are enough.
+
+## What the evidence says
+
+1. **Plain policy gradients with enough regularisation win in hidden-information games.** A test of 7,000 runs on five
+   games with exact exploitability found PPO, PPG and MMD ahead and about level, R-NaD a little behind, NFSP further
+   behind, PSRO and ESCHER not competitive. The one setting that mattered most was the pull towards variety, 0.05 to
+   0.2 instead of the usual 0.01. [2502.08938]
+2. **Two recent superhuman agents were made that way, cheaply.** Stratego: self-play, a clipped policy gradient, a
+   pull towards the last policy and towards a fixed one that fades, a value net that predicts win, draw or loss as
+   chances, and learning only from the quarter of decisions that mattered most. [2511.07312] Generals.io: the same recipe; of everything tried, a running average of the weights (+32 to +65
+   Elo) and learning from the top quarter of advantages (+150 to +250 Elo at equal time) made the measurable
+   difference. [2606.23348]
+3. **Self-play alone can rot unseen.** In a competitive game the score against a fixed outsider fell from 74% to 22%
+   while self-play still read 50%. One night in five against opponents that do not learn cured it. [2604.04983] So:
+   always some nights against scripts and old selves, and always score against outsiders.
+4. **For a team, MAPPO is as good as anything and the cheapest.** One shared actor per guard and a critic that sees
+   everything; few epochs, big batches, small clip. [2103.01955, 2502.04773]
+5. **Guards decide at different moments.** Then what an order earned is what happened until its effects are over,
+   weighted by elapsed time and not by step count. [1709.06656, 2209.10113]
+6. **Start from what already plays.** A policy copied from a script forgets when it is tuned; a pull towards the script
+   that fades cures it. [2402.02868]
+7. **Nights in buildings that are won about half the time teach most**, p(1 - p), better than random buildings. [2408.15099]
+8. **Style is a small extra in the reward, and the bold style was also the strongest** against professionals (92%) in
+   Blade & Soul. [1904.03821] Racing drones learned to overtake and block from "win the race" alone, and flew better
+   than with a detailed reward. [2512.11781]
+
+## The picks
+
+All three share one trainer (`trainer.py`): one guard mind for the whole team over the list of choices, one judge for
+both sides that sees the whole building and predicts the three ways a night can end (away, caught, out of time) as
+chances, and credit by elapsed time. The guards start as a copy of the hand-written rule, the runner as it leaves its
+school. A pull towards the last policy and a running average of the weights are in all three, and so are nights against
+opponents that do not learn: scripts and old selves. A night that runs out of time is a loss for the runner and worth
+nothing to the guards, so standing on the exit pays nobody.
+
+| | Pick | The one thing that differs |
+|---|---|---|
+| A | `turns` | One side learns while the other stands still, 25 updates at a time. The safe classic, but half of every night teaches nobody |
+| B | `both` | Both sides learn from every night |
+| C | `chosen` | As B, and frozen opponents that still beat you come up more often, and so do buildings that are neither sure wins nor sure losses |
+
+**Exploitability** cannot be computed exactly here. The measure is a fresh learner that trains against one frozen side for
+a fixed number of decisions; how far it gets above the best known opponent is how open that side is. [2004.09677]
+
+## Run it
+
+```
+python scripts/heist_team_school.py --out runs/school --minutes 60        # the runner learns to find its way
+python scripts/heist_team_finds.py runs/school/state.pt --rungs 3.0       # how well, in buildings it never saw
+python scripts/heist_team_teach.py --out runs/taught.npz                  # the guards copy the hand-written rule
+python scripts/heist_team_train.py --pick both --runner-from runs/school/runner.npz --guards-from runs/taught.npz
+python scripts/heist_team_score.py --help                                 # every runner against every team
+```
+
+`--device cuda` learns on a graphics card and leaves the game to the processor. A file called `STOP` in a run's folder
+ends it after the update it is in, with everything saved, and `--resume` goes on as if it had never stopped. Training,
+lessons, checks and final scores use separate seeds (`nights.py`); the final ones are for the last table only.
+
+## The famous ones left out, and why
+
+- **AlphaStar's full league** with separate exploiter agents: each exploiter is another whole training run. Its cheap part, chosen opponents, is in C; one exploiter per side is trained at the end as the measure.
+- **PSRO and double oracle, NFSP, CFR and ESCHER:** behind plain policy gradients at equal budget in point 1, and all need many best responses or a tree of the game.
+- **R-NaD (DeepNash):** a little behind, more parts, same idea as B's fading pull.
+- **QMIX, QPLEX and other value mixing:** made for teams that all move every step with one shared reward and a scripted enemy; no answer to an opponent who learns.
+- **HAPPO, MAT, Sable:** one network hands out everybody's moves in order. Our guards must decide alone, from what each knows, or it stops being fair. The game already asks one guard at a time, so each sees what mates have chosen, which is what these methods add.
+- **Looking ahead during play (search):** 1.26 s a move on a graphics card for Stratego; we have a few milliseconds in a browser.
+- **Recurrent and attention networks for the guards:** the game keeps each guard's memory, by the rules; a plain network matched attention at a fifth of the cost in a comparable card game. [2607.06854] The runner does have a memory network, see above.
+- **World models, large models, evolution alone:** far beyond four cores.
+- **Muon and other new optimisers:** thin evidence for small networks learning from noisy rewards.

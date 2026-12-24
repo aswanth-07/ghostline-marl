@@ -13,7 +13,7 @@ function bytes(text) {
   return out;
 }
 // Weights are one signed byte each with a scale for every input, or half precision; biases are half precision.
-function read({ shape: [a, b = 1], f16, i8, scale }) {
+export function read({ shape: [a, b = 1], f16, i8, scale }) {
   const out = new Float32Array(a * b), d = bytes(i8 || f16); if (!i8) { for (let i = 0; i < out.length; i++) out[i] = half(d[2 * i] | (d[2 * i + 1] << 8)); return out; }
   const by = new DataView(bytes(scale).buffer); for (let i = 0; i < out.length; i++) out[i] = ((d[i] << 24) >> 24) * by.getFloat32(4 * ((i / b) | 0), true); return out;
 }

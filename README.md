@@ -74,6 +74,7 @@ python -m pytest -q                                   # the Python games, the en
 ## Documentation
 
 - [Many minds](wiki/heist-team.md): the guards as agents, what each one knows, and the choices
+- [How both sides learn](wiki/heist-training.md): the runner with a memory of its own, its school, and the trainer
 - [The heist](wiki/heist.md): the game, its controls, rules and code
 - [Training an agent](src/ghostline/heist/README.md): the runner's environment
 - [Setup and packaging](wiki/setup.md), [architecture of the levels game](wiki/implementation.md), [browser build](wiki/web-deployment.md)
