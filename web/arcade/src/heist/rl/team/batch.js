@@ -1,0 +1,76 @@
+// Many nights stepped together, a learner on either side or on both.
+//
+// A night is { id, setup, runner, team }: setup as for env.js, runner and team
+// the name of a player in players.js or a number, which means a network of the
+// trainer's plays it. One step is a tenth of a second. It takes the runners'
+// buttons and the answers of the guards who were asked, and says who is asked
+// next: at most one guard a night, so a team is a plain list of choices in time.
+import { HeistEnv, MASK_SIZE } from '../env.js';
+import { OBS_SIZE } from '../observe.js';
+import { plan } from '../tasks.js';
+import { CTX, ROW, ROWS, TeamMind } from './mind.js';
+import { TEAMS, runner } from './players.js';
+import { Life, SIGNALS } from './life.js';
+import { WHOLE, whole } from './whole.js';
+
+export const SIGNAL = SIGNALS.length;
+export const RUNS = 1, ASKED = 2, ENDED = 4, BEGUN = 8; // bits of status
+
+export class TeamBatch {
+  constructor({ Sim, bank, envs = 1, judge = true, record = false, options = {} }) {
+    this.n = envs; this.Sim = Sim; this.bank = bank; this.judge = judge; this.record = record; this.nights = [];
+    this.slots = Array.from({ length: envs }, () => ({ env: new HeistEnv({ Sim, bank, ...options }), life: new Life(), team: null, play: null, night: null, ask: -1, answers: [], pad: [0, 0, 0] }));
+    this.obs = new Float32Array(envs * OBS_SIZE); this.mask = new Uint8Array(envs * MASK_SIZE); this.whole = new Float32Array(envs * WHOLE); this.signals = new Float32Array(envs * SIGNAL); this.status = new Uint8Array(envs);
+    this.ctx = new Float32Array(envs * CTX); this.rows = new Float32Array(envs * ROWS * ROW); this.can = new Uint8Array(envs * ROWS); this.who = new Uint32Array(envs); this.asked = 0; this.ends = [];
+  }
+  // Nights to play, in order; whoever finishes takes the next one.
+  add(list) { this.nights.push(...list); }
+  // Fill the empty places. Call it once after the first nights are in, or when some came after a slot ran dry.
+  start() { this.asked = 0; for (let i = 0; i < this.n; i++) { if (!this.slots[i].night) this._next(i); else this._show(i); } }
+
+  _next(i) { const night = this.nights.shift(); if (night) this._open(i, night); else { this.slots[i].night = null; this.status[i] &= ENDED; this.obs.fill(0, i * OBS_SIZE, (i + 1) * OBS_SIZE); this.whole.fill(0, i * WHOLE, (i + 1) * WHOLE); } }
+  _open(i, night) {
+    const s = this.slots[i], { env } = s; env.onTick = null; env.reset(night.setup); s.night = night; s.answers = []; s.ask = -1; s.life.reset(env); const seed = night.setup.seed;
+    s.play = typeof night.runner === 'string' ? runner(night.runner, env, seed, this.obs.subarray(i * OBS_SIZE, (i + 1) * OBS_SIZE)) : null;
+    const make = typeof night.team === 'string' ? TEAMS[night.team] : undefined; if (typeof night.team === 'string' && make === undefined) throw new Error(`no team called ${night.team}`);
+    s.team = make === null ? null : new TeamMind(make ? make(seed) : null).attach(env.sim); s.learns = make === undefined;
+    const watch = env.onTick; env.onTick = !s.team ? watch : (e) => { if (watch) watch(e); const id = s.team.after(); if (id >= 0 && s.learns) s.ask = id; };
+    this.status[i] = (this.status[i] & ENDED) | BEGUN; this._show(i);
+  }
+  _show(i) {
+    const s = this.slots[i], at = i * OBS_SIZE; s.env.observe(this.obs, at); s.env.mask(this.mask, i * MASK_SIZE); if (this.judge) whole(s.env, this.whole, i * WHOLE, this.obs, at);
+    this.status[i] |= s.play ? 0 : RUNS; if (s.ask >= 0) { this.status[i] |= ASKED; const k = this.asked++; this.who[k] = i; s.team.observe(s.ask, this.ctx, this.rows, this.can, k); }
+  }
+  // pads: 3 bytes a night; answers: one byte a night, the row for the guard who was asked there.
+  step(pads, answers) {
+    this.asked = 0; this.ends.length = 0;
+    for (let i = 0; i < this.n; i++) {
+      const s = this.slots[i]; this.status[i] = 0; if (!s.night) { this.signals.fill(0, i * SIGNAL, (i + 1) * SIGNAL); continue; }
+      if (s.ask >= 0) { s.team.give(s.ask, answers[i]); s.answers.push(answers[i]); s.ask = -1; }
+      const a = s.play ? s.play() : (s.pad[0] = pads[i * 3], s.pad[1] = pads[i * 3 + 1], s.pad[2] = pads[i * 3 + 2], s.pad); this._play(s, a); s.life.look(this.signals, i * SIGNAL);
+      if (s.env.done) { this.ends.push(this._end(i, s)); this.status[i] = ENDED; this._next(i); } else this._show(i);
+    }
+  }
+  _play(s, a) { const { env } = s; env.decide(a[0], a[1], a[2]); while (!env.tick()); env.settle(); }
+  _end(i, s) {
+    const { env, night } = s, e = env.summary(), end = { env: i, id: night.id, runner: night.runner, team: night.team, outcome: e.outcome, difficulty: e.difficulty, seed: e.seed, building: e.building, length: e.length, seconds: e.seconds, limit: e.limit, goals: e.goals, goals_total: e.goals_total, alarm: e.alarm, spotted: e.spotted, life: s.life.summary(), orders: this._orders(s) };
+    if (this.record) end.replay = this.keepOne(s); return end;
+  }
+  _orders(s) { const n = new Array(ROWS).fill(0); if (s.team) { for (const e of s.team.log) n[e[2]]++; n[0] = s.team.asks - s.team.log.length; } return n; }
+
+  // A night in progress is its setup and everything that was pressed and answered,
+  // so that is all a saved run keeps of it. load() plays them up to the same moment.
+  keepOne(s) { return { night: s.night, pads: s.env.actions.slice(), answers: s.answers.slice() }; }
+  keep() { return { slots: this.slots.map((s) => (s.night ? { ...this.keepOne(s), sum: s.env.checksum() } : null)), nights: this.nights.slice() }; }
+  load(saved) {
+    this.nights = saved.nights.slice(); this.asked = 0; this.status.fill(0);
+    saved.slots.forEach((k, i) => {
+      const s = this.slots[i]; if (!k) { s.night = null; return; } this.asked = 0; this._open(i, k.night); let n = 0; const row = new Float32Array(SIGNAL);
+      for (const a of k.pads) { if (s.ask >= 0) { s.team.give(s.ask, k.answers[n]); s.answers.push(k.answers[n++]); s.ask = -1; } if (s.play) s.play(); this._play(s, [a % 9, Math.floor(a / 9) % 3, Math.floor(a / 27)]); s.life.look(row, 0); s.env.observe(this.obs, i * OBS_SIZE); }
+      if (s.env.checksum() !== k.sum) throw new Error('this run was saved under other rules or buildings: a night came out differently');
+    });
+    this.status.fill(0); this.asked = 0; for (let i = 0; i < this.n; i++) if (this.slots[i].night) this._show(i);
+  }
+  // Buildings for nights still to come, drawn while the trainer is busy learning.
+  stock(setups) { for (const s of setups) { const p = plan(s), { level } = this.bank.get(p.levelSeed, p.levelDifficulty); new this.Sim(level, { difficulty: p.difficulty, seed: 1 }); } }
+}
