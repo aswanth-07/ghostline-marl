@@ -7,6 +7,7 @@ import { GLOW } from './model.js';
 const { floor, abs, min, max, round, sin, cos, hypot, PI } = Math;
 const rim = (w = 1, lit = 4, inner) => (f, a, b, W, H, t) => (a < w || b < w || a > W - w || b > H - w ? lit : inner === undefined ? t : inner);
 const front = (fn) => (f, a, b, W, H, t) => (f === 'front' ? fn(a, b, W, H, t) : t);
+const SACK = '14161f 232838 363e54 566180 8f9cbc';
 const warn = (f, a, b) => (mod(a + b, 8) < 4 ? 0 : 3);
 const picture = (s, P) => (a, b, W, H) => { // a painting: sky, sun, hills, or a bold abstract
   const e = min(a, b, W - a, H - b); if (e < 1.6) return [P.trim, e < 0.8 ? 2 : 4]; const k = floor(hash2(s, 3) * 4), y = b / H, x = a / W;
@@ -99,6 +100,27 @@ export const MORE = {
     legs(m, P.wood, w, d, 13).box(0, 0, w - 4, d - 4, 4, 5.4, P.wood, planks(6)).box(0, 0, w, d, 13, 15, P.wood, planks(7)).box(0, -d / 2 + 1, w, 2, 15, 26, P.wood, planks(4)).box(0, -d / 2 + 3, w - 8, 4, 25, 26.4, P.wood);
     const n = floor(w / 14); for (let i = 0; i < n; i++) { const u = ((i + 0.5) / n - 0.5) * (w - 4), k = ((i * 0.38 + hash2(1, s)) % 1) * 0.8 + hash2(i, s) * 0.2; if (k > 0.34) { cup(u, 1, 15); leaves(m, P, u, 1, 21, k > 0.7 ? 8 : 5, k > 0.7 ? 7 : 5, 1, s + i, 2); if (k > 0.8) m.ball(u, 1, 26, 1.8, P.trim).ball(u + 2, 2, 24, 1.4, P.trim); } else m.box(u, 2, 11, 9, 15, 17.4, CLAY, rim(1, 3, [P.wood, 0])).box(u, 2, 8, 6, 17.4, 17.8, SOIL, (f, a, b) => (hash2(floor(a), floor(b), s) > 0.7 ? [P.leaf, 4] : 1)); if (hash2(i, s, 2) > 0.45) cup(u + 2, 1, 5.4, 3, 5); if (hash2(i, s, 4) > 0.55) cup(u, -d / 2 + 3, 26.4, 2, 4); }
     return m.drum(w * 0.4, d * 0.22, 3.6, 15, 21, P.cloth).line([[w * 0.4 + 3, d * 0.22, 17], [w * 0.4 + 9, d * 0.22, 23]], 2, P.cloth, 3).line([[w * 0.4 - 3, d * 0.22, 16], [w * 0.4 - 6, d * 0.22, 20], [w * 0.4 - 1, d * 0.22, 24]], 1.4, P.cloth, 3);
+  },
+  // ------------------------------------------------ room for a body, or for you
+  skip(m, P, w, d, s) { // rubbish sacks up to the brim
+    const side = (f, a, b, W, H, t) => (f === 'top' ? t : b < 2 ? 4 : b > H - 2 ? 0 : b < 8 && f === 'front' ? [P.trim, mod(a + b, 9) < 4 ? 0 : 3] : mod(a, 13) < 2 ? 1 : mod(a, 13) < 3 ? 3 : t);
+    m.box(0, 0, w - 4, d - 4, 3, 13, P.metal, (f) => (f === 'top' ? 0 : 1)).box(0, -d / 2 + 2, w, 4, 2, 23, P.metal, side).box(-w / 2 + 2, 0, 4, d, 2, 21, P.metal, side).box(w / 2 - 2, 0, 4, d, 2, 21, P.metal, side);
+    for (const [u, v, r] of [[-w * 0.27, -3, 9], [w * 0.02, -5, 10], [w * 0.29, -2, 8.5], [-w * 0.1, 5, 7.5], [w * 0.17, 6, 7]]) m.ball(u, v, 14 + hash2(u, s) * 2, r, hash2(v, s, 2) > 0.7 ? P.metal : SACK, 0.72).box(u, v, 2, 2, 18, 22, P.cloth);
+    m.box(0, d / 2 - 2, w, 4, 2, 17, P.metal, side); for (const u of [-1, 1]) m.box(u * (w / 2 + 1), 0, 3, 8, 12, 15, P.trim); return m;
+  },
+  hamper(m, P, w, d, s) { // a canvas cart of sheets on four wheels
+    for (const u of [-1, 1]) for (const v of [-1, 1]) m.drum(u * (w / 2 - 4), v * (d / 2 - 4), 2.4, 0, 4, P.metal);
+    m.box(0, 0, w - 2, d - 2, 4, 20, P.cloth, (f, a, b, W, H, t) => (f === 'top' || b > H - 2 ? 0 : mod(a, 10) < 1.2 ? 1 : f === 'front' && abs(a - W / 2) < 6 && b > 5 && b < 13 ? (abs(a - W / 2) < 1 || abs(b - 9) < 1 ? 4 : 2) : t));
+    for (const [u, v, r, q] of [[-w * 0.22, -3, 9, P.white], [w * 0.2, -4, 9.5, P.white], [0, 4, 8.5, P.white], [w * 0.26, 5, 6, P.cloth]]) m.ball(u, v, 19 + hash2(u, s) * 2, r, q, 0.6);
+    m.line([[-w * 0.3, d * 0.36, 23], [-w * 0.34, d / 2 + 1, 18], [-w * 0.36, d / 2 + 1, 10]], 4, P.white, 4); for (const v of [-1, 1]) m.box(0, v * (d / 2 - 1), w, 2.4, 19, 21.5, P.metal); for (const u of [-1, 1]) m.box(u * (w / 2 - 1), 0, 2.4, d, 19, 21.5, P.metal); return m;
+  },
+  trunk(m, P, w, d, s) { // big enough for a double bass, or a guard
+    const strap = (f, a, b, W, H, t) => (min(abs(a - W * 0.22), abs(a - W * 0.78)) < 2 ? [P.trim, f === 'top' ? 4 : 3] : a < 1.6 || a > W - 1.6 || b < 1.6 || b > H - 1.6 ? [P.trim, 2] : mod(b, 7) < 1 ? 1 : t);
+    m.box(0, 0, w, d, 1, 16, P.wood, strap).box(0, 0, w - 1, d - 1, 16, 17, P.metal, () => 0).box(0, 0, w, d, 17, 23, P.wood, strap).box(0, d / 2 + 0.8, 8, 1.6, 12, 20, P.trim, (f, a, b, W) => (abs(a - W / 2) < 1 && b > 2 && b < 5 ? 0 : 4)); for (const u of [-1, 1]) m.box(u * (w / 2 + 1), 0, 2, 9, 11, 13, P.metal); return m;
+  },
+  chute(m, P, w, d) { // a hatch in the wall with a lit rim: everything goes down
+    m.box(0, 0, w, 4, 5, 39, P.metal, front((a, b, W, H, t) => { const e = min(a, b, W - a, H - b); if (e < 3.4) return [P.trim, mod(a + b, 8) < 4 ? 0 : 4]; if (e < 5) return 0; const x = abs(a - W / 2), y = b - 7; return (y > 1 && y < 9 && x < 2.6) || (y >= 9 && y <= 16 && x < 16.5 - y) ? [P.screen, 4 | GLOW] : mod(b, 3) < 1 ? 1 : t; }));
+    return m.box(0, 3, w * 0.4, 2.6, 9, 11, P.metal, () => 4).box(0, d / 2 - 2, w - 6, 5, 3, 5, P.metal, (f, a) => (f === 'top' ? (mod(a, 5) < 2 ? 1 : 3) : 0));
   },
   soil_bin(m, P, w, d) { return m.box(0, 0, w, d, 0, 14, P.wood, planks(5)).box(0, 0, w - 5, d - 5, 14, 14.6, SOIL).ball(-3, 0, 11, min(w, d) * 0.34, SOIL, 0.8).line([[w * 0.2, 0, 14], [w * 0.3, -4, 34]], 2, P.wood, 3).box(w * 0.3, -4, 6, 2, 33, 35, P.wood); },
   hive(m, P, w, d) { const r = min(w, d) * 0.42; for (let i = 0; i < 4; i++) m.box(0, 0, r * 2, r * 2, 5 + i * 7, 12 + i * 7, i & 1 ? P.trim : P.white, (f, a, b, W, H, t) => (b < 1 ? 1 : f === 'front' && b > 2 && b < 4 && abs(a - W / 2) < 3 ? 0 : t)); return legs(m, P.wood, r * 2, r * 2, 5).box(0, 0, r * 2 + 3, r * 2 + 3, 33, 36, P.metal); },

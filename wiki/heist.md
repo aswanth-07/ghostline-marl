@@ -63,7 +63,13 @@ A few things worth knowing:
 - Sneaking while you work on a vault takes 1.7 times as long and is nearly silent. Once they know you are there it takes twice as long.
 - The vault has nerves. Working fast shakes it, and the dial over it climbs to red in 2.4 to 5.4 seconds, sooner at a higher difficulty. Then it calls for help. Quiet work lets it settle, so mix the two.
 - From behind you can pick a pocket: hold use for a coin or a phone, or for a guard's radio once you have no patch left to put them to sleep. Most guards then have to walk over and tell a colleague.
-- People you put to sleep lie where they fall until they wake. Drag them out of sight.
+- People you put to sleep lie where they fall until they wake, and whoever finds them raises the alarm. While you drag somebody, every place that takes them glows pink and the marked way leads to the nearest:
+  - a locker, wardrobe or curtain is quiet and shut, and adds 22 seconds of sleep
+  - a skip, laundry cart, trunk or soil bin rustles, takes two, or one and you, and adds 28 seconds
+  - a laundry chute is loud, and adds 55 seconds and the walk back from the front door
+  - a sofa, bench or chair adds only 8 seconds, but from a distance they look like somebody having a nap
+- Guards keep half an eye on one another. After 62 seconds at difficulty 1, down to 28 at 6, a guard goes to look for a colleague nobody has heard from, starting where that colleague was meant to be. They look in the hiding places nearby.
+- Shove somebody who is off balance into an open skip or a chute and in they go, head first.
 - Running about adds up. Three loud things in a short while and somebody reports it, even if nobody saw you.
 - One missing key is odd. A missing key and a stranger is an alarm.
 - Every attack shows on the floor before it lands: a wedge for a swing, a lane for a lunge or a leaping dog, a line for a stun dart. It fills until the blow falls. Dash out of it, or straight through it: nothing can hit you for the first fifth of a second.

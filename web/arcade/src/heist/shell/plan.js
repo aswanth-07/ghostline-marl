@@ -2,7 +2,6 @@
 import { INK } from './ui.js';
 import { inLoop } from '../contract.js';
 import { textWidth, wrap } from './font.js';
-import { INKS } from './guide.js';
 import { isTaken } from './parts.js';
 
 const FILL = { public: '#3a3768', staff: '#322f5e', secure: '#4a2f5c' };
@@ -60,7 +59,7 @@ export class Plan {
       if (n) dot(o.path[n * 2 - 2], o.path[n * 2 - 1], 2, INK.white);
     }
     const s = o.sim, to = o.next;
-    if (to && o.me) { const pts = [at(o.me.x, o.me.y)]; for (let i = 0; i < to.path.length; i += 2) pts.push(at(to.path[i], to.path[i + 1])); line(pts, [['#05040e', 4], [INKS[to.kind], 1.6]]); const [u, v] = at(to.x, to.y), p = Math.floor(ui.t * 2.5) % 2; ui.rect(u - 8 - p, v - 8 - p, 17 + p * 2, 17 + p * 2, INKS[to.kind], 0.45); }
+    if (to && o.me) { const pts = [at(o.me.x, o.me.y)]; for (let i = 0; i < to.path.length; i += 2) pts.push(at(to.path[i], to.path[i + 1])); line(pts, [['#05040e', 4], [to.ink, 1.6]]); const [u, v] = at(to.x, to.y), p = Math.floor(ui.t * 2.5) % 2; ui.rect(u - 8 - p, v - 8 - p, 17 + p * 2, 17 + p * 2, to.ink, 0.45); }
     if (s) {
       for (const e of s.exits || l.exits) { const [u, v] = at(e.x, e.y); ui.icon('door', u - 4, v - 5, 1, e.open ? '' : '#6e67a6'); }
       for (const q of s.objectives) if (!isTaken(q) && q.kind !== 'loot') { const [u, v] = at(q.x, q.y); ui.icon(q.kind === 'vault' ? 'vault' : 'key', u - 4, v - 4); }

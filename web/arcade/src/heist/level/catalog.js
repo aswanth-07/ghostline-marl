@@ -19,11 +19,13 @@ export const PROPS = Object.freeze({
   // science
   lab_bench: P(112, 34), fume_hood: P(66, 28, 'st'), microscope: P(40, 24), freezer: P(52, 28, 'st'), core_rack: P(82, 24, 'st'), specimen: P(34, 34, 'st'), bed: P(34, 70), bunk: P(38, 72, 'st'), curtain: P(74, 6, 'th'), cryo_tank: P(38, 38, 'st'), suit_rack: P(66, 22, 'sth'), treadmill: P(30, 58),
   // plants
-  grow_bed: P(96, 34), thicket: P(84, 40, 'sth'), palm: P(26, 26, 'st'), cactus: P(24, 24, 'st'), potting_bench: P(88, 28), soil_bin: P(42, 36), hive: P(28, 28, 'st'), trellis: P(80, 10, 'st'), pond: P(118, 74), boulder: P(52, 44, 'st'), fern: P(40, 34, 'h'),
+  grow_bed: P(96, 34), thicket: P(84, 40, 'sth'), palm: P(26, 26, 'st'), cactus: P(24, 24, 'st'), potting_bench: P(88, 28), soil_bin: P(42, 36, 'sh'), hive: P(28, 28, 'st'), trellis: P(80, 10, 'st'), pond: P(118, 74), boulder: P(52, 44, 'st'), fern: P(40, 34, 'h'),
   // industry
   shelf: P(84, 24, 'st'), crate: P(36, 36, 'st'), pallet: P(46, 36), drum: P(24, 24, 'st'), forklift: P(62, 36, 'st'), lathe: P(86, 34), press: P(58, 48, 'st'), workbench: P(92, 28), tool_chest: P(38, 22), crucible: P(70, 70, 'st'), mould: P(44, 30), conveyor: P(124, 30), ladle: P(46, 46, 'st'), coil: P(48, 40, 'st'), wagon: P(120, 50, 'st'), rails: P(120, 40, ''), turntable: P(190, 190, ''), hopper: P(64, 64, 'st'),
   // building
   column: P(24, 24, 'st'), lift: P(58, 12, ''), stairs: P(60, 70, 'st'), railing: P(40, 6), light_switch: P(10, 4, ''), vent: P(26, 20, ''), extinguisher: P(10, 10, ''), bin: P(16, 16), mat: P(60, 30, ''), poster: P(30, 3, ''),
+  // somewhere to put a sleeper
+  skip: P(62, 34, 'sh'), hamper: P(40, 30, 'sh'), trunk: P(52, 30, 'sh'), chute: P(36, 10, ''),
   // the night's event
   dust_sheet: P(64, 38, 'sh'), scaffold: P(92, 26), ladder: P(20, 34), tape: P(70, 4, ''), wet_sign: P(12, 12, ''), cart: P(38, 24, 'sh'), buffet: P(112, 28), balloons: P(20, 20, ''), work_lamp: P(18, 18), gift: P(16, 16, ''),
 });

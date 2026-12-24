@@ -2,12 +2,12 @@
 // as someone makes up their mind, the key to press, and arrows at the edge.
 import { LINE, widthOf, wrap, write } from '../art/font.js';
 import { arrow, icon } from '../art/icons.js';
-import { overWay } from './way.js';
 
 const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
 const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const PAPER = { say: ['#1c1638', '#f6f0e2', '#cfc4d6', '#2a2048'], loud: ['#4a0c24', '#fff1e4', '#ffb8a0', '#8c1230'], radio: ['#0e2446', '#dff2ff', '#9ccbe8', '#16406c'], cold: ['#0c2a38', '#d8fff6', '#8ce0d0', '#0e4a50'] };
-const WORDS = { key: 'Take the key', loot: 'Take it', vault: 'Crack the vault', hide: 'Hide', unhide: 'Step out', switch: 'Light switch', console: 'Use the console', door: 'Open the door', pick: 'Force the door', vent: 'Crawl in', takedown: 'Put to sleep', arm: 'Swap weapons', drag: 'Drag', drop: 'Let go', stash: 'Hide them here' };
+const WORDS = { key: 'Take the key', loot: 'Take it', vault: 'Crack the vault', hide: 'Hide', unhide: 'Step out', switch: 'Light switch', console: 'Use the console', door: 'Open the door', pick: 'Force the door', vent: 'Crawl in', takedown: 'Put to sleep', arm: 'Swap weapons', drag: 'Drag', drop: 'Let go', stash: 'Hide them here', chute: 'Down the chute! Loud, but gone for ages', seat: 'Sit them down, as if asleep' };
+const INTO = { skip: 'Into the skip. Room for two', hamper: 'Under the laundry', trunk: 'Into the trunk', soil_bin: 'Under the soil', locker: 'Into the locker', cabinet: 'Into the cabinet', cubicle: 'Into the cubicle', drape: 'Behind the curtain', curtain: 'Behind the curtain', clothes_rail: 'Among the coats', suit_rack: 'Among the suits', dust_sheet: 'Under the dust sheet', cart: 'Into the cart' };
 const CALM = { sleep: ['#a8c4ff', 'Zzz'], hum: ['#ffe08c', 'note'] };
 const NOTICE = '#fff2b8', WARY = '#ffb43c', HOT = '#ff4a5c', MINT = '#4ff0b8';
 
@@ -47,6 +47,8 @@ export class Marks {
   clear(r, p, people, X, Y) {
     const out = [{ x: round(p.x) - X - 13, y: round(p.y) - Y - 46, w: 26, h: 54 }]; for (const it of people) { const q = r.blows?.now?.get(it.actor.id); if (!q || q.left <= 0) continue; for (let u = 12; u < q.reach; u += 14) { const w = (q.shape === 'wedge' ? min(q.wide, u) : q.wide) + 5; out.push({ x: it.x + cos(q.facing) * u - X - w, y: it.y + sin(q.facing) * u - Y - w, w: w * 2, h: w * 2 }); } } return out;
   }
+  // Somebody has lent them sunglasses. Nobody will ever know.
+  shades(g, x, y, facing) { const s = sin(facing), c = cos(facing); if (s < -0.5) return; const u = x + round(c * 2); g.fillStyle = '#0c0a18'; g.fillRect(u - 4, y + 3, 8, 1); g.fillRect(u - 4, y + 4, 3, 2); g.fillRect(u + 1, y + 4, 3, 2); g.fillStyle = '#7fd8ff'; g.fillRect(u - 3, y + 4, 1, 1); g.fillRect(u + 2, y + 4, 1, 1); }
   snore(g, x, y, t, color) { g.fillStyle = color; for (let i = 0; i < 3; i++) { const k = (t * 0.5 + i / 3) % 1; g.globalAlpha = k < 0.8 ? 1 : 0.4; write(g, i ? 'z' : 'Z', x + 3 + round(k * 9 + sin(k * 9) * 1.5), y - round(k * 16)); } g.globalAlpha = 1; }
   // Writes the words as they are spoken.
   speak(b, n) { b.g.fillStyle = b.ink; while (b.n < n && b.row < b.lines.length) { const s = b.lines[b.row]; if (!b.col) b.x = floor((b.w - widthOf(s)) / 2); if (b.col >= s.length) { b.row++; b.col = 0; continue; } b.x = write(b.g, s[b.col], b.x, 4 + b.row * LINE); b.col++; b.n++; } }
@@ -61,7 +63,7 @@ export class Marks {
       const seen = it.show > 0.4 || a.sees || all;
       if (b && (seen || near)) { const age = t - b.t; { this.speak(b, still ? 999 : 5 + floor(age * 90)); const x = round(max(box.l, min(box.r - b.w, sx - b.w / 2))); talk.push({ b, sx, away: sx - round(p.x) + X, x, y: max(box.t, top - b.h - 6 - (age < 0.1 ? 2 : 0)), w: b.w, h: b.h + 4, a: seen ? 1 : 0.62, d: far - (a.mood === 'hunting' ? 400 : 0) - (seen ? 100 : 0) }); } }
       if (!(it.show > 0.3 || a.sees || all)) continue;
-      if (a.down) { if (it.flat !== null && !a.dragged) this.snore(g, sx + round(it.s.anchors.head?.[0] || 0), round(it.y) - Y + round(it.s.anchors.head?.[1] ?? -8) - 4, t, (a.upAt ?? Infinity) - (sim.tick || 0) < 240 ? WARY : CALM.sleep[0]); continue; }
+      if (a.down) { if (a.seat) this.shades(g, sx + round(it.s.anchors.head?.[0] || 0), round(it.at ?? it.y) - Y + round(it.s.anchors.head?.[1] ?? -20), a.facing); if ((it.flat !== null || a.seat) && !a.dragged) this.snore(g, sx + round(it.s.anchors.head?.[0] || 0), round(it.y) - Y + round(it.s.anchors.head?.[1] ?? -8) - 4, t, (a.upAt ?? Infinity) - (sim.tick || 0) < 240 ? WARY : CALM.sleep[0]); continue; }
       // the mark over their head
       const m = this.minds.get(a.id) || { hot: 0, t: 0 }, hunting = a.mood === 'hunting' || a.pose === 'strike' || a.pose === 'windup'; if (hunting !== m.hot) { m.hot = hunting; m.t = t; } this.minds.set(a.id, m); const pop = still ? 0 : max(0, 0.22 - (t - m.t)) * 40, y = top - (b ? b.h + 12 : 0) - pop;
       if (a.open > (sim.tick || 0) || a.pose === 'stunned' || a.pose === 'down') { for (let i = 0; i < 3; i++) { const k = t * 5 + (i * PI * 2) / 3; this.stamp(g, icon('star', '#ffe08c'), sx + round(cos(k) * 9), top + 3 + round(sin(k) * 3)); } }
@@ -81,11 +83,13 @@ export class Marks {
   // Where the words go, worked out first so that nothing else is put over them.
   ask(r, p, opts, X, Y) {
     if (!p.prompt && opts.prompt !== false) return this.known(r, p, X, Y);
-    const q = p.prompt, hold = p.hold || (q?.kind === 'vault' && r.last?.objectives?.[q.id]?.progress) || 0, slow = (p.vx || 0) ** 2 + (p.vy || 0) ** 2 < 500; if (!q || opts.prompt === false || (!slow && (q.kind === 'door' || q.kind === 'switch' || q.kind === 'drop')) || p.pose === 'caught' || p.pose === 'stunned' || p.pose === 'cheer') { this.shown = null; return null; } const id = `${q.kind}${q.id}`; if (!this.shown || this.shown.id !== id) this.shown = { id, t: r.time }; const age = r.time - this.shown.t, label = opts.promptLabel ?? 'E', word = q.kind === 'door' && r.last?.doors?.[q.id]?.open > 0.5 ? 'Shut the door' : WORDS[q.kind] || q.kind, cap = max(13, widthOf(label) + 8);
+    const q = p.prompt, hold = p.hold || (q?.kind === 'vault' && r.last?.objectives?.[q.id]?.progress) || 0, slow = (p.vx || 0) ** 2 + (p.vy || 0) ** 2 < 500; if (!q || opts.prompt === false || (!slow && (q.kind === 'door' || q.kind === 'switch' || q.kind === 'drop')) || p.pose === 'caught' || p.pose === 'stunned' || p.pose === 'cheer') { this.shown = null; return null; } const id = `${q.kind}${q.id}`; if (!this.shown || this.shown.id !== id) this.shown = { id, t: r.time }; const age = r.time - this.shown.t, label = opts.promptLabel ?? 'E', word = q.kind === 'door' && r.last?.doors?.[q.id]?.open > 0.5 ? 'Shut the door' : this.into(r.last, q) || WORDS[q.kind] || q.kind, cap = max(13, widthOf(label) + 8);
     let x = round(q.x) - X, y = round(q.y) - Y - (q.kind === 'door' || q.kind === 'pick' ? 56 : q.kind === 'takedown' ? 64 : 40) + (age < 0.06 ? 4 : age < 0.12 ? 1 : 0); const px = round(p.x) - X, py = round(p.y) - Y; const wide = widthOf(word), W = cap + wide + 9, bar = q.need > 0 || hold > 0; if (abs(x - px) < W / 2 + 11 && y > py - 68 && y < py + 3) y = py - (bar ? 68 : 62);
     if (r.blows?.closing) return hold > 0.01 ? { x: px - 24, y: py - 10, w: 48, h: 22, hold, bar: 1 } : null; // a blow is coming: nothing may cover it
     return { x: x - floor(W / 2), y: y - 1, w: W, h: bar ? 22 : 16, label, word, cap, wide, hold, bar };
   }
+  // What goes where, and who is in there already.
+  into(sim, q) { const h = (q.kind === 'stash' || q.kind === 'hide') && sim?.hides?.[q.id]; return !h ? '' : q.kind === 'stash' ? INTO[h.kind] || 'Into the leaves' : h.under >= 0 ? `Squeeze in with ${sim.actors[h.under].name}` : ''; }
   // Beside a hiding place where they were found: why it is no use, and a red bar that runs out when it is safe again.
   known(r, p, X, Y) {
     this.shown = null; if (p.hidden || p.duct || r.blows?.closing || p.pose === 'caught' || p.pose === 'stunned') return null; const v = r.last || {}, now = v.tick || 0, beside = (h) => { const c = cos(h.angle), s = sin(h.angle), a = h.x - p.x, b = h.y - p.y; return hypot(max(0, abs(a * c + b * s) - h.w / 2), max(0, abs(b * c - a * s) - h.h / 2)) < 30; }, h = (v.hides || []).find((q) => q.blown > now && beside(q)); if (!h) return null;
@@ -117,7 +121,7 @@ export class Marks {
   edges(g, r, sim, opts, X, Y, box) {
     const p = sim.player, t = r.time, cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2, goal = sim.goal || {}, out = [];
     const put = (x, y, color, name, size) => { const sx = x - X, sy = y - Y; if (sx > box.l + 4 && sx < box.r - 4 && sy > box.t + 4 && sy < box.b + 26) return; const dx = sx - cx, dy = sy - cy, k = min((box.r - box.l - 26) / 2 / (abs(dx) || 1e-6), (box.b - box.t - 26) / 2 / (abs(dy) || 1e-6)), a = atan2(dy, dx); out.push({ x: cx + dx * k, y: cy + dy * k, turn: ((round((a * 8) / PI) % 16) + 16) % 16, color, name, size, d: hypot(x - p.x, y - p.y) }); };
-    const left = (sim.objectives || []).filter((o) => !o.taken && o.kind === 'key'); if (opts.way) overWay(g, this, opts.way, p, X, Y, { l: box.l, r: box.r, t: box.t + 20, b: box.b - 22 }, t, opts.reducedMotion, this.shown?.id === `${opts.way.kind}${opts.way.id}`); else for (const o of left) put(o.x, o.y, '#ffd66b', 'key'); if (!opts.way && !left.length && !goal.vault) for (const o of sim.objectives || []) if (o.kind === 'vault' && !o.taken) put(o.x, o.y, MINT, 'gem'); if (!opts.way && goal.vault) { const ex = (sim.exits || []).filter((e) => e.open !== false).sort((a, b) => hypot(a.x - p.x, a.y - p.y) - hypot(b.x - p.x, b.y - p.y))[0]; if (ex) put(ex.x, ex.y, MINT, 'door'); }
+    const left = (sim.objectives || []).filter((o) => !o.taken && o.kind === 'key'); if (opts.way) opts.way.over(g, this, opts.way, p, X, Y, { l: box.l, r: box.r, t: box.t + 20, b: box.b - 22 }, t, opts.reducedMotion, this.shown?.id === (opts.way.act || `${opts.way.kind}${opts.way.id}`)); else for (const o of left) put(o.x, o.y, '#ffd66b', 'key'); if (!opts.way && !left.length && !goal.vault) for (const o of sim.objectives || []) if (o.kind === 'vault' && !o.taken) put(o.x, o.y, MINT, 'gem'); if (!opts.way && goal.vault) { const ex = (sim.exits || []).filter((e) => e.open !== false).sort((a, b) => hypot(a.x - p.x, a.y - p.y) - hypot(b.x - p.x, b.y - p.y))[0]; if (ex) put(ex.x, ex.y, MINT, 'door'); }
     for (const a of sim.actors || []) if (!a.gone && !a.down && (a.sees || a.mood === 'hunting') && hypot(a.x - p.x, a.y - p.y) < 700) put(a.x, a.y, a.mood === 'hunting' ? HOT : WARY, null);
     for (const q of out) { const hot = !q.name, k = opts.reducedMotion ? 0 : round(sin(t * (hot ? 11 : 3)) * (hot ? 1.4 : 0.9)), c = Math.cos((q.turn * PI) / 8), s = sin((q.turn * PI) / 8); g.globalAlpha = hot ? 1 : 0.86; if (q.name) this.stamp(g, icon(q.name, q.color), q.x - c * 7, q.y - s * 7 + 5); const v = arrow(q.turn, q.color); g.drawImage(this.pic(v), round(q.x + c * (5 + k)) - 8, round(q.y + s * (5 + k)) - 8); g.globalAlpha = 1; }
   }

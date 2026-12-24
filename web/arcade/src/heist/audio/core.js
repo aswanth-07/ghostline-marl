@@ -37,7 +37,7 @@ export class Core {
     for (const f of floors) for (const g of ['sneak', 'walk', 'run']) feet.push(`foot/${f}/soft/${g}`);
     for (const f of floors) for (const g of ['walk', 'run']) feet.push(`foot/${f}/boot/${g}`); for (const f of floors) for (const g of ['walk', 'run']) feet.push(`foot/${f}/heel/${g}`);
     const sigs = ['sig/notice', 'sig/spot', 'sig/lost', 'sig/wary', 'sig/search', 'sig/calm', 'gain/key', 'gain/loot', 'hack/tick', 'hack/done', 'cam/notice', 'cam/lock', 'end/start', 'alarm/1', 'alarm/2', 'alarm/3', 'alarm/down', 'siren', 'vault', 'gain/exit', 'end/caught', 'end/escape', 'end/timeout', 'sig/near', 'tick', 'radio/on', 'radio/off'].map((n) => this.sig(n));
-    this.need([this.sig('end/start'), ...feet, 'cloth', 'jingle', 'dash', 'hide', 'unhide', 'pick', 'hack/start', 'hack/cancel', 'bump', 'throw', 'clink', 'door/slide_open', 'door/slide_close', 'door/swing_open', 'door/swing_close', 'door/locked', ...sigs, 'coins', 'paper', 'land', 'glass', 'switch', 'light/off', 'light/on', 'vent', 'whack', 'clack', 'hiss', 'splat', 'takedown', 'windup', 'strike', 'hit', 'cuffs', 'shutter', 'pulse', 'spark', 'servo', 'bark', 'collar', 'foot/claw', 'foot/servo', 'impact/clunk']);
+    this.need([this.sig('end/start'), ...feet, 'cloth', 'jingle', 'dash', 'hide', 'unhide', 'dump/deep', 'dump/shut', 'dump/chute', 'dump/seat', 'pick', 'hack/start', 'hack/cancel', 'bump', 'throw', 'clink', 'door/slide_open', 'door/slide_close', 'door/swing_open', 'door/swing_close', 'door/locked', ...sigs, 'coins', 'paper', 'land', 'glass', 'switch', 'light/off', 'light/on', 'vent', 'whack', 'clack', 'hiss', 'splat', 'takedown', 'windup', 'strike', 'hit', 'cuffs', 'shutter', 'pulse', 'spark', 'servo', 'bark', 'collar', 'foot/claw', 'foot/servo', 'impact/clunk']);
     for (const p of this.parts) p.setLevel?.(level);
   }
   gate(key, gap) { if (this.time - (this.last.get(key) ?? -99) < gap) return false; this.last.set(key, this.time); return true; }
@@ -113,6 +113,10 @@ const EVENTS_HEARD = {
   bump(e, x, y, mine) { if (mine) this.me('bump', -3); else this.at('bump', x, y, 0); },
   hide(e, x, y, mine) { if (mine) { this.me('hide', 0); this.mix.duck(['amb'], 5, 0.8, 1.5); } else this.at('hide', x, y, 0); },
   unhide(e, x, y, mine) { if (mine) this.me('unhide', 0); else this.at('unhide', x, y, 0); },
+  stash(e, x, y) { this.at(e.text === 'deep' ? 'dump/deep' : 'dump/shut', x, y, 1, { prio: 2, reach: 1.3 }); this.mix.duck(LIFE, 4, 0.5); },
+  chute(e, x, y) { this.at('dump/chute', x, y, 2, { prio: 3, reach: 2, floor: -16 }); this.mix.duck([...SONG, ...LIFE], 5, 1.2); },
+  seat(e, x, y) { this.at('dump/seat', x, y, 1, { prio: 2, reach: 1.2 }); },
+  dunk(e, x, y) { this.at('whack', x, y, -3, { prio: 2, reach: 1.4 }); this.me(this.sig('gain/loot'), -2, { delay: 0.16, vary: 0, send: 0.25 }); },
   throw(e, x, y, mine) { if (mine) this.me('throw', 0); else this.at('throw', x, y, 0); },
   clink(e, x, y) { this.at('clink', x, y, 2, { loud: e.loud, reach: 1.7, floor: -16, prio: 2 }); },
   distract(e, x, y) { this.at('clink', x, y, 1, { reach: 1.7, floor: -16, prio: 2, rate: 0.84 }); this.at('spark', x, y, -2, { delay: 0.1 }); },

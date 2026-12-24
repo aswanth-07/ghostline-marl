@@ -1,6 +1,7 @@
 // Where to go next: what a person at the screen is told, and nobody else.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../src/heist/shell/mind.js'; // here at once, where the page fetches it
 import { makeBot } from '../src/heist/sim/bots.js';
 import { makeLevel, makeSim } from '../src/heist/shell/parts.js';
 import { Guide } from '../src/heist/shell/guide.js';
@@ -27,8 +28,16 @@ test('a sealed door sends you round, and says so; with no way round it says to f
   }
   assert.ok(force, 'never had to force one');
 });
+test('with somebody in tow it leads to the nearest place that takes them, and then back to the job', () => {
+  const kinds = new Set(); for (let seed = 1; seed < 9; seed++) {
+    const { sim, guide } = start(seed, 1 + (seed % 6)), p = sim.player, a = sim.actors.find((q) => q.kind === 'guard'); guide.tick(); const job = guide.next; sim.knockOut(a.id); a.x = p.x; a.y = p.y; p.carrying = a.id;
+    guide.tick(); const n = guide.next; assert.equal(n.kind, 'tuck'); assert.ok(n.name && n.m >= 0); walkable(sim, guide.open, n); kinds.add(n.what); const c = sim.world.nearOpen(guide.open, n.x, n.y, 6); [p.x, p.y] = n.path.length ? n.path.slice(-2) : [p.x, p.y]; assert.ok(c >= 0);
+    const q = sim.tuck(p); assert.ok(q, `${n.what}: nothing to press at the end of the way`); assert.equal(`${q.kind}${q.id}`.length > 4, true); p.carrying = null; guide.tick(); assert.equal(guide.next.kind, job.kind);
+  }
+  assert.ok(kinds.size > 1, 'always the same kind of place');
+});
 test('it only watches: a night goes the same with it and without, and an agent has none', () => {
   const night = (on) => { const r = new Run({ seed: 11, difficulty: 3 }), b = makeBot('average', 1); b.reset(r.sim); if (!on) r.guide.tick = () => {}; for (let i = 0; i < 2400 && !r.over; i++) r.tick(b.act(r.sim)); assert.equal(Boolean(r.guide.next), on); return JSON.stringify([r.sim.player, r.sim.actors, r.sim.score, r.sim.rand()]); };
   assert.equal(night(true), night(false));
-  const bot = makeBot('average', 1), r = new Run({ seed: 11, difficulty: 3 }, { driver: { reset: (s) => bot.reset(s), act: (s) => bot.act(s), after() {} } }); for (let i = 0; i < 60; i++) r.tick(null); assert.equal(r.guide.next, null); r.takeOver(); r.tick({ moveX: 0, moveY: 0 }); assert.ok(r.guide.next, 'a person who takes over is shown the way');
+  const bot = makeBot('average', 1), r = new Run({ seed: 11, difficulty: 3 }, { driver: { reset: (s) => bot.reset(s), act: (s) => bot.act(s), after() {} } }); for (let i = 0; i < 60; i++) r.tick(null); assert.equal(r.guide, null); r.takeOver(); r.tick({ moveX: 0, moveY: 0 }); assert.ok(r.guide.next, 'a person who takes over is shown the way');
 });

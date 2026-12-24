@@ -64,6 +64,8 @@ def('sigh', 1.1, -27, 2, (c, w) => { speak(c, 0.01, w, [{ c: 'h', v: 'A', to: 'u
 def('laugh', 1.2, -22, 3, (c, w, v) => { const n = 4 + v; speak(c, 0.01, w, Array.from({ length: n }, (_, i) => ({ c: 'h', v: v === 1 ? 'e' : 'A', d: 0.13 + 0.008 * i, f: [1.5 - i * 0.09, 1.34 - i * 0.09], g: 1 - i * 0.12, h: 0.2 })), { effort: 0.5 }); });
 def('gasp', 0.6, -21, 2, (c, w, v) => { speak(c, 0.005, w, [{ c: 'h', v: 'x', to: 'a', d: 0.24, f: [1.7, 2.1], h: 0.96, g: 1.2 }, { c: '', v: 'a', d: 0.16 + v * 0.06, f: [2.1, 1.7], h: 0.35, gap: 0.03 }], { effort: 0.6 }); });
 def('yawn', 2, -25, 1, (c, w) => { speak(c, 0.01, w, [{ c: 'h', v: 'x', to: 'a', d: 0.75, f: [0.95, 1.5], h: 0.6 }, { c: '', v: 'a', to: 'o', d: 0.65, f: [1.5, 0.85], h: 0.35 }, { c: '', v: 'u', d: 0.25, f: [0.85, 0.7], h: 0.6 }], { effort: 0.25, end: 0.15 }); });
+def('snore', 2.2, -29, 2, (c, w, v) => { speak(c, 0.01, w, [{ c: 'g', v: 'A', to: 'o', d: 0.8 + 0.1 * v, f: [0.52, 0.62], h: 0.78 }, { c: 'h', v: 'u', d: 0.75, f: [0.7, 0.6], h: 0.96, gap: 0.22, g: 0.55 }], { effort: 0.12, end: 0.12 }); });
+def('whee', 1.4, -20, 1, (c, w) => { speak(c, 0.01, w, [{ c: 'w', v: 'i', d: 1.15, f: [2.3, 0.95], h: 0.2 }], { effort: 0.55, end: 0.4 }); });
 def('cough', 0.7, -23, 2, (c, w) => { speak(c, 0.005, w, [{ c: 'g', v: 'A', d: 0.13, f: [1.2, 0.9], h: 0.72 }, { c: 'g', v: 'x', d: 0.14, f: [1.1, 0.8], h: 0.75, gap: 0.12, g: 0.8 }], { effort: 0.7 }); });
 def('ow', 0.6, -19, 2, (c, w, v) => { speak(c, 0.005, w, [{ c: v ? 'g' : '', v: 'A', to: 'u', d: 0.3, f: [1.6, 0.9], h: 0.3 }], { effort: 0.7 }); });
 // A tune hummed on the job, in the key of the building's own music: the ghost motif, bent a different way each time.

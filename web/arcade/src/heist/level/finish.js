@@ -33,7 +33,7 @@ export function finish(site) {
     return ok;
   });
   site.can = can;
-  vents(site);
+  vents(site); chutes(site);
   const id = (list, o) => { const k = { id: list.length, ...o }; list.push(k); return k; };
   for (const f of fits) {
     for (const q of f.props) q.id = id(props, { kind: q.kind, x: two(q.x), y: two(q.y), angle: q.angle, w: q.w, h: q.h, solid: q.solid, tall: q.tall, hide: q.hide, ...(q.link === undefined ? {} : { link: q.link }) }).id;
@@ -90,6 +90,18 @@ function vents(site) {
       if (q) { q.x = two(q.x); q.y = two(q.y); q.angle = Math.round(q.angle * 1e4) / 1e4 + 0; q.link = link; got.push([f, q, can({ x, y }) && can.room(x, y, 20, f.id) >= 3]); }
     }
     if (got.length === 2 && got.every((g) => g[2])) { used.add(a); used.add(b); link++; } else for (const [f, q] of got) f.props = f.props.filter((o) => o !== q);
+  }
+}
+
+// A hatch in the wall, down to the laundry. One way for anybody who goes in. Only on walls that face us, where it can be seen.
+const SERVICE = new Set(['wc', 'kitchen', 'store', 'bunks', 'medbay', 'changing', 'dressing', 'canteen', 'loading', 'mail', 'stair', 'gym', 'suits', 'backstage', 'potting', 'workshop']);
+function chutes(site) {
+  const { plan, fits, d, r, can } = site, roll = r.fork('chutes'), most = Math.max(1, dialCount(d, [2.7, 2.5, 2.2, 2, 1.7, 1.4], roll())), done = [];
+  const good = fits.filter((f) => f.p.role !== 'void' && f.p !== plan.vault && f.p !== plan.front && !OPEN.has(f.p.use) && !plan.lost.includes(f.p) && !plan.keys.includes(f.p) && f.p.use !== 'anteroom').map((f) => [(SERVICE.has(f.p.use) ? 1.1 : f.p.role === 'hall' ? 1 : 0) + roll(), f]).sort((a, b) => b[0] - a[0]);
+  for (const [, f] of good) {
+    if (done.length >= most) break; const q = f.wall('chute', { on: 'blank', score: (o) => (Exact.cos(o.angle) < 0.2 || done.some((c) => Exact.hypot(c.x - o.x, c.y - o.y) < 420) ? -Infinity : 0) })[0]; if (!q) continue;
+    const [x, y] = local(q, 0, q.h / 2 + 12); q.x = two(q.x); q.y = two(q.y); q.angle = Math.round(q.angle * 1e4) / 1e4 + 0;
+    if (can({ x, y }) && can.room(x, y, 22, f.id) >= 4 && !done.some((c) => Exact.hypot(c.x - q.x, c.y - q.y) < 420)) done.push(q); else f.props = f.props.filter((o) => o !== q);
   }
 }
 

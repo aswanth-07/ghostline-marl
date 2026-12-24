@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Places to put a sleeping guard in the heist, in every building: skips, laundry carts,
+  trunks and soil bins that take two, laundry chutes, and sofas and chairs where they look
+  like somebody having a nap. Each has its own look, sound and price. Guards go to look
+  for a colleague who has gone quiet, and a guard shoved into an open skip goes in head first.
+- One next thing to do in the heist, always: the nearest key, the vault or the way out,
+  with a marked way there, and a word when the plan changes. For people only: an agent
+  is not shown it.
 - Guards with minds of their own in the heist: each guard on alert can be asked what to
   do next, choosing between thirty-four orders from only what they have seen, heard and
   been told. No team has been trained yet, and on the page the guards still follow

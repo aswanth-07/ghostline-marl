@@ -54,6 +54,8 @@ const LESSONS = [
   { id: 'sneak', calm: true, when: (c) => c.near < 230, done: (c) => c.sneaked > 0.8, say: ['Hold ', { key: 'sneak' }, ' to sneak past. Steps carry.'] },
   { id: 'hide', when: (c) => c.hide && c.near < 320, done: (c) => c.h.hidden, say: ['Green outline means you can hide there'] },
   { id: 'sleep', when: (c) => c.h.prompt?.kind === 'takedown', done: (c) => c.patched, say: ['Unseen and right behind them: ', { key: 'interact' }, ' puts them to sleep'] },
+  { id: 'drag', when: (c) => c.h.prompt?.kind === 'drag', done: (c) => c.load, say: [{ key: 'interact' }, ' drags them. Guards wake a sleeper they find.'] },
+  { id: 'tuck', when: (c) => c.load, done: (c) => c.tucked, say: ['Follow the pink marks and put them out of sight'] },
   { id: 'dark', calm: true, when: (c) => c.h.dark && c.near < 300, done: () => false, say: ['It is dark here. They see you much later.'] },
   { id: 'crowd', calm: true, when: (c) => c.h.crowd, done: () => false, say: ['Walk calmly among the staff and you blend in'] },
   { id: 'throw', calm: true, when: (c) => c.near < 260 && c.h.tools.some((t) => t.count > 0), done: (c) => c.threw, say: [{ key: 'tool' }, ' throws a coin. People go and look.'] },
@@ -71,7 +73,7 @@ export class Coach {
     const { sim } = run, p = sim.player, c = this.c;
     c.h = h; c.dist = run.stats.dist; c.trail = this.store.get?.('trail'); if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true; if (input.strike) c.struck = true; if (input.tool === 'smoke' || input.tool === 'glue') c.smoked = true;
     c.open = sim.actors.some((a) => a.open > sim.tick + 12 && !(a.floor > sim.tick) && !a.down && Math.hypot(a.x - p.x, a.y - p.y) < 90);
-    c.near = Infinity; c.swing = sim.actors.some((a) => a.attack && a.attackIn > 0 && Math.hypot(a.x - p.x, a.y - p.y) < a.attackReach); for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true;
+    c.near = Infinity; c.swing = sim.actors.some((a) => a.attack && a.attackIn > 0 && Math.hypot(a.x - p.x, a.y - p.y) < a.attackReach); for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true; c.load = (p.carrying ?? null) !== null; c.tucked = sim.stats.tucked > 0;
     c.hide = run.sim.hides.some((q) => !(q.blown > run.sim.tick) && Math.hypot(q.x - p.x, q.y - p.y) < 110);
     c.busy = c.swing || h.watched || sim.actors.some((a) => !a.down && !a.gone && HUNTING.has(a.mode));
     if (c.busy && this.now?.calm) { if (this.now.done(c) || this.t > 4) this.store.remember(this.now.id); this.now = null; this.rest = 1.4; }
@@ -91,7 +93,7 @@ export class Coach {
   }
 }
 
-const goalText = (h) => (h.prize ? 'Get out' : h.keys < h.keysNeeded ? 'Take the key' : 'Open the vault');
+const goalText = (h, n) => (n?.kind === 'tuck' ? `Hide them: ${n.name.toLowerCase()}` : h.prize ? 'Get out' : h.keys < h.keysNeeded ? 'Take the key' : 'Open the vault');
 const chip = (ui, x, y, w, h = 15) => ui.box(x, y, w, h, INK.night, { alpha: 0.72 });
 
 const pips = (ui, x, y, w, g) => { if (!g.max) return; const n = Math.floor((w + 1) / g.max) - 1; for (let i = 0; i < g.max; i++) ui.rect(x + i * (n + 1), y, n, 3, i < g.ammo ? INK.gold : '#2a254f'); };
@@ -100,9 +102,9 @@ export function drawHud(ui, h, o) {
   const pad = 7, touch = ui.device === 'touch';
   // Goal, top left. It hops when it changes.
   // The thing to do now and where; under it the whole night in small pictures: each key, the vault, the way out.
-  const next = o.next, room = ui.w - pad * 2 - 42 - (touch ? 46 : 0) - 34, place = next && (next.here ? 'right here' : next.room), hop = o.goalT < 0.5 && !ui.still ? Math.round(Math.sin(o.goalT * 6.3) * -3) : 0;
-  const goal = [place && `${goalText(h)}: ${place}`, place, goalText(h)].find((s) => s && textWidth(s) <= room) || goalText(h), far = next && !next.here ? `${next.m} m` : '', fw = far && textWidth(goal) + textWidth(far) + 8 <= room + 8 ? textWidth(far) + 8 : 0, gw = textWidth(goal) + fw + 23;
-  o.goalEnd = pad + gw; chip(ui, pad, pad + hop, gw); ui.icon(h.prize ? 'door' : h.keys < h.keysNeeded ? 'key' : 'vault', pad + 4, pad + 3 + hop); ui.text(goal, pad + 17, pad + 4 + hop, { color: o.goalT < 1.2 ? INK.gold : INK.white }); if (fw) ui.text(far, pad + gw - 5, pad + 4 + hop, { align: 1, color: INK.dim });
+  const next = o.next, room = ui.w - pad * 2 - 42 - (touch ? 46 : 0) - 34, tuck = next?.kind === 'tuck', place = next && !tuck && (next.here ? 'right here' : next.room), hop = o.goalT < 0.5 && !ui.still ? Math.round(Math.sin(o.goalT * 6.3) * -3) : 0;
+  const job = goalText(h, next), goal = [place && `${job}: ${place}`, place, job].find((s) => s && textWidth(s) <= room) || job, far = next && (tuck || !next.here) ? `${next.m} m` : '', fw = far && textWidth(goal) + textWidth(far) + 8 <= room + 8 ? textWidth(far) + 8 : 0, gw = textWidth(goal) + fw + 23;
+  o.goalEnd = pad + gw; chip(ui, pad, pad + hop, gw); ui.icon(tuck ? 'fist' : h.prize ? 'door' : h.keys < h.keysNeeded ? 'key' : 'vault', pad + 4, pad + 3 + hop); ui.text(goal, pad + 17, pad + 4 + hop, { color: tuck ? '#ff9ee8' : o.goalT < 1.2 ? INK.gold : INK.white }); if (fw) ui.text(far, pad + gw - 5, pad + 4 + hop, { align: 1, color: INK.dim });
   const steps = [...Array.from({ length: h.keysNeeded }, (_, i) => ['key', i < h.keys, i === h.keys]), ['vault', h.prize, h.keys >= h.keysNeeded && !h.prize], ['door', false, h.prize]], sw = steps.length * 13 + 5; chip(ui, pad, pad + 18, sw);
   steps.forEach(([name, done, now], i) => { const x = pad + 4 + i * 13; ui.fade(done || now ? 1 : 0.35, () => ui.icon(name, x, pad + 21)); if (done) { ui.rect(x + 5, pad + 28, 2, 2, INK.mint); ui.rect(x + 7, pad + 26, 2, 2, INK.mint); ui.rect(x + 3, pad + 26, 2, 2, INK.mint); } if (now) ui.rect(x, pad + 31, 9, 1, INK.gold); });
   if (h.loot) { chip(ui, pad + sw + 3, pad + 18, 33); ui.icon('loot', pad + sw + 7, pad + 21); ui.text(`${h.loot}/${h.lootAll}`, pad + sw + 19, pad + 22, { color: INK.soft }); }

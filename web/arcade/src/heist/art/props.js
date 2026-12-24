@@ -77,6 +77,6 @@ Object.assign(M, MORE);
 export const PROP_KINDS = Object.keys(M);
 export const propKind = (kind) => (M[kind] ? kind : SAME[kind] || 'crate');
 export const FLAT = new Set(['rug', 'dancefloor', 'rails', 'mat', 'vent', 'turntable']); // lies on the floor: always under people
-export const HUNG = new Set(['painting', 'poster', 'light_switch', 'extinguisher', 'lift', 'panel']); // on a wall: only seen from the room
+export const HUNG = new Set(['painting', 'poster', 'light_switch', 'extinguisher', 'lift', 'panel', 'chute']); // on a wall: only seen from the room
 
 export function propModel(kind, w, d, theme, seed = 0) { return M[propKind(kind)](new Model(), theme.prop, max(6, w), max(6, d), seed); }

@@ -103,6 +103,6 @@ test('tips for quiet moments step aside while somebody has you, and come back', 
 });
 
 test('everything a hand can do has words on the picture and in the corner', () => {
-  const text = (f) => readFileSync(new URL(`../src/heist/${f}`, import.meta.url), 'utf8'), kinds = new Set([...text('sim/runner.js').matchAll(/offer\('(\w+)'/g)].map((m) => m[1]).concat('stash', 'drop', 'key', 'vault'));
+  const text = (f) => readFileSync(new URL(`../src/heist/${f}`, import.meta.url), 'utf8'), kinds = new Set([...text('sim/runner.js').matchAll(/offer\('(\w+)'/g)].map((m) => m[1]).concat('stash', 'chute', 'seat', 'drop', 'key', 'vault'));
   assert.ok(kinds.size > 12); const marks = /const WORDS = \{[^}]*\}/.exec(text('render/marks.js'))[0]; for (const k of kinds) { assert.match(marks, new RegExp(`\\b${k}: '`), `${k} has no words over it`); assert.match(text('shell/parts.js'), new RegExp(`\\b${k}: \\['`), `${k} has no words in the corner`); }
 });

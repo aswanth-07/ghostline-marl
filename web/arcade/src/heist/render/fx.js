@@ -9,9 +9,10 @@ const paint = (s) => ramp(s).map(css), FIRE = paint('8c1e10 e0501c ff9c30 ffe070
 const MOST = 420, BRIGHT = { spark: 1, star: 1, coin: 1, shard: 1, home: 1 }; // these shine by themselves
 const BREAK = Array.from({ length: 64 }, (_, i) => hash2(i, 9, 31)); // where a ring comes apart first
 
+const PINK = '#ff9ee8';
 export class Effects {
   constructor(lights) { this.lights = lights; this.reset(null); }
-  reset(T) { this.bits = []; this.rings = []; this.rays = []; this.flares = []; this.words = []; this.flash = new Map(); this.kick = 0; this.push = this.shine = null; this.wave = null; this.t = 0; this.n = 0; this.T = T; this.focus = null; this.heard = []; this.darts = new Map(); this.p = null; this.hp = undefined; if (T) { const F = T.floor.stone, P = ramp(T.prop.white), S = ramp(T.prop.screen); this.dust = [css(F[4]), css(F[3])]; this.glass = [css(P[4]), css(S[3]), css(P[3])]; } }
+  reset(T) { this.bits = []; this.rings = []; this.rays = []; this.flares = []; this.words = []; this.flash = new Map(); this.kick = 0; this.push = this.shine = null; this.wave = this.jolt = null; this.t = 0; this.n = 0; this.T = T; this.focus = null; this.heard = []; this.darts = new Map(); this.p = null; this.hp = undefined; if (T) { const F = T.floor.stone, P = ramp(T.prop.white), S = ramp(T.prop.screen); this.dust = [css(F[4]), css(F[3])]; this.glass = [css(P[4]), css(S[3]), css(P[3])]; } }
   rnd(a = 1, b) { const v = hash2(this.n++, 77, 5); return b === undefined ? v * a : a + v * (b - a); }
   bit(o) { if (this.bits.length > MOST) this.bits.shift(); this.bits.push({ z: 0, vx: 0, vy: 0, vz: 0, g: 0, t: 0, life: 0.5, drag: 2, ...o }); }
   puff(x, y, n, speed, dir, spread = PI) { for (let i = 0; i < n; i++) { const a = dir === undefined ? this.rnd(TAU) : dir + this.rnd(-spread, spread) / 2, v = speed * this.rnd(0.35, 1); this.bit({ k: 'puff', x: x + this.rnd(-3, 3), y: y + this.rnd(-2, 2), z: this.rnd(0, 3), vx: cos(a) * v, vy: sin(a) * v, vz: this.rnd(6, 20), drag: 5, life: this.rnd(0.28, 0.56), size: this.rnd(2, 4.4), c: this.dust[i & 1] }); } }
@@ -39,6 +40,11 @@ export class Effects {
         case 'bump': this.puff(x, y, 3, 34); break;
         case 'hide': case 'unhide': this.puff(x, y, 5, 40); break;
         case 'throw': this.sparks(x, y, 20, 3, 40, GOLD); break;
+        // somebody goes out of sight, and the lid still rattles
+        case 'stash': { const deep = e.text === 'deep'; this.jolt = { x, y, t: 0 }; this.puff(x, y + 8, deep ? 12 : 6, deep ? 90 : 50); if (deep) this.papers(x, y, 5); this.word(x, y - 44, 'Tucked away', PINK, 'star'); this.kick = max(this.kick, 0.12); break; }
+        case 'chute': { this.jolt = { x, y, t: 0 }; this.puff(x, y + 12, 14, 110); this.papers(x, y + 8, 9); this.ring(x, y + 12, 6, 235, 0.9, PINK, { dash: 3, wide: 2 }); this.flare(x, y + 6, 80, 0.4, PINK); this.word(x, y - 44, 'Wheee', PINK, 'star'); this.kick = max(this.kick, 0.3); break; }
+        case 'seat': this.puff(x, y, 5, 40); this.word(x, y - 48, 'Just resting', PINK, 'star'); break;
+        case 'dunk': { this.words = this.words.filter((q) => q.color !== PINK || q.t); this.burst(x, y - 22, 12, 9, 40, 0.28, '#fff4d0', { wide: 2 }); this.twinkles(x, y, 26, 10, 22, GOLD); this.word(x, y - 50, 'Head first!', '#ffe08c', 'star'); this.kick = max(this.kick, 0.5); break; }
         case 'clink': this.ring(x, y, 2, 26 + e.loud * 74, 0.55, '#ffe9a8', { dash: 2 }); this.sparks(x, y, 2, 6, 80, GOLD); this.flare(x, y, 26, 0.16, '#ffd066'); break;
         case 'distract': this.ring(x, y, 2, 40 + e.loud * 90, 0.7, '#8fe4ff', { dash: 2, wide: 2 }); break;
         case 'pulse': this.ring(x, y, 4, 190, 0.55, '#8fe4ff', { wide: 3 }); this.ring(x, y, 4, 150, 0.7, '#4aa8ff', { dash: 3 }); this.flare(x, y, 150, 0.4, '#7cd0ff', 1.2); this.sparks(x, y, 14, 26, 220, ICE); this.kick = max(this.kick, 0.4); break;
@@ -109,7 +115,9 @@ export class Effects {
     this.darts = now;
   }
 
-  update(dt, p) {
+  // What somebody was just put into shakes, and settles.
+  rattle(q) { const j = this.jolt; return j && abs(q.x - j.x) < 3 && abs(q.y - j.y) < 3 ? round(sin(j.t * 52) * 3.2 * (1 - j.t / 0.6)) : 0; }
+  update(dt, p) { if (this.jolt && (this.jolt.t += dt) > 0.6) this.jolt = null;
     this.t += dt; this.p = p; if (p) { if (p.health > this.hp) { this.twinkles(p.x, p.y, 18, 12, 18, MINT); this.ring(p.x, p.y, 4, 40, 0.5, '#4ff0b8', { wide: 2 }); this.word(p.x, p.y - 48, 'Heart back', '#b0ffe0', null); } this.hp = p.health; } if (this.shine && (this.shine.t += dt) > this.shine.life) this.shine = null; const keep = (q) => { q.t += dt; return q.t < q.life; };
     for (const b of this.bits) { if (b.t < 0) continue; if (b.k === 'home' && b.t > b.late && p) { const ex = p.x - b.x, ey = p.y - b.y, ez = 18 - b.z, d = hypot(ex, ey, ez), v = 160 + (b.t - b.late) * 1500; if (d < 9) { b.t = b.life; continue; } b.vx = ex / d * v; b.vy = ey / d * v; b.vz = ez / d * v; } const k = Math.exp(-b.drag * dt); b.vx *= k; b.vy *= k; b.vz -= b.g * dt; if (b.k === 'paper') { b.vx += cos(this.t * 5 + b.phase) * 90 * dt; if (b.vz < -16) b.vz = -16; } else if (!b.g) b.vz *= k; const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt; if (b.bounce && this.floor && this.floor(b.x, b.y) && !this.floor(nx, ny)) { b.vx *= -0.4; b.vy *= -0.4; } else { b.x = nx; b.y = ny; } b.z += b.vz * dt; if (b.z < 0) { b.z = 0; if (b.bounce && b.vz < -30) b.vz *= -b.bounce; else { b.vz = 0; b.g = 0; b.vx *= 0.2; b.vy *= 0.2; } } }
     this.bits = this.bits.filter(keep); this.rings = this.rings.filter(keep); this.rays = this.rays.filter(keep); this.flares = this.flares.filter(keep); this.words = this.words.filter(keep); this.heard = this.heard.filter((q) => (q.t += dt) < 0.5);

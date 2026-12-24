@@ -23,6 +23,8 @@ const parcel = (there, name, own) => ({
 });
 const MIND = parcel(mind, 'heistMind', () => import('./mind.js')), BRAIN = parcel(brain, 'heistBrain', () => import('./brain.js'));
 export const loadMind = () => MIND.load();
+// What shows a person the way, once it is here.
+export function guideFor(sim) { const G = mind()?.Guide; if (!G) { MIND.load(); return null; } const g = new G(); g.reset(sim); return g; }
 
 export class Agent {
   constructor(id = 'skilled') { this.id = id; this.pilot = null; this.needs = id === 'trained' ? [MIND, BRAIN] : [MIND]; for (const n of this.needs) n.load(); }

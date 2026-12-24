@@ -151,7 +151,7 @@ function doorsAhead(sim, p, ux, uy, speed) {
   if (d.locked && d.lock === 'key' && sim.goal.keys >= sim.goal.need) { d.locked = false; blockDoor(sim, i, false); }
   if (!pushDoor(sim, i, -1, p.dash ? 300 : speed) && Math.abs(side) < 16 && sim.tick > d.until + 60) { d.until = sim.tick; sim.emit('door_locked', d.x, d.y, i, 0.25); }
 }
-function make(sim, p, radius, kind) { p.noise = Math.max(p.noise, Math.min(1, radius / 330)); sim.noise(p.x, p.y, radius, kind); }
+export function make(sim, p, radius, kind) { p.noise = Math.max(p.noise, Math.min(1, radius / 330)); sim.noise(p.x, p.y, radius, kind); }
 
 // What you walk on matters: carpet forgives, steel does not.
 const HARD = { marble: 1.15, terrazzo: 1.1, grate: 1.45, plate: 1.4, steel: 1.35, metal: 1.4, checker: 1.05, tile: 1.1, ice: 1.1, brass: 1.15, glass: 1.15, brick: 1.05, paving: 1, concrete: 1, hazard: 1, dark: 1, deck: 0.95, planks: 0.95, parquet: 0.95, wood: 0.95, stage: 0.95, neon: 0.95, rubber: 0.65, carpet: 0.55, grass: 0.5, moss: 0.4, soil: 0.5, sand: 0.45, snow: 0.6 };
@@ -177,7 +177,7 @@ function reach(sim, p) {
     const s = d + bias + (d > 10 && Math.abs(wrap(atan2(dy, dx) - p.facing)) > 1.9 ? 14 : 0);
     if (s < score) { score = s; best = { kind, id, x, y, need }; }
   };
-  if (p.carrying !== null) { for (const h of sim.hides) if (h.actor < 0 && h.blown <= sim.tick && boxGap(h, p.x, p.y) < 24) return { kind: 'stash', id: h.id, x: h.x, y: h.y, need: 0 }; return { kind: 'drop', id: p.carrying, x: p.x, y: p.y, need: 0 }; }
+  if (p.carrying !== null) return sim.tuck(p) || { kind: 'drop', id: p.carrying, x: p.x, y: p.y, need: 0 };
   for (const a of sim.actors) {
     if (a.kind === 'hound' || a.kind === 'drone' || a.down || a.gone || Math.abs(a.x - p.x) > 32 || !(a.floor > sim.tick + 20 || behind(sim, p, a))) continue;
     // Out of patches, a guard still has a radio to lose. Staff have phones and small change.
@@ -188,7 +188,7 @@ function reach(sim, p) {
   for (const h of sim.hides) { if (h.actor >= 0 || h.blown > sim.tick) continue; const d = boxGap(h, p.x, p.y); if (d < 20) offer('hide', h.id, p.x + (h.x - p.x) * 0.01, p.y + (h.y - p.y) * 0.01, 0, d - 6, 99); }
   for (const v of sim.vents) offer('vent', v.id, v.x, v.y, 0.45, -16, REACH + 6);
   for (const s of sim.switches) offer('switch', s.id, s.x, s.y, 0, 6, REACH);
-  for (const a of sim.actors) if (a.down && !a.gone && a.hide < 0) offer('drag', a.id, a.x, a.y, 0, 4, 26);
+  for (const a of sim.actors) if (a.down && !a.gone && !a.seat && a.hide < 0) offer('drag', a.id, a.x, a.y, 0, p.heat < 0.6 && hypot(a.x - p.x, a.y - p.y) < 20 ? -30 : 4, 26); // the one at your feet before the locker beside you, unless you need the locker
   if (p.weapon) for (const t of sim.things) if (WEAPON[t.kind] && t.kind !== p.weapon && t.state === 'down' && sim.tick >= t.until) offer('arm', t.id, t.x, t.y, 0, -20, REACH);
   const i = world.doorAt(p.x, p.y);
   if (i >= 0) { const d = sim.doors[i]; if (d.locked && d.lock === 'alarm') offer('pick', i, d.x, d.y, 2.2, 0, 34); else if (!d.locked) offer('door', i, d.x, d.y, 0, 12, 40); }
@@ -241,7 +241,7 @@ function act(sim, p, q) {
     case 'drag': p.carrying = q.id; sim.actors[q.id].dragged = true; break;
     case 'drop': drop(sim, p); break;
     case 'arm': { const t = sim.things.find((k) => k.id === q.id); if (t) arm(sim, p, t); break; }
-    case 'stash': { const a = sim.actors[p.carrying]; drop(sim, p); sim.stash(a, q.id); break; }
+    case 'stash': case 'chute': case 'seat': { const a = sim.actors[p.carrying]; drop(sim, p); setPose(p, 'interact'); if (q.kind === 'stash') sim.stash(a, q.id); else if (q.kind === 'seat') sim.sit(a, q.id); else sim.drop(a, q.id); break; }
     case 'takedown': { p.tools.patch--; setPose(p, 'interact'); p.stagger = 16; p.vx = p.vy = 0; sim.knockOut(q.id); make(sim, p, NOISE.takedown, 'takedown'); break; }
   }
 }

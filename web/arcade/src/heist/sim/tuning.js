@@ -3,14 +3,15 @@
 // there are is the smaller part.
 import { clampDifficulty, dial } from '../contract.js';
 
+export const NAP = 66; // how close somebody comes before a nap looks wrong
 export const PACE = Object.freeze({
-  sneak: 58, walk: 112, dashTicks: 15, drag: 58,
+  sneak: 58, walk: 112, dashTicks: 15, drag: 70,
   stroll: 48, brisk: 78, hurry: 104, flee: 120,
 });
 // How far each thing carries, in units, to a rested pair of ears in the open.
 export const NOISE = Object.freeze({
   sneak: 0, walk: 74, dash: 205, land: 120, bump: 60, door: 84, doorSlam: 230, doorSneak: 0, coin: 215, ringer: 270, takedown: 58,
-  vault: 270, vaultSoft: 46, pick: 34, glass: 330, shout: 300, talk: 120, bark: 420, vent: 40, thump: 95, shove: 78, club: 118, zap: 265, smoke: 90,
+  vault: 270, vaultSoft: 46, pick: 34, glass: 330, shout: 300, talk: 120, bark: 420, vent: 40, thump: 95, shove: 78, club: 118, zap: 265, smoke: 90, rustle: 88, chute: 235,
 });
 
 //              1     2     3     4     5     6
@@ -56,6 +57,7 @@ const TABLE = {
   relief:     [0, 0.08, 0.2, 0.32, 0.36, 0.55], // chance they get someone to mind the door meanwhile
   rollCall:   [0, 0, 80, 62, 56, 38],   // seconds between check-ins; 0 = nobody thinks to
   cutoff:     [0.24, 0.32, 0.39, 0.44, 0.47, 0.6],  // chance a second guard goes round instead of after you
+  miss:       [62, 54, 44, 38, 34, 28],   // seconds before anyone wonders where a colleague has got to
   checkHide:  [0.2, 0.28, 0.36, 0.42, 0.435, 0.5], // chance a searcher opens the locker he is standing at
   blown:      [16, 22, 30, 38, 42, 52],   // seconds a hiding place is no use after you were found in it
   // the building

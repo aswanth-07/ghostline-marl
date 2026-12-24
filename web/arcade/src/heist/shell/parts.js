@@ -33,7 +33,7 @@ const HANDS = { none: { icon: 'fist', name: 'Shove', max: 0 }, baton: { icon: 'b
 // What the hands would do: words, and whether it is worth saying while you walk by.
 const DO = {
   key: ['take the key'], vault: ['open the vault'], loot: ['grab it'], hide: ['hide'], unhide: ['climb out'], console: ['blind the cameras'], pick: ['force the door'], vent: ['crawl through'],
-  arm: ['swap weapons', 1], takedown: ['put them to sleep'], drag: ['drag them away'], stash: ['stuff them in here'], drop: ['let go', 1], switch: ['flip the lights', 1], door: ['shut the door', 1],
+  arm: ['swap weapons', 1], takedown: ['put them to sleep'], drag: ['drag them away'], stash: ['stuff them in here'], chute: ['drop them down the chute'], seat: ['sit them down'], drop: ['let go', 1], switch: ['flip the lights', 1], door: ['shut the door', 1],
 };
 const NO_PROMPT = null, QUIET = ['Add ', { key: 'sneak' }, ' to work in silence, but slower'], SILENT = ['Silent, but slower'], SOOTHE = [{ key: 'sneak' }, ' calms the vault before it calls for help'];
 

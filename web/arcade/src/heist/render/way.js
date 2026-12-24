@@ -5,7 +5,7 @@ import { widthOf, write } from '../art/font.js';
 import { arrow, icon } from '../art/icons.js';
 
 const { PI, atan2, cos, hypot, max, min, round, sin } = Math;
-const GAP = 20, REACH = 330, ICON = { key: 'key', vault: 'gem', exit: 'door' }, SIGN = { key: 'Key', vault: 'Vault', exit: 'Way out' };
+const GAP = 20, REACH = 330, ICON = { key: 'key', vault: 'gem', exit: 'door', tuck: 'drop' }, SIGN = { key: 'Key', vault: 'Vault', exit: 'Way out' };
 const turnOf = (a) => ((round((a * 8) / PI) % 16) + 16) % 16;
 
 // Calls back with evenly spaced spots along the way. They are counted from its far end, so they stay where they are as the runner walks.
@@ -22,9 +22,9 @@ export function floorWay(g, K, way, p, X, Y, t, still) {
 }
 // Over everything: the sign on the thing itself, or the arrow where the way leaves the picture. Tells which box it took.
 export function overWay(g, marks, way, p, X, Y, box, t, still, busy) {
-  if (!way) return; const { path, ink, kind, m } = way, inside = (x, y) => x > box.l + 4 && x < box.r - 4 && y > box.t + 4 && y < box.b + 8, bob = still ? 0 : round(sin(t * 5) * 1.6), gx = round(way.x) - X, gy = round(way.y) - Y;
+  if (!way) return; const sign = way.name || SIGN[way.kind]; const { path, ink, kind, m } = way, inside = (x, y) => x > box.l + 4 && x < box.r - 4 && y > box.t + 4 && y < box.b + 8, bob = still ? 0 : round(sin(t * 5) * 1.6), gx = round(way.x) - X, gy = round(way.y) - Y;
   const label = (s, x, y) => { const w = widthOf(s), l = max(box.l, min(box.r - w - 6, round(x - w / 2) - 3)); g.fillStyle = '#120e2a'; g.globalAlpha = 0.8; g.fillRect(l, y, w + 6, 11); g.globalAlpha = 1; g.fillStyle = ink; write(g, s, l + 3, y + 2); };
-  if (inside(gx, gy - 20)) { if (busy) return; const y = max(box.t + 24, gy - 40 + bob); g.drawImage(marks.pic(arrow(4, ink)), gx - 8, y - 6); label(SIGN[kind], gx, y - 17); return; }
+  if (inside(gx, gy - 20)) { if (busy) return; const y = max(box.t + 24, gy - 40 + bob); g.drawImage(marks.pic(arrow(4, ink)), gx - 8, y - 6); label(sign, gx, y - 17); return; }
   let a = round(p.x) - X, b = round(p.y) - Y - 6; for (let i = 0; i < path.length; i += 2) {
     const c = path[i] - X, d = path[i + 1] - Y; if (inside(c, d)) { a = c; b = d; continue; }
     let k = 1; const dx = c - a, dy = d - b; if (dx > 0) k = min(k, (box.r - 16 - a) / dx); if (dx < 0) k = min(k, (box.l + 16 - a) / dx); if (dy > 0) k = min(k, (box.b - 14 - b) / dy); if (dy < 0) k = min(k, (box.t + 16 - b) / dy); k = max(0, k);

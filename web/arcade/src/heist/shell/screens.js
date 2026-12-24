@@ -106,7 +106,7 @@ function results(ui, app) {
   const scale = textWidth(r.headline) * 2 <= pw ? 2 : 1, slide = Math.round((1 - ease(t * 3)) * -30); let y = tall ? 22 : 13;
   ui.text(r.headline, m + slide, y, { scale, color: ink, shadow: '#05040e' }); y += 8 * scale + 5; ui.text(r.line, m + slide, y, { color: INK.soft }); y += 17; const top = y;
   // Numbers, counted up one after another.
-  const w = tall ? pw : Math.min(200, Math.round(ui.w * 0.44)), rows = [['clock', 'Time', clockText, r.time, app.beat?.time && r.won && !app.beat.first ? 'Best time' : ''], ['eye', 'Seen', (v) => (v === 0 ? 'Never' : `${v}x`), r.spotted, r.won && !r.spotted ? 'Ghost' : ''], ...(r.lootAll ? [['loot', 'Loot', (v) => `${v} of ${r.lootAll}`, r.loot, r.loot === r.lootAll ? 'All of it' : '']] : []), ['vault', 'Score', String, r.score, app.beat?.score && r.won ? 'Best yet' : '']];
+  const w = tall ? pw : Math.min(200, Math.round(ui.w * 0.44)), rows = [['clock', 'Time', clockText, r.time, app.beat?.time && r.won && !app.beat.first ? 'Best time' : ''], ['eye', 'Seen', (v) => (v === 0 ? 'Never' : `${v}x`), r.spotted, r.won && !r.spotted ? 'Ghost' : ''], ...(r.lootAll ? [['loot', 'Loot', (v) => `${v} of ${r.lootAll}`, r.loot, r.loot === r.lootAll ? 'All of it' : '']] : []), ...(r.tucked ? [['drop', 'Tucked in', String, r.tucked, r.dunks ? 'Head first' : '']] : []), ['vault', 'Score', String, r.score, app.beat?.score && r.won ? 'Best yet' : '']];
   rows.forEach(([glyph, name, show, value, note], i) => {
     const k = ease((t - 0.35 - i * 0.22) / 0.5), ry = y + i * 18; if (k <= 0) return;
     ui.fade(Math.min(1, k * 2), () => { ui.box(m, ry, w, 16, INK.panel); ui.icon(glyph, m + 5, ry + 3); ui.text(name, m + 20, ry + 5, { color: INK.soft }); ui.text(show(Math.round(value * k)), m + w - 6, ry + 5, { align: 1 }); if (note && k >= 1) ui.text(note, m + w - 48, ry + 5, { align: 1, color: INK.gold }); });
@@ -144,7 +144,7 @@ export function mapScreen(ui, app) {
   ui.fade(k, () => {
     ui.rect(0, 0, ui.w, ui.h, INK.night, 0.55); ui.panel(m, y, w, h, 0.95); ui.text(run.level.name, m + 9, y + 8); ui.text(missionCode(app.mission), m + w - 9, y + 8, { align: 1, color: INK.dim });
     const c = ui.ctx; c.save(); c.beginPath(); c.rect(m + 9, y + 22, iw, ih + 4); c.clip();
-    run.plan.draw(ui, m + 9 + slide, y + 22, pw, ih + 2, { sim: run.sim, me, names: pw > 280, next: app.watching ? null : run.guide.next }); c.restore();
+    run.plan.draw(ui, m + 9 + slide, y + 22, pw, ih + 2, { sim: run.sim, me, names: pw > 280, next: app.watching ? null : run.guide?.next }); c.restore();
   });
 }
 export const SCREENS = { title, pause, settings, controls, code, results };

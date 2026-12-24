@@ -1,6 +1,7 @@
 // Room recipes. Each one says how a real room of that use is laid out, and
 // each layout is also a piece of play: racks and shelves break sight, counters
 // give low cover, wardrobes hide you, and an aisle is a risk.
+import { dial } from '../contract.js';
 import { Exact } from './exact.js';
 import { PI, Q, chair, DESK, seating, nook, cafeTable, cafeFour, longTable, pod, pair, meeting, meetSmall, boardTable, consoles, director, shelfRow, windows, chat, post, hiding, greenery } from './sets.js';
 import { THEMED } from './themed.js';
@@ -160,12 +161,21 @@ export const RECIPES = {
     f.keep = [...gates, ...f.keep.filter((k) => !gates.includes(k))]; post(f, Math.max(1, gates.length));
   },
 };
+// Something deep with a lid, wherever a building would really have one. The night
+// staff call them bins. You will find another use for them.
+const BINS = { skip: 'loading kitchen yard coils workshop mill casting siding plant diner cafe canteen works chiller', hamper: 'wc changing bunks medbay dressing gym suits lab clean store mail stair cells lounge karaoke office', trunk: 'backstage studio theatre shop archive gallery club arcade booth corestore' };
+const BIN = new Map(Object.entries(BINS).flatMap(([k, v]) => v.split(' ').map((u) => [u, k])));
+function bins(f) {
+  const hall = f.p.role === 'hall', kind = hall ? (f.area > 24000 ? 'hamper' : null) : BIN.get(f.p.scene === 'works' ? 'works' : f.p.use);
+  if (kind && f.p.scene !== 'party' && f.odds(dial(f.d, [0.95, 0.9, 0.8, 0.72, 0.64, 0.56]) * (f.p.use === 'office' ? 0.5 : 1))) f.wall(kind, { n: hall ? Math.min(3, Math.ceil(f.area / 70000)) : 1, at: hall ? 'any' : 'corner', apart: 260 });
+}
 export function furnish(f) {
   const { scene, scene2, use } = f.p;
   const first = scene2 === 'goods' && f.p.role !== 'hall';
   if (first) DRESS.goods(f);
   (RECIPES[scene || use] || RECIPES.store)(f);
   if (scene2 && !first) DRESS[scene2](f);
+  bins(f);
   if (f.site.plan.keys.includes(f.p) && !f.spots.some((s) => s.kind === 'post')) post(f, 1); // somewhere to guard it from
   return f.finish();
 }

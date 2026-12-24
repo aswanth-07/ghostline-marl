@@ -107,6 +107,7 @@ export const EVENTS = Object.freeze([
   'key', 'loot', 'hack_start', 'hack_tick', 'hack_done', 'hack_cancel', 'exit_open', 'escape',
   'notice', 'spot', 'lost', 'search', 'give_up', 'say', 'radio', 'windup', 'strike', 'hit', 'caught', 'bark', 'near_miss',
   'swing', 'raise', 'zap', 'thump', 'block', 'parry', 'floor', 'snap', 'arm', 'fetch', 'smoke', 'splat', 'trip',
+  'stash', 'chute', 'seat', 'dunk',
   'camera_notice', 'camera_lock', 'alarm_up', 'alarm_down', 'lockdown', 'backup', 'start', 'timeout',
 ]);
 

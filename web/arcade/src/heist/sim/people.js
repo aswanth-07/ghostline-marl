@@ -27,7 +27,7 @@ export function addPerson(sim, kind, x, y, facing) {
     drive: 0, wantX: 0, wantY: 0, giveX: 0, giveY: 0, skid: 0, grip: 0, open: 0, floor: 0, mire: 1, duck: 0, side2: 1, bare: false, floored: false,
     // who they are
     shock: 0, nerve: 0.25 + 0.75 * r(), curious: 0.2 + 0.8 * r(), careful: Math.min(1, T.diligence * (0.7 + 0.6 * r())), social: 0.2 + 0.8 * r(), smoker: r() < 0.3, tired: T.tired * (0.5 + 1 * r()), nerves: 0,
-    beat: [], home: -1, friend: -1, spot: -1, act: null, legs: 0, chatAfter: Math.round(900 * r()), habit: {}, odd: 0, wise: 0,
+    beat: [], home: -1, friend: -1, spot: -1, act: null, legs: 0, chatAfter: Math.round(900 * r()), habit: {}, odd: 0, wise: 0, dueX: x, dueY: y, outAt: 0, sought: false, seek: -1, seat: false, tidy: false, fell: false, hitX: x, hitY: y,
     // what they think they know about you
     fx: 0, fy: 0, fvx: 0, fvy: 0, ft: -99999, sure: 0, fkind: null, seenT: -99999, hideId: -1, pull: 0,
     stamina: T.stamina, puffed: 0, armed: kind === 'drone' || (kind === 'sentry' || kind === 'captain' ? r() < 0.3 + 0.16 * T.d : kind === 'guard' && r() < T.armed), form: 'swing', blow: { kind: 'swing', left: 0, total: 0, reach: 0, half: 0, facing: 0 }, attack: '', attackIn: 0, attackFor: 0, attackReach: 0, attackArc: 0, again: false, coolAt: 0, slipped: false, shotAt: 0, callAt: 0, heard: 0, places: [], at: 0, with: -1, script: null, line: 0, lead: false, ref: -1, role: null,
@@ -103,6 +103,7 @@ function nextErrand(sim, a) {
   const T = sim.T, wary = a.nerves > 0.3 || sim.alarm.phase > 0, spots = sim.level.spots;
   switch (a.kind) {
     case 'guard': {
+      const lost = sim.missing(a); if (lost) return lost;
       const rest = a.legs >= 2 + sim.int(3) && !wary;
       if (rest || (a.tired > 0.75 && !wary)) {
         a.legs = 0; const mate = sim.actors[a.friend];
@@ -141,7 +142,7 @@ function nextErrand(sim, a) {
     case 'captain': {
       const home = a.home >= 0 ? spots[a.home] : null; a.legs++;
       if (home && a.legs % 3) return { ...spotErrand(sim, a, home, 1.3), pose: 'type', why: 'watching the screens' };
-      const mates = sim.actors.filter((q) => q.kind === 'guard' && !q.down && !q.gone); if (mates.length) { const m = sim.pick(mates); return { kind: 'visit', spot: -1, x: m.x, y: m.y, facing: null, pose: 'look', secs: 3, why: `checking on ${m.name}`, say: null, room: m.room, who: m.id }; }
+      const lost = sim.missing(a); if (lost) return lost; const mates = sim.actors.filter((q) => q.kind === 'guard' && !q.down && !q.gone); if (mates.length) { const m = sim.pick(mates); return { kind: 'visit', spot: -1, x: m.x, y: m.y, facing: null, pose: 'look', secs: 3, why: `checking on ${m.name}`, say: null, room: m.room, who: m.id }; }
       return lookIn(sim, sim.pick(a.beat), 'a walk round');
     }
     case 'worker': {
@@ -169,7 +170,7 @@ function nextErrand(sim, a) {
 // A sentry who heard something turns to it for a while, and stays put.
 export function listen(sim, a, x, y) { const home = sim.level.spots[a.home]; if (!home) return; begin(sim, a, { ...spotErrand(sim, a, home), secs: sim.range(4, 6.5), facing: atan2(y - home.y, x - home.x), pose: 'idle', why: 'listening' }); }
 export function release(sim, a) { if (a.spot >= 0) { if (sim.spotBy[a.spot] === a.id) sim.spotBy[a.spot] = -1; a.spot = -1; } }
-function begin(sim, a, e) { release(sim, a); a.act = e; a.step = 0; if (e.spot >= 0) { sim.spotBy[e.spot] = a.id; a.spot = e.spot; } a.thought = e.why; }
+function begin(sim, a, e) { release(sim, a); a.act = e; a.step = 0; a.dueX = e.x; a.dueY = e.y; if (e.spot >= 0) { sim.spotBy[e.spot] = a.id; a.spot = e.spot; } a.thought = e.why; }
 
 export function routine(sim, a) {
   const wary = a.nerves > 0.3 || sim.alarm.phase > 0;
@@ -200,7 +201,7 @@ export function routine(sim, a) {
     if (e.kind === 'round' && left < 30 && a.kind === 'guard') sim.roomSeen[e.room] = sim.tick;
   } else a.glance = 0;
   if (e.pose === 'yawn' && left % 200 > 60) a.still = 'idle';
-  if (left <= 0) { a.act = null; a.glance = 0; }
+  if (left <= 0) { a.act = null; a.glance = 0; if (e.kind === 'seek') sim.seek(a, e.who); }
   else if (e.kind === 'chat' || e.kind === 'visit') company(sim, a, 90);
 }
 

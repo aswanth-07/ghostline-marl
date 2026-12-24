@@ -50,6 +50,7 @@ export class Life {
       case 'radio': core.at('radio/talk', x, y, 3, { bus: 'voice', reach: 1.3, floor: -22, delay: 0.2 }); break;
       case 'floor': case 'trip': case 'thump': this.say(id ?? this.near(x, y, 60), 'ow', { vol: -2, delay: 0.04 }); break;
       case 'takedown': this.say(id ?? this.near(x, y, 60), 'ow', { vol: 0, delay: 0.1 }); break;
+      case 'chute': core.at(`vox/${this.voiceOf(id, 'guard')}/whee`, x, y, 0, { bus: 'voice', delay: 0.22, reach: 1.4, send: 0.3 }); break;
       case 'caught': { const g = this.near(x, y, 260); if (g !== null) this.say(g, 'order', { vol: 1, delay: 0.7, floor: -10 }); core.me('body/breath', 3, { delay: 1.3 }); break; }
       case 'hit': core.me('body/breath', 5, { delay: 0.12 }); break;
       case 'alarm_up': for (const [k, p] of core.people) if (p.kind === 'worker' && r() < 0.5) this.say(k, 'gasp', { vol: 2, delay: 0.3 + r() * 0.6 }); break;
@@ -61,7 +62,7 @@ export class Life {
   state(s) {
     if (!this.level) return; const { core, rand: r } = this, now = core.time;
     for (const [id, p] of core.people) {
-      if (!PEOPLE[p.kind]) { this.machine(id, p); continue; } const calm = p.mood === 'calm' || p.mood === 'tired', out = p.pose === 'down' || p.pose === 'stunned' || p.pose === 'caught'; if (p.mood !== p.wasMood && !calm) { this.hush(id); if (p.mood === 'scared') this.say(id, 'gasp', { vol: 3, reach: 1.6 }); } if (out) { this.hush(id); continue; }
+      if (!PEOPLE[p.kind]) { this.machine(id, p); continue; } const calm = p.mood === 'calm' || p.mood === 'tired', out = p.pose === 'down' || p.pose === 'stunned' || p.pose === 'caught'; if (p.mood !== p.wasMood && !calm) { this.hush(id); if (p.mood === 'scared') this.say(id, 'gasp', { vol: 3, reach: 1.6 }); } if (out) { this.hush(id); if (p.pose === 'down' && now >= (p.snoreAt ||= now + 2.5)) { this.say(id, 'snore', { vol: 1, reach: 0.75, cut: false }); p.snoreAt = now + 3.3 + r() * 0.9; } continue; } p.snoreAt = 0;
       if (p.pose !== p.was) this.act(id, p); if (p.nextLine === undefined) p.nextLine = now + 3 + (hash(`${id}first`) % 100) * 0.16; const t = this.talk.get(id);
       if (t && t.v.on && t.v.life === t.life) this.follow(t, p); if (p.pose === 'type') this.type(p, now); else if (p.kind === 'cleaner' && calm && p.v > 8 && now > (p.mopAt || 0)) { core.at('prop/mop', p.x, p.y, 1); p.mopAt = now + 1.05 + r() * 0.3; }
       if (!calm || now < p.nextLine || this.busy(id)) continue; this.idle(id, p, now);
