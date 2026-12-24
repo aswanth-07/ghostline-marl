@@ -32,6 +32,11 @@ const ART = {
   again: ['..mmmm.m.', '.m....mm.', 'm....mmm.', 'm........', 'm.......m', 'm.......m', '.m.....m.', '..mmmmm..', '.........'],
   pause: ['.........', '.ww...ww.', '.ww...ww.', '.ww...ww.', '.ww...ww.', '.ww...ww.', '.ww...ww.', '.ww...ww.', '.........'],
   hand: ['...w.w...', '.w.w.w...', '.w.w.w.w.', '.w.w.w.w.', '.wwwwwww.', 'w.wwwwww.', '.wwwwwww.', '..wwwww..', '...www...'],
+  fist: ['.........', '..wwwww..', '.wswswsw.', '.wswswsw.', '.wwwwwww.', 'wwsssssw.', 'wwwwwwww.', '.wwwwww..', '..wwww...'],
+  baton: ['.......rr', '......rwr', '.....rwr.', '....rwr..', '...rwr...', '..rwr....', '.dddd....', 'dddd.....', '.dd......'],
+  stun: ['b........', '.b.wwwww.', 'bbbwyyywd', '.b.wwwwwd', 'b....dddd', '......ddd', '......ddd', '......ddd', '.........'],
+  smoke: ['.........', '...www...', '..wwwwww.', '.wwswwwww', 'wwwwwswww', 'wswwwwwww', '.wwwsswww', '..www.ww.', '.........'],
+  glue: ['.........', '...mm....', '...mm....', '..mmmm...', '..mwmm...', '..mmmm.m.', '.mmmmmmm.', 'mmwmmmmmm', '.mmmmmmm.'],
   up: ['....c....', '...ccc...', '..ccccc..', '.ccccccc.', '...ccc...', '...ccc...', '...ccc...', '...ccc...', '.........'],
 };
 const TINT = { g: INK.gold, y: '#d9952f', r: INK.coral, w: INK.white, d: '#6e67a6', m: INK.mint, s: INK.soft, b: INK.sky, c: '#ff8fd2', v: '#b54d9a' };
@@ -169,9 +174,9 @@ export class Ui {
 
 // Names for the controls, by what is in the player's hands.
 export const NAMES = {
-  keys: { move: 'WASD', sneak: 'Shift', dash: 'Space', interact: 'E', tool: 'Q', nextTool: 'X', map: 'Tab', pause: 'Esc', restart: 'R', take: 'T', speed: 'V', sight: 'G' },
-  pad: { move: 'Stick', sneak: 'LB', dash: 'A', interact: 'X', tool: 'B', nextTool: 'Y', map: 'Back', pause: 'Start', restart: 'Y', take: 'Y', speed: 'RB', sight: 'LB' },
-  touch: { move: 'Left thumb', sneak: 'Sneak', dash: 'Dash', interact: 'Use', tool: 'Throw', nextTool: 'Next', map: 'Map', pause: 'Pause' },
+  keys: { move: 'WASD', sneak: 'Shift', dash: 'Space', interact: 'E', strike: 'F', tool: 'Q', nextTool: 'X', map: 'Tab', pause: 'Esc', restart: 'R', take: 'T', speed: 'V', sight: 'G' },
+  pad: { move: 'Stick', sneak: 'LB', dash: 'A', interact: 'X', strike: 'RT', tool: 'B', nextTool: 'Y', map: 'Back', pause: 'Start', restart: 'Y', take: 'Y', speed: 'RB', sight: 'LB' },
+  touch: { move: 'Left thumb', sneak: 'Sneak', dash: 'Dash', interact: 'Use', strike: 'Hit', tool: 'Throw', nextTool: 'Next', map: 'Map', pause: 'Pause' },
 };
 // A sentence with key caps in it: ['Hold ', { key: 'sneak' }, ' to sneak'].
 export function sentence(ui, parts, x, y, { align = 0, color = INK.white } = {}) {

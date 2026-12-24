@@ -92,11 +92,11 @@ export function rng(seed) {
 //   cameras, doors, lights, objectives: the level's lists with live state added
 //   alarm { phase: 0..3, t }, time, score, done, outcome: null | 'escaped' | 'caught' | 'timeout'
 //   events  this tick's list, cleared by the next step
-export const NO_INPUT = Object.freeze({ moveX: 0, moveY: 0, sneak: false, dash: false, interact: false, tool: null, aimX: 0, aimY: 0 });
+export const NO_INPUT = Object.freeze({ moveX: 0, moveY: 0, sneak: false, dash: false, interact: false, tool: null, aimX: 0, aimY: 0, strike: false });
 
 export const ACTOR_KINDS = Object.freeze(['guard', 'worker', 'sentry', 'hound', 'drone', 'captain', 'cleaner']);
 export const POSES = Object.freeze(['idle', 'walk', 'run', 'sneak', 'dash', 'hide', 'peek', 'interact', 'hack', 'carry', 'throw',
-  'sit', 'type', 'drink', 'smoke', 'chat', 'yawn', 'phone', 'inspect', 'look', 'startle', 'point', 'radio', 'windup', 'strike', 'stunned', 'down', 'caught', 'cheer', 'stumble', 'brace', 'rise']);
+  'sit', 'type', 'drink', 'smoke', 'chat', 'yawn', 'phone', 'inspect', 'look', 'startle', 'point', 'radio', 'windup', 'strike', 'stunned', 'down', 'caught', 'cheer', 'stumble', 'brace', 'rise', 'shove', 'swing', 'shoot', 'block']);
 export const MOODS = Object.freeze(['calm', 'curious', 'wary', 'alarmed', 'hunting', 'tired', 'scared']);
 
 // Every event is { type, x, y, ... }. Sound and effects are driven by these
@@ -106,6 +106,7 @@ export const EVENTS = Object.freeze([
   'door_open', 'door_close', 'door_locked', 'vault_open', 'glass_break', 'light_off', 'light_on', 'vent',
   'key', 'loot', 'hack_start', 'hack_tick', 'hack_done', 'hack_cancel', 'exit_open', 'escape',
   'notice', 'spot', 'lost', 'search', 'give_up', 'say', 'radio', 'windup', 'strike', 'hit', 'caught', 'bark', 'near_miss',
+  'swing', 'raise', 'zap', 'thump', 'block', 'parry', 'floor', 'snap', 'arm', 'fetch', 'smoke', 'splat', 'trip',
   'camera_notice', 'camera_lock', 'alarm_up', 'alarm_down', 'lockdown', 'backup', 'start', 'timeout',
 ]);
 

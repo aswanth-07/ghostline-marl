@@ -7,6 +7,7 @@ import { RADIO, SECURITY, odd, sight } from './senses.js';
 import { raiseAlarm, secs, setRoomLight, shutDoor, turnTo, wrap } from './building.js';
 import { chat, company, endChat, listen, release, routine } from './people.js';
 import { hurt } from './runner.js';
+import { gear, wants } from './arms.js';
 import { Exact } from '../level/exact.js';
 
 const { atan2, cos, hypot, sin } = Exact;
@@ -14,7 +15,7 @@ const { atan2, cos, hypot, sin } = Exact;
 export const THINK = 6; // ticks between thoughts
 const STEP = THINK / 60;
 // Modes in which someone already knows, or is busy with it.
-const HOT = { challenge: 1, pursue: 1, strike: 1, reel: 1, call: 1, tell: 1, cower: 1, scream: 1, chase: 1 };
+const HOT = { challenge: 1, pursue: 1, strike: 1, reel: 1, call: 1, tell: 1, cower: 1, scream: 1, chase: 1, sidestep: 1, arm: 1 };
 const EASY = { routine: 1, chat: 1, sleep: 1 };
 
 export function enter(sim, a, mode, thought) {
@@ -35,7 +36,7 @@ export function think(sim, a) {
   if (a.missAt && sim.tick >= a.missAt && a.mode === 'routine') return miss(sim, a);
   look(sim, a);
   MODES[a.mode](sim, a);
-  const m = a.mode; a.mood = m === 'pursue' || m === 'strike' || m === 'chase' ? 'hunting' : m === 'scream' || m === 'tell' || m === 'cower' || m === 'leave' ? 'scared' : m === 'challenge' || m === 'call' || m === 'reel' || m === 'respond' || m === 'hold' ? 'alarmed'
+  const m = a.mode; a.mood = m === 'pursue' || m === 'strike' || m === 'chase' || m === 'sidestep' || m === 'arm' ? 'hunting' : m === 'scream' || m === 'tell' || m === 'cower' || m === 'leave' ? 'scared' : m === 'challenge' || m === 'call' || m === 'reel' || m === 'respond' || m === 'hold' ? 'alarmed'
     : m === 'notice' || m === 'inspect' || m === 'fix' || m === 'sniff' ? 'curious' : m === 'search' || m === 'help' || a.nerves > 0.3 ? 'wary' : a.tired > 0.62 ? 'tired' : 'calm';
 }
 
@@ -79,18 +80,18 @@ function wrongThings(sim, a) {
     a.ref = e.id; notice(sim, a, e.x, e.y, e.w + (big ? 1 : 0.2), e.kind); return;
   }
 }
-const SAY = { eye: 'hm_eye', door: 'hm_door', light: 'hm_light', gone: 'hm_gone', glass: 'hm_glass', coin: 'hm_coin', ring: 'hm_ringer', body: 'hm', vault: 'hm_gone' };
+const SAY = { smoke: 'hm_smoke', eye: 'hm_eye', door: 'hm_door', light: 'hm_light', gone: 'hm_gone', glass: 'hm_glass', coin: 'hm_coin', ring: 'hm_ringer', body: 'hm', vault: 'hm_gone' };
 export function notice(sim, a, x, y, pull, kind) {
   if (a.mode === 'notice') { if (pull > a.pull) { a.pull = pull; believe(sim, a, x, y, 0, 0, Math.min(0.8, pull), kind); a.fkind = kind; } return; }
   believe(sim, a, x, y, 0, 0, Math.min(0.8, pull), kind); a.pull = pull; const asleep = a.mode === 'sleep';
-  a.wasAct = a.act; enter(sim, a, 'notice', kind === 'eye' ? 'saw something move' : kind === 'light' ? 'why is it dark?' : kind === 'door' ? 'that door was shut' : kind === 'coin' ? 'is that a coin?' : kind === 'ring' ? 'whose phone is that?' : kind === 'gone' || kind === 'vault' ? 'something is missing' : kind === 'body' ? 'someone on the floor' : 'heard something');
+  a.wasAct = a.act; enter(sim, a, 'notice', kind === 'eye' ? 'saw something move' : kind === 'light' ? 'why is it dark?' : kind === 'door' ? 'that door was shut' : kind === 'coin' ? 'is that a coin?' : kind === 'ring' ? 'whose phone is that?' : kind === 'gone' || kind === 'vault' ? 'something is missing' : kind === 'body' ? 'someone on the floor' : kind === 'smoke' ? 'is something burning?' : 'heard something');
   a.until = sim.tick + beat(sim, a) + (asleep ? 40 : 0); sim.stats.notices++;
   if (kind === 'eye' && !asleep) { a.step = 1; a.until = sim.tick + secs(sim.range(0.8, 1.4)); faceTo(sim, a, x, y, 60, 0.24); hold(sim, a, 'look', 8); if (sim.rand() < 0.6) sim.say(a, 'hm_eye'); } // the head is round before the thought is finished
   sim.emit('notice', a.x, a.y, a.id, 0.3);
 }
 
 // -------------------------------------------------------------------- ears
-const LOUD = { step: 0.5, dash: 0.95, door: 0.5, clink: 1.05, ring: 1.15, shout: 2.2, bark: 1.8, takedown: 0.9, glass: 1.5, vault: 1, vent: 0.5 };
+const LOUD = { step: 0.5, dash: 0.95, door: 0.5, clink: 1.05, ring: 1.15, shout: 2.2, bark: 1.8, takedown: 0.9, glass: 1.5, vault: 1, vent: 0.5, zap: 1.6 };
 export function hear(sim, a, x, y, near, kind, thick) {
   const sec = SECURITY[a.kind], mine = kind !== 'shout' && kind !== 'bark';
   if (a.sees && HOT[a.mode]) return;
@@ -254,10 +255,19 @@ const MODES = {
   },
 
   reel(sim, a) {
-    if (sim.tick < a.until) return; a.floor = 0; const since = sim.tick - a.seenT;
+    if (sim.tick < a.until) return; const fell = a.floor > 0; a.floor = 0; const since = sim.tick - a.seenT;
     if (!SECURITY[a.kind]) return scream(sim, a); if (a.kind === 'hound') return enter(sim, a, 'chase', 'again!');
-    if (since < sim.T.track + 90) { enter(sim, a, 'pursue', 'after them'); a.lostAt = 0; return; } startSearch(sim, a, a.fx, a.fy, 1);
+    const t = gear(sim, a), radio = RADIO[a.kind] && !a.mute; if (t && hypot(t.x - a.x, t.y - a.y) < 20 + hypot(sim.player.x - t.x, sim.player.y - t.y)) { enter(sim, a, 'arm', 'where is it?'); a.ref = t.id; return; }
+    if (since < sim.T.track + 90) { enter(sim, a, 'pursue', 'after them'); a.lostAt = 0; if (fell && radio) a.callAt = sim.tick + secs(sim.T.radio); return; } // nobody takes a fall quietly
+    if (fell && radio && sim.alarm.phase < 2) { a.news = 'down'; return enter(sim, a, 'call', 'someone jumped me'); } startSearch(sim, a, a.fx, a.fy, 1);
   },
+  // Their own baton, over there. First things first.
+  arm(sim, a) {
+    const t = sim.things.find((q) => q.id === a.ref), p = sim.player; if (a.sees) sim.seenAt = sim.tick;
+    if (!t || !wants(a, t) || sim.tick - a.since > 150) { if (sim.tick - a.seenT < sim.T.track + 60) { enter(sim, a, 'pursue', 'after them'); a.lostAt = 0; if (RADIO[a.kind] && !a.mute) a.callAt = sim.tick + secs(sim.T.radio); return; } return startSearch(sim, a, a.fx, a.fy, 1); }
+    if (attack(sim, a, hypot(p.x - a.x, p.y - a.y))) return; chase(sim, a, t.x, t.y, PACE.hurry);
+  },
+  sidestep(sim, a) { if (sim.tick < a.until) return; enter(sim, a, 'pursue', 'nearly had me'); a.lostAt = 0; },
 
   // Radio: it takes as long as it takes to say it.
   call(sim, a) {
@@ -393,6 +403,7 @@ function flank(sim, a, d) {
   if (p.safe > 20 && d < 60) { const h = atan2(a.y - p.y, a.x - p.x) + (a.id % 2 ? 0.7 : -0.7); return aside(sim, p, h, 46); } // round you, not into you, while you get your breath
   if (a.side && d >= 44) return a.side === 2 ? AT : aside(sim, p, atan2(a.y - p.y, a.x - p.x) + a.side * 1.45, Math.min(110, 40 + d * 0.35)); // told which side to come from
   if (!rank || d > 260 || d < 44) return AT;
+  if (p.weapon === 'stun' && d < 170 && p.blow === '') return aside(sim, p, atan2(a.y - p.y, a.x - p.x) + (a.id % 2 ? 0.5 : -0.5), 125); // nobody queues up in front of a stun gun
   const h = atan2(first.y - p.y, first.x - p.x) + (rank === 1 ? Math.PI * 0.85 : rank === 2 ? -Math.PI * 0.6 : Math.PI * 0.5) * (a.id % 2 ? 1 : -1); return aside(sim, p, h, 40 + p.safe * 0.3);
 }
 function aside(sim, p, h, r) { const x = p.x + p.vx * 0.3 + cos(h) * r, y = p.y + p.vy * 0.3 + sin(h) * r, c = sim.world.cellOf(x, y); if (c >= 0 && sim.nav[c] && sim.world.clear(p.x, p.y, x, y, sim.shut)) { AT.x = x; AT.y = y; } return AT; }
@@ -408,7 +419,7 @@ export function tell(sim, a) {
 // The parts of a blow that cannot wait for the next thought. Before the legs move: where the weight goes.
 const SLIP = 17; // ticks of losing your feet after a miss
 export function reflex(sim, a) {
-  if (a.down) return; if (a.mode === 'reel') return reeling(sim, a); if (a.mode !== 'strike') return;
+  if (a.down) return; if (a.mode === 'reel') return reeling(sim, a); if (a.duck) dodge(sim, a); if (a.mode !== 'strike') return;
   if (a.step === 3) return settle(sim, a); const p = sim.player, B = BLOWS[a.form], left = a.until - sim.tick;
   if (a.step === 0) {
     const dx = p.x - a.x, dy = p.y - a.y, d = hypot(dx, dy); a.faceT = 0;
@@ -422,21 +433,28 @@ export function reflex(sim, a) {
   }
   const v = B.v[B.n - 1 - left] || 0; drive(a, cos(a.facing) * v, sin(a.facing) * v, 1);
 }
+// Out of the way of a dart, off the back foot. Seen once a shot, by the sharp ones.
+function dodge(sim, a) {
+  if (sim.tick < a.duck) return; const p = sim.player;
+  if (a.mode !== 'sidestep') { a.duck = 0; if (a.mode === 'strike' || a.mode === 'reel' || a.down) return; const s = a.side2; enter(sim, a, 'sidestep', 'not today'); a.side2 = s; a.duck = sim.tick; a.until = sim.tick + 15; hold(sim, a, 'brace', 15); sim.emit('dash', a.x, a.y, a.id, 0.4); }
+  const left = a.until - sim.tick; if (left <= 0) { a.duck = 0; return; } const h = atan2(a.y - p.y, a.x - p.x), v = left > 6 ? 300 * a.side2 : 0; a.facing = turnTo(a.facing, h + Math.PI, 0.2); drive(a, -sin(h) * v, cos(h) * v, 0.4);
+}
 // After a miss: the weight carries on, a few quick steps catch it, and the head comes round again.
 function settle(sim, a) {
   if (a.skid > sim.tick) return drive(a, 0, 0, a.grip); if (a.frozen === 0) return;
-  if (a.hard === 'stumble') { a.hard = a.open > sim.tick + 1 ? 'stunned' : 'brace'; a.hardT = Math.max(sim.tick + 1, a.until); }
+  if (a.hard === 'stumble' || (a.hard === 'stunned' && a.open <= sim.tick + 1)) { a.hard = a.open > sim.tick + 1 ? 'stunned' : 'brace'; a.hardT = Math.max(sim.tick + 1, a.until); }
   drive(a, 0, 0, 0.2); if (a.hard === 'brace' && sim.tick - a.seenT < sim.T.track + 60) swivel(a, atan2(a.fy - a.y, a.fx - a.x), 0.1);
 }
-// Off their feet: 'open' says they can be had, a bonus for whoever made it happen.
+// Off their feet. While it lasts, and the stars are out, they can be had: 'open'.
+// Any miss leaves that moment; rolling right through the blow makes it the whole time.
 export function lose(sim, a, ticks, dazed, slide = 0.15) {
-  a.skid = sim.tick + Math.min(SLIP, ticks); a.grip = slide; a.open = dazed ? sim.tick + ticks : 0; hold(sim, a, 'stumble', ticks); a.frozen = ticks; a.hardT = sim.tick + ticks;
+  a.skid = sim.tick + Math.min(SLIP, ticks); a.grip = slide; a.open = sim.tick + (dazed ? ticks : Math.max(SLIP, Math.round(ticks * 0.45))); hold(sim, a, 'stumble', ticks); a.frozen = ticks; a.hardT = sim.tick + ticks;
 }
 // And after they have moved: did it land, and what now?
 export function land(sim, a) {
   if (a.mode !== 'strike' || a.step !== 1 || a.down) return; const p = sim.player, B = BLOWS[a.form], left = a.until - sim.tick; if (left >= B.n) return;
   const v = B.v[B.n - 1 - left] / 60, bonk = a.form !== 'swing' && hypot(a.x - a.wasX, a.y - a.wasY) < v * 0.3, dx = p.x - a.x, dy = p.y - a.y, d = hypot(dx, dy);
-  if (d < B.reach && !p.hidden && (d < 13 || Math.abs(wrap(atan2(dy, dx) - a.facing)) < B.arc)) {
+  if (d < B.reach - (a.bare && a.form === 'swing' ? 6 : 0) && !p.hidden && (d < 13 || Math.abs(wrap(atan2(dy, dx) - a.facing)) < B.arc)) {
     if (p.ghost > 0) { if (!a.dodged) { sim.slip(a); a.slipped = true; } a.dodged = true; }
     else if (!a.slipped && hurt(sim, a)) { a.step = 3; a.until = sim.tick + secs(a.kind === 'hound' ? 1.3 : 0.5); a.skid = sim.tick + 9; a.grip = 0.3; a.open = 0; hold(sim, a, 'strike', 16); a.thought = 'got you'; if (a.kind === 'hound') a.coolAt = sim.tick + secs(3.2); else sim.say(a, 'hit', null, true); return; }
   }

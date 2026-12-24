@@ -63,12 +63,12 @@ export class Marks {
       if (a.down) { if (it.flat !== null && !a.dragged) this.snore(g, sx + round(it.s.anchors.head?.[0] || 0), round(it.y) - Y + round(it.s.anchors.head?.[1] ?? -8) - 4, t, (a.upAt ?? Infinity) - (sim.tick || 0) < 240 ? WARY : CALM.sleep[0]); continue; }
       // the mark over their head
       const m = this.minds.get(a.id) || { hot: 0, t: 0 }, hunting = a.mood === 'hunting' || a.pose === 'strike' || a.pose === 'windup'; if (hunting !== m.hot) { m.hot = hunting; m.t = t; } this.minds.set(a.id, m); const pop = still ? 0 : max(0, 0.22 - (t - m.t)) * 40, y = top - (b ? b.h + 12 : 0) - pop;
-      if (hunting) { if (!b || t - m.t < 0.7) minds.push([icon('hey', t - m.t < 0.12 ? '#ffffff' : HOT), sx, y, m, 2]); }
+      if (a.open > (sim.tick || 0) || a.pose === 'stunned' || a.pose === 'down') { for (let i = 0; i < 3; i++) { const k = t * 5 + (i * PI * 2) / 3; this.stamp(g, icon('star', '#ffe08c'), sx + round(cos(k) * 9), top + 3 + round(sin(k) * 3)); } }
+      else if (hunting) { if (!b || t - m.t < 0.7) minds.push([icon('hey', t - m.t < 0.12 ? '#ffffff' : HOT), sx, y, m, 2]); }
       else if (a.awareness > 0.03) minds.push([icon('ask', a.awareness > 0.66 ? HOT : a.awareness > 0.33 ? WARY : NOTICE, { fill: round(max(0.1, a.awareness) * 10) / 10 }), sx, y, m, 1 + a.awareness]);
       else if (!b && (a.mood === 'wary' || a.mood === 'alarmed') && a.kind !== 'hound') minds.push([icon('ask', WARY), sx, y + (still ? 0 : round(sin(t * 5 + a.id) * 0.8)), m, 0]);
       else if (!b && a.mode === 'sleep') { if (a.pose === 'sit') this.snore(g, sx + round(it.s.anchors.head?.[0] || 0), top, t, CALM.sleep[0]); }
       else if (!b && a.kind === 'cleaner' && a.pose === 'walk' && !still) { const k = (t * 0.45 + a.id * 0.3) % 2; if (k < 1) { g.globalAlpha = k > 0.75 ? 0.5 : 1; this.stamp(g, icon('note', '#ffe08c'), sx + 7 + round(sin(k * 8) * 2), top - round(k * 9)); g.globalAlpha = 1; } }
-      else if (!b && a.pose === 'stunned') for (let i = 0; i < 3; i++) { const k = t * 4 + (i * PI * 2) / 3; this.stamp(g, icon('star', '#ffe08c'), sx + round(cos(k) * 9), top + 3 + round(sin(k) * 3)); }
     }
     // what matters most finds its place first: the key to press, the loudest and nearest voices, marks, then the rest
     minds.sort((a, b) => b[4] - a[4]); const mark = ([v, x, y, m]) => { const q = this.place({ x: round(x - v.w / 2), y: max(box.t, round(y - v.h)), w: v.w, h: v.h }, m, 9, 3); if (q) g.drawImage(this.pic(v), q.x, q.y); }; for (const q of minds) if (q[4] > 1.3) mark(q);

@@ -58,6 +58,7 @@ export function move(sim, a) {
       if (fast) { dir = atan2(ty, tx); const off = Math.abs(wrap(dir - a.facing)); if (off > 1) { const q = Math.max(0.3, 1.45 - off * 0.45); tx *= q; ty *= q; } } // nobody runs backwards: round first, then off
     }
   }
+  if (a.mire < 1) { tx *= a.mire; ty *= a.mire; } // smoke in the eyes, glue on the boots
   if (a.giveX || a.giveY) { if (k < 1) { tx += a.giveX; ty += a.giveY; } a.giveX = a.giveY = 0; } // a blow under way makes room for nobody
   let ax = (tx - a.vx) * k, ay = (ty - a.vy) * k; const pull = ax * ax + ay * ay; if (pull > most * most) { const q = most / Math.sqrt(pull); ax *= q; ay *= q; } a.vx += ax; a.vy += ay;
   if (a.frozen > 0) a.frozen--;
@@ -96,7 +97,7 @@ function sidestep(sim, a, ux, uy) {
 // Nobody walks through anybody. People on their rounds give way; people on the
 // hunt keep an arm's length by running a little to the side, and one who has lost
 // their feet takes whoever is in the way with them.
-const HUNTING = { pursue: 1, strike: 1, chase: 1, reel: 1, respond: 1 };
+const HUNTING = { pursue: 1, strike: 1, chase: 1, reel: 1, respond: 1, sidestep: 1, arm: 1 };
 export function mingle(sim) {
   const n = sim.actors.length;
   for (let i = 0; i < n; i++) { const a = sim.actors[i]; if (a.gone || a.down) continue; const ha = HUNTING[a.mode] === 1;

@@ -4,7 +4,7 @@ import { INK, clockText, ease, sentence, sentenceWidth } from './ui.js';
 import { textWidth } from './font.js';
 
 const ALARM = ['', 'They are looking around', 'They know someone is here', 'Full alarm'];
-const CLOSE = { behind: 'Right behind their back.', locker: 'They walked right past you.', dodge: 'Slipped it.', burst: 'Out from under them.', slip: 'Straight through it. You get your breath back.' };
+const CLOSE = { behind: 'Right behind their back.', locker: 'They walked right past you.', dodge: 'Slipped it.', burst: 'Out from under them.', slip: 'Straight through it. You get your breath back.', parry: 'Met it on the way in! They are wide open.', trip: 'Straight into the glue.' };
 const ALARM_INK = [INK.dim, INK.gold, INK.coral, INK.violet];
 
 // Short news lines, one at a time, newest wins ties.
@@ -31,6 +31,7 @@ export class News {
       else if (e.type === 'door_locked') this.say(h.keys < h.keysNeeded ? 'The vault wants every key.' : 'Sealed by the alarm. Force it or go round.', INK.gold);
       else if (e.type === 'spot') this.say('Seen! Break away and hide.', INK.coral, 3);
       else if (e.type === 'hit' && e.text === 'dart') this.say('Stunned! Your legs are slow for a moment.', INK.sky, 3);
+      else if ((e.type === 'arm' && e.id < 0) || e.type === 'snap' || e.type === 'fetch') this.say(`${e.text}.`, e.type === 'arm' ? INK.mint : INK.soft);
       else if (e.type === 'near_miss') { const text = CLOSE[e.text] || 'That was close.'; this.say(text, INK.sky); if (this.now?.text === text) this.now.close = true; }
     }
   }
@@ -52,15 +53,19 @@ const LESSONS = [
   { id: 'crowd', calm: true, when: (c) => c.h.crowd, done: () => false, say: ['Walk calmly among the staff and you blend in'] },
   { id: 'throw', calm: true, when: (c) => c.near < 260 && c.h.tools.some((t) => t.count > 0), done: (c) => c.threw, say: [{ key: 'tool' }, ' throws a coin. People go and look.'] },
   { id: 'dash', when: (c) => c.swing, done: (c) => c.dashed, say: [{ key: 'dash' }, ' just before it lands and you slip right through'] },
+  { id: 'shove', when: (c) => c.open, done: (c) => c.struck, say: ['They are off balance: ', { key: 'strike' }, ' puts them on the floor'] },
+  { id: 'weapon', when: (c) => c.h.hands?.max > 0, done: () => false, say: [{ key: 'strike' }, ' uses it. It is loud, and it does not last.'] },
+  { id: 'smoke', when: (c) => c.busy && c.h.tools.some((t) => t.icon === 'smoke' && t.count), done: (c) => c.smoked, say: [{ key: 'nextTool' }, ' for smoke, ', { key: 'tool' }, ' to drop it as you run'] },
   { id: 'map', calm: true, when: (c) => c.dist > 700, done: (c) => c.mapped, say: [{ key: 'map' }, ' for the floor plan'] },
 ];
 const HUNTING = new Set(['pursue', 'strike', 'chase']);
 export class Coach {
   constructor(store) { this.store = store; this.reset(); }
-  reset() { this.now = null; this.t = 0; this.rest = 0.6; this.c = { patched: false, sneaked: 0, threw: false, dashed: false, mapped: false }; }
+  reset() { this.now = null; this.t = 0; this.rest = 0.6; this.c = { patched: false, sneaked: 0, threw: false, dashed: false, mapped: false, struck: false, smoked: false }; }
   update(dt, run, h, input) {
     const { sim } = run, p = sim.player, c = this.c;
-    c.h = h; c.dist = run.stats.dist; if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true;
+    c.h = h; c.dist = run.stats.dist; if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true; if (input.strike) c.struck = true; if (input.tool === 'smoke' || input.tool === 'glue') c.smoked = true;
+    c.open = sim.actors.some((a) => a.open > sim.tick + 12 && !(a.floor > sim.tick) && !a.down && Math.hypot(a.x - p.x, a.y - p.y) < 90);
     c.near = Infinity; c.swing = sim.actors.some((a) => a.attack && a.attackIn > 0 && Math.hypot(a.x - p.x, a.y - p.y) < a.attackReach); for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true;
     c.hide = run.sim.hides.some((q) => !(q.blown > run.sim.tick) && Math.hypot(q.x - p.x, q.y - p.y) < 110);
     c.busy = c.swing || h.watched || sim.actors.some((a) => !a.down && !a.gone && HUNTING.has(a.mode));
@@ -83,6 +88,8 @@ export class Coach {
 
 const goalText = (h) => (h.prize ? 'Get out' : h.keys < h.keysNeeded ? (h.keysNeeded === 1 ? 'Find the key' : `Find the keys  ${h.keys}/${h.keysNeeded}`) : 'Open the vault');
 const chip = (ui, x, y, w, h = 15) => ui.box(x, y, w, h, INK.night, { alpha: 0.72 });
+
+const pips = (ui, x, y, w, g) => { if (!g.max) return; const n = Math.floor((w + 1) / g.max) - 1; for (let i = 0; i < g.max; i++) ui.rect(x + i * (n + 1), y, n, 3, i < g.ammo ? INK.gold : '#2a254f'); };
 
 export function drawHud(ui, h, o) {
   const pad = 7, touch = ui.device === 'touch';
@@ -109,6 +116,8 @@ export function drawHud(ui, h, o) {
       ui.fade(t.count ? 1 : 0.35, () => { ui.icon(t.icon, x + 4, ui.h - pad - 19); ui.text(String(t.count), x + 20, ui.h - pad - 10, { align: 1, color: t.count ? INK.white : INK.dim }); });
     }
   }
+  // What is in your hands, and how much is left of it.
+  if (!touch) { const x = ui.w - pad - 25 * h.tools.length - 34, y = ui.h - pad - 23, g = h.hands; ui.box(x, y, 28, 23, g.max ? INK.raised : INK.night, { edge: g.max ? INK.gold : '', alpha: 0.85 }); ui.icon(g.icon, x + 9, y + (g.max ? 3 : 7)); pips(ui, x + 4, y + 16, 20, g); }
   // Sleep patches: used by hand, so counted apart.
   if (h.patches) { const y = touch ? hy + 26 : ui.h - pad - 15, x = touch ? pad : hx + bw + 4; chip(ui, x, y, 26); ui.icon('patch', x + 3, y + 3); ui.text(String(h.patches), x + 21, y + 4, { align: 1, color: INK.soft }); }
   // What the hands can do is written on the thing itself; only the shove is said here.
@@ -143,7 +152,8 @@ export function drawTouch(ui, h, o, input) {
   round('t-dash', 'dash', bx, by, R + 2, 'bolt', 'Dash', false);
   round('t-use', 'interact', bx - 48, by + 6, R - 2, 'hand', 'Use', Boolean(h.prompt));
   round('t-sneak', 'sneak', bx + 4, by - 48, R - 3, 'eye', 'Sneak', input.sneaking);
-  const t = h.tools[o.tool]; if (t) { round('t-tool', 'tool', bx - 42, by - 38, R - 3, t.icon, `x${t.count}`, false); if (h.tools.length > 1) round('t-next', 'nextTool', bx - 82, by - 20, 12, h.tools[(o.tool + 1) % h.tools.length].icon, '', false); }
+  round('t-hit', 'strike', bx - 43, by - 40, R - 1, h.hands.icon, h.hands.max ? `x${h.hands.ammo}` : 'Shove', h.hands.max > 0);
+  const t = h.tools[o.tool]; if (t) { round('t-tool', 'tool', bx - 34, by - 82, R - 3, t.icon, `x${t.count}`, false); let n = o.tool; for (let i = 0; i < h.tools.length; i++) { n = (n + 1) % h.tools.length; if (h.tools[n].count) break; } if (n !== o.tool) round('t-next', 'nextTool', bx - 74, by - 76, 13, h.tools[n].icon, '', false); }
   corner(ui);
   // The stick shows where the thumb came down, or where it could.
   const k = o.px, live = touch.id !== null, cx = live ? touch.ox * k : 42, cy = live ? touch.oy * k : ui.h - 44, a = live ? 0.7 : 0.35, r = 24;

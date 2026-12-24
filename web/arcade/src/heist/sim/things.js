@@ -5,12 +5,13 @@ import { blockDoor, secs, setLamp } from './building.js';
 import { comeTo, enter, hold } from './mind.js';
 import { release } from './people.js';
 import { zap } from './runner.js';
+import { WEAPON, burst, makeArms, stepArms } from './arms.js';
 import { Exact } from '../level/exact.js';
 
 const { atan2, cos, hypot, sin } = Exact;
 
 export function makeThings(sim) {
-  const { level, world } = sim; sim.things = []; sim.nextThing = 0; sim.evidence = []; sim.nextEvidence = 0; sim.scent = []; sim.scentAt = 0; sim.shots = []; sim.nextShot = 0;
+  const { level, world } = sim; sim.things = []; sim.nextThing = 0; sim.evidence = []; sim.nextEvidence = 0; sim.scent = []; sim.scentAt = 0; sim.shots = []; sim.nextShot = 0; makeArms(sim);
   sim.hides = level.props.filter((p) => p.hide).map((p, id) => {
     // Where you stand to open it.
     const c = cos(p.angle), s = sin(p.angle); let best = null, bd = Infinity;
@@ -43,13 +44,15 @@ function stepShots(sim) {
   }
 }
 export function stepThings(sim) {
-  if (sim.shots.length) stepShots(sim); const p = sim.player;
+  if (sim.shots.length) stepShots(sim); stepArms(sim); const p = sim.player;
   for (let i = sim.things.length - 1; i >= 0; i--) {
     const t = sim.things[i];
     if (t.state === 'air') {
       t.t++; const u = t.t / t.n; t.x = t.x0 + (t.x1 - t.x0) * u; t.y = t.y0 + (t.y1 - t.y0) * u; t.z = 4 * u * (1 - u) * (14 + t.n * 0.5); if (t.t < t.n) continue;
       t.z = 0; sim.world.resolve(t.x, t.y, 4, sim.shut, sim.pane); t.x = sim.world.px; t.y = sim.world.py;
-      if (t.kind === 'coin') { t.state = 'down'; t.until = sim.tick + 40; sim.emit('clink', t.x, t.y, t.id, 0.65); sim.noise(t.x, t.y, NOISE.coin, 'clink'); addEvidence(sim, 'coin', t.id, t.x, t.y, 0.15); }
+      if (t.kind === 'smoke' || t.kind === 'glue') { sim.things.splice(i, 1); burst(sim, t); }
+      else if (WEAPON[t.kind]) { t.state = 'down'; sim.emit('clink', t.x, t.y, t.id, 0.3); }
+      else if (t.kind === 'coin') { t.state = 'down'; t.until = sim.tick + 40; sim.emit('clink', t.x, t.y, t.id, 0.65); sim.noise(t.x, t.y, NOISE.coin, 'clink'); addEvidence(sim, 'coin', t.id, t.x, t.y, 0.15); }
       else { t.state = 'wait'; t.next = sim.tick + secs(3.5); sim.emit('clink', t.x, t.y, t.id, 0.12); }
     } else if (t.kind === 'ringer') {
       if (t.state === 'wait' && sim.tick >= t.next) { t.state = 'ring'; t.until = sim.tick + secs(8); }
