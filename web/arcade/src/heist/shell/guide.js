@@ -58,7 +58,7 @@ export class Guide {
     if (now % EVERY) return; this.eyes = []; let after = null, seen = false;
     for (const a of sim.actors) {
       if (a.gone || a.down || a.mode === 'sleep' || a.floor > now) continue; seen ||= a.sees && a.awareness >= 1; if (AFTER.test(a.mode) && (!after || a.seenT > after.seenT)) after = a; const d = Math.hypot(a.x - p.x, a.y - p.y); if (d > 470) continue;
-      if (plain(a)) this.eyes.push({ x: a.x, y: a.y, a: a.facing + (a.glance || 0), half: sim.T.cone + 0.15, far: sim.T.range * a.sharp * 0.85 }); else if (!STAFF.test(a.kind) && d < 250 && now % 96 === 0 && a.vx * a.vx + a.vy * a.vy < 100) { step(a, 1); step(a, -1); }
+      if (plain(a)) { this.prints = this.prints.filter((q) => q.id !== a.id); this.eyes.push({ x: a.x, y: a.y, a: a.facing + (a.glance || 0), half: sim.T.cone + 0.15, far: sim.T.range * a.sharp * 0.85 }); } else if (!STAFF.test(a.kind) && d < 250 && now % 96 === 0 && a.vx * a.vx + a.vy * a.vy < 100) { step(a, 1); step(a, -1); }
     }
     // Lost you: where they think you are, until they give up or see you again.
     this.ghost = after && !seen && now - sim.seenAt > 40 && now - sim.seenAt < 1500 && Math.hypot(after.fx - p.x, after.fy - p.y) > 60 ? { x: after.fx, y: after.fy } : null;

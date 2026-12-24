@@ -49,6 +49,7 @@ test('marks somebody is looking at turn red, and those behind a wall are heard i
   a.facing += Math.PI; look(); assert.equal(guide.watched(...mid), false, 'behind their back'); assert.equal(guide.red, false); assert.equal(guide.prints.length, 0, 'in plain sight needs no footprints');
   let wall = null; for (let i = 0; i < 48 && !wall; i++) for (const d of [120, 180, 240]) { const x = p.x + Math.cos(i * 0.131) * d, y = p.y + Math.sin(i * 0.131) * d; if (!r.clear(p.x, p.y, x, y, sim.shut)) wall = { x, y }; } Object.assign(a, wall);
   look(); assert.equal(guide.watched(...mid), false, 'through a wall'); guide.listen([{ type: 'step', id: a.id }]); assert.equal(guide.prints.at(-1).id, a.id); const n = guide.prints.length; assert.ok(n > 0);
+  Object.assign(a, spot); look(); assert.equal(guide.prints.length, 0, 'come into sight'); Object.assign(a, wall); guide.listen([{ type: 'step', id: a.id }]); assert.equal(guide.prints.length, 1);
   a.x += 4000; for (let i = 0; i < 40; i++) look(); assert.equal(guide.prints.length, 0, 'they fade'); guide.listen([{ type: 'step', id: a.id }]); assert.equal(guide.prints.length, 0, 'out of earshot');
 });
 test('once they lose you it shows where they think you are, and only then', () => {
