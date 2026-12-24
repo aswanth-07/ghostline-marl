@@ -74,7 +74,7 @@ export class Senses extends Perception {
   look() {
     const { sim } = this, p = sim.player, x = V.eyeX(sim), y = V.eyeY(sim); this.blind = V.inDuct(sim); this.told = true; this.seen.clear(); this.camSeen.clear();
     if (!this.more) this.stepX = this.stepY = 0; this.stepX += p.x - this.lastX; this.stepY += p.y - this.lastY; this.lastX = p.x; this.lastY = p.y; if (this.blind) return;
-    for (const a of sim.actors) { if (V.isAway(a) || !this.sees(x, y, a.x, a.y)) continue; this.seen.set(a.id, { a, x: a.x, y: a.y, f: V.lookOf(a), m: V.moodOf(a), b: V.blowOf(a), in: V.blowIn(a), r: V.blowReach(a), age: 0 }); }
+    for (const a of sim.actors) { if (V.isAway(a) || !this.sees(x, y, a.x, a.y)) continue; this.seen.set(a.id, { a, x: a.x, y: a.y, f: V.lookOf(a), m: V.floored(sim, a) ? 3 : V.moodOf(a), b: V.blowOf(a), in: V.blowIn(a), r: V.blowReach(a), age: 0 }); }
     for (const c of sim.cameras) if (this.shows(x, y, c.x, c.y)) this.camSeen.set(c.id, c);
   }
   // Is there anything to react to? Someone or something in sight that was not there a moment ago, a sound, a wall in the way.

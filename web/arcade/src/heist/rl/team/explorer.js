@@ -10,12 +10,13 @@ const F = Object.fromEntries(SENSES.map((l) => [l.name, l])), CELL = 10, SIDE = 
 const S = { sx: senseSlot('self', 'steps taken x'), hidden: senseSlot('self', 'hidden'), down: senseSlot('hands', 'button still down'), haul: senseSlot('self', 'dragging someone'), duct: senseSlot('self', 'crawling through a duct'), vx: senseSlot('self', 'velocity x'), reel: senseSlot('self', 'reeling from a hit'), dash: senseSlot('self', 'can dash'),
   take: senseSlot('hands', 'interact would: take'), vault: senseSlot('hands', 'interact would: vault'), pick: senseSlot('hands', 'interact would: pick lock'), door: senseSlot('hands', 'interact would: door'), prize: senseSlot('night', 'the prize is in my bag'), keys: senseSlot('night', 'keys in my pocket /4'), danger: F.danger.at, blow: F.blows.at };
 const UNSEEN = 0, FLOOR = 1, SOLID = 2;
+const KEEP = 0.82; // it keeps its heading for as long as that is less than 35 degrees off
 const toward = (x, y) => { let best = 0, bd = -Infinity; for (let m = 1; m < 9; m++) { const d = MOVES[m][0] * x + MOVES[m][1] * y; if (d > bd) { bd = d; best = m; } } return best; };
 
 export function explorer(bold = false) {
   return (seed, o) => {
     const R = rng((seed ^ 0xe791) >>> 0), paper = new Uint8Array(SIDE * SIDE), tries = new Uint8Array(SIDE * SIDE), from = new Int32Array(SIDE * SIDE), queue = new Int32Array(SIDE * SIDE), things = [];
-    let x = 0, y = 0, path = [], again = 0, push = 0, slip = 0, way = 0, wait = 0, found = 0, gate = null;
+    let x = 0, y = 0, goal = -1, path = [], again = 0, push = 0, slip = 0, way = 0, wait = 0, found = 0, gate = null;
     const at = (u, v) => { const i = Math.floor(u / CELL) + HALF, j = Math.floor(v / CELL) + HALF; return i < 1 || j < 1 || i >= SIDE - 1 || j >= SIDE - 1 ? -1 : j * SIDE + i; };
     const mark = (u, v, what) => { const c = at(u, v); if (c >= 0 && (what !== FLOOR || paper[c] !== SOLID)) paper[c] = what; };
     const sketch = () => {
@@ -48,11 +49,19 @@ export function explorer(bold = false) {
       return null;
     };
     const edge = (c) => { let open = 0; for (const n of [c - 1, c + 1, c - SIDE, c + SIDE]) if (paper[n] === UNSEEN) open++; if (!open) return false; let u = 0; for (let j = -2; j < 3; j++) for (let i = -2; i < 3; i++) if (paper[c + j * SIDE + i] === UNSEEN) u++; return u >= 8 && c !== at(x, y); };
+    // may it walk straight from here for so far that way? with elbow room on both sides
+    const clear = (dx, dy, far) => {
+      for (let r = 6; r <= far; r += 5) for (const side of [-6, 0, 6]) { const c = at(x + dx * r - dy * side, y + dy * r + dx * side); if (c < 0 || paper[c] === SOLID || tries[c] > 1 || (!side && paper[c] !== FLOOR)) return false; }
+      return true;
+    };
     const plan = () => {
       const prize = o[S.prize] > 0, want = things.filter((q) => (prize ? q.kind === 2 : q.kind === 0 || (q.kind === 1 && !q.shut)));
       const close = new Set(); for (const q of want) for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const c = at(q.x + i * CELL, q.y + j * CELL); if (c >= 0) close.add(c); }
       found = things.length; if (close.size) { const steps = search((c) => close.has(c)) || search((c) => close.has(c), true); if (steps) return steps; }
-      return search(edge) || search(edge, true);
+      const near = search(edge) || search(edge, true); if (!near) return null;
+      // it does not turn round for something new that is hardly nearer than where it was going
+      if (goal >= 0 && near[near.length - 1] !== goal && edge(goal)) { const on = search((c) => c === goal); if (on && on.length < near.length * 1.5 + 8) return on; }
+      goal = near[near.length - 1]; return near;
     };
     // `did`: the move that was really made since the last call, for when it only says what it would do and somebody else plays
     return (did = way) => {
@@ -69,8 +78,10 @@ export function explorer(bold = false) {
       if (again-- <= 0 || !path.length || things.length !== found || paper[path[0]] === SOLID || paper[path[Math.min(3, path.length - 1)]] === SOLID) { path = plan() || []; again = 30; }
       if (!path.length) { way = 1 + R.int(8); slip = 5; tries.fill(0); return [way, 0, 0]; }
       // aim for a square a little way down the path
-      const here = at(x, y); let i = path.indexOf(here); if (i >= 0) path.splice(0, i + 1); if (!path.length) { again = 0; way = 0; return [0, 0, 0]; }
-      const c = path[Math.min(1, path.length - 1)], u = ((c % SIDE) - HALF + 0.5) * CELL - x, v = (((c / SIDE) | 0) - HALF + 0.5) * CELL - y; way = toward(u, v);
+      const here = at(x, y); let i = path.indexOf(here); if (i >= 0) path.splice(0, i + 1); if (!path.length) { path = plan() || []; again = 30; if (!path.length) { way = 0; return [0, 0, 0]; } }
+      // straight on to the furthest square of the path it can walk to in one line, and no new heading before it needs one
+      let u = 0, v = 0; for (let k = Math.min(14, path.length - 1); k >= 0; k -= k > 4 ? 3 : 1) { u = ((path[k] % SIDE) - HALF + 0.5) * CELL - x; v = (((path[k] / SIDE) | 0) - HALF + 0.5) * CELL - y; const d = Exact.hypot(u, v) || 1; if (k <= Math.min(2, path.length - 1) || clear(u / d, v / d, d)) break; }
+      const d = Exact.hypot(u, v) || 1, m = MOVES[way]; if (!way || (m[0] * u + m[1] * v) / d < KEEP || !clear(m[0], m[1], Math.min(d, 26))) way = toward(u, v);
       if (!bold && o[S.danger + way] > 0.25 && wait < 40) { wait++; way = 0; return [0, 0, 0]; } wait = Math.max(0, wait - 0.25);
       return [way, bold && o[S.dash] ? 2 : 0, 0];
     };

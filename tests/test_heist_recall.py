@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 
 import numpy as np
@@ -12,6 +13,7 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node plays
 
 from ghostline.heist.team import bridge  # noqa: E402
 from ghostline.heist.team.recall import PAGES, Player, Runner  # noqa: E402
+from ghostline.heist.team.school import Config, School  # noqa: E402
 
 N = 12
 
@@ -92,3 +94,23 @@ def test_a_page_is_where_the_steps_say(nights):
             way = rng.integers(1, 9, N)
         nights.send_step(np.stack([way, np.zeros(N, int), np.zeros(N, int)], 1).astype(np.uint8), np.zeros(N, np.uint8))
         nights.receive()
+
+
+def test_a_night_the_tutor_leads_teaches_by_example_only(tmp_path):
+    school = School(Config(out=str(tmp_path), envs=4, workers=1, ranks=1, fast=False, horizon=48, batch=4, tutor="explorer", led=1.0, tutor_for=1e4))
+    try:
+        first = school.play()
+        told = (first["advice"] < 255).all(-1)
+        assert bool(told.any()) and not bool(first["own"].any())  # every night is led while the tutor is whole
+        assert torch.equal(first["pads"][told], first["advice"][told])
+        before = [p.clone() for p in school.judge.parameters()]
+        log = school.learn(first)
+        assert log["off_the_tutor"] > 0 and log["away"] == 0
+        assert not any(bool((a - b).abs().max() > 1e-3) for a, b in zip(before, school.judge.parameters()))  # the judge has nothing to go by
+        school.played = 10_000  # the tutor has gone
+        assert school._lead() == 0 and school.learn(first)["tutor_worth"] == 0
+        assert not any(n["led"] for n in school.lessons.deal(0, 20, school._lead()))
+        school.save(0)
+        assert json.loads(str(np.load(tmp_path / "runner.npz")["meta"]))["tutor"] == "explorer"  # and the file says it had one
+    finally:
+        school.close()

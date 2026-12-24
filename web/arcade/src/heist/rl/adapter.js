@@ -17,7 +17,7 @@ export const ACCESS = Object.freeze(['public', 'staff', 'secure']);
 export const PLAYER = -1; // the runner's id on events
 
 export const kindOf = (a) => KIND_OF[a.kind] ?? 0;
-export const moodOf = (a) => (a.down || a.floor > 0 ? 3 : (MOOD_OF[a.mood] ?? 0));
+export const moodOf = (a) => (a.down ? 3 : (MOOD_OF[a.mood] ?? 0));
 export const isMute = (a) => (a.mute ? 1 : 0); // the runner has their radio
 export const isThreat = (a) => a.kind !== 'worker' && a.kind !== 'cleaner';
 export const isAway = (a) => a.gone || a.hide >= 0; // left the building, or tucked away in a locker
