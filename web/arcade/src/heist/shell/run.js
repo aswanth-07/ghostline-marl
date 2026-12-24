@@ -3,6 +3,7 @@
 import { DT, NO_INPUT, inLoop } from '../contract.js';
 import { BlendedView, FixedLoop } from './loop.js';
 import { isTaken, makeLevel, makeSim, roomAt, toSim } from './parts.js';
+import { Guide } from './guide.js';
 import { Plan } from './plan.js';
 
 const MARK = { key: 'key', vault_open: 'vault', spot: 'eye', camera_lock: 'eye', hit: 'heart', loot: 'loot' };
@@ -12,7 +13,7 @@ export class Run {
     this.level = level || makeLevel(seed, difficulty);
     this.sim = makeSim(this.level, { difficulty, seed });
     this.view = new BlendedView(this.sim); this.loop = new FixedLoop(); this.plan = new Plan(this.level);
-    this.driver = driver; if (driver) driver.reset(this.sim, this.level);
+    this.guide = new Guide(); this.guide.reset(this.sim); this.driver = driver; if (driver) driver.reset(this.sim, this.level);
     this.path = [this.sim.player.x, this.sim.player.y]; this.marks = []; this.n = 0; this.helped = Boolean(driver);
     this.stats = { spotted: 0, hits: 0, alarm: 0, dist: 0, hidden: 0 };
     this.shown = this.view.at(1); this.last = NO_INPUT;
@@ -24,6 +25,7 @@ export class Run {
     this.last = this.driver ? this.driver.act(sim) : input;
     this.view.remember(); sim.step(this.driver ? this.last : toSim(sim, this.last)); // an agent's input is the game's own
     this.driver?.after(sim);
+    if (!this.driver) this.guide.tick(sim.events); // for a person's eyes only: an agent finds its own way
     stats.dist += Math.hypot(p.x - x, p.y - y); if (p.hidden) stats.hidden += DT;
     if (sim.alarm.phase > stats.alarm) stats.alarm = sim.alarm.phase;
     if (++this.n % 12 === 0 && Math.hypot(p.x - this.path.at(-2), p.y - this.path.at(-1)) > 6) this.path.push(p.x, p.y);

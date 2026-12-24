@@ -71,13 +71,14 @@ function pause(ui, app) {
 }
 
 function settings(ui, app) {
-  const s = app.store, b = sheet(ui, 'Settings', 268, 226, app), { x, w } = b; let { y } = b; const pct = (v) => `${Math.round(v * 100)}%`;
+  const s = app.store, b = sheet(ui, 'Settings', 268, 245, app), { x, w } = b; let { y } = b; const pct = (v) => `${Math.round(v * 100)}%`;
   ui.toggle('set-sound', 'Sound', x, y, w, s.get('sound')); y += 19;
   ui.range('set-sfx', 'Effects', x, y, w, s.get('sfx'), { text: pct(s.get('sfx')) }); y += 19;
   ui.range('set-music', 'Music', x, y, w, s.get('music'), { text: pct(s.get('music')) }); y += 24;
   ui.toggle('set-shake', 'Screen shake', x, y, w, s.get('shake')); y += 19;
   ui.toggle('set-reducedMotion', 'Less motion', x, y, w, s.get('reducedMotion')); y += 19;
   ui.toggle('set-sneakToggle', 'Tap to sneak, not hold', x, y, w, s.get('sneakToggle')); y += 19;
+  ui.toggle('set-trail', 'Show the way on the floor', x, y, w, s.get('trail')); y += 19;
   ui.toggle('set-hints', 'Show tips again', x, y, w, Object.keys(s.get('hints')).length === 0);
   ui.button('controls', 'Controls', x, b.bottom - 21, 84, { h: 21 }); ui.button('back', 'Done', x + 90, b.bottom - 21, w - 90, { kind: 'main', h: 21, hint: 'Esc' });
 }
@@ -143,7 +144,7 @@ export function mapScreen(ui, app) {
   ui.fade(k, () => {
     ui.rect(0, 0, ui.w, ui.h, INK.night, 0.55); ui.panel(m, y, w, h, 0.95); ui.text(run.level.name, m + 9, y + 8); ui.text(missionCode(app.mission), m + w - 9, y + 8, { align: 1, color: INK.dim });
     const c = ui.ctx; c.save(); c.beginPath(); c.rect(m + 9, y + 22, iw, ih + 4); c.clip();
-    run.plan.draw(ui, m + 9 + slide, y + 22, pw, ih + 2, { sim: run.sim, me, names: pw > 280 }); c.restore();
+    run.plan.draw(ui, m + 9 + slide, y + 22, pw, ih + 2, { sim: run.sim, me, names: pw > 280, next: app.watching ? null : run.guide.next }); c.restore();
   });
 }
 export const SCREENS = { title, pause, settings, controls, code, results };

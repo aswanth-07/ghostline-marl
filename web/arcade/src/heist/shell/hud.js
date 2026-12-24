@@ -17,12 +17,14 @@ export class News {
     if (!this.now || weight > this.now.weight) { this.now = n; this.spoken = text; } else if (this.next.length < 2) this.next.push(n);
   }
   update(dt) { if (this.now && (this.now.t += dt) > (this.next.length ? 1.5 : 2.6)) { this.now = this.next.shift() || null; if (this.now) this.spoken = this.now.text; } }
-  read(events, h) {
+  // `guide` knows where to go next: news of a goal says where it is.
+  read(events, h, guide = null) {
+    const next = guide?.next, where = next?.room ? `: ${next.room}.` : '.';
     if (h.called && !this.called) this.say('The vault is calling for help! Hurry.', INK.coral, 4); this.called = h.called;
     if (this.now?.close && this.now.t < 0.4 && events.some((e) => e.type === 'hit')) this.now = null; // not so close after all
     for (const e of events) {
-      if (e.type === 'key') { const left = h.keysNeeded - h.keys; this.say(left > 0 ? `Key taken. ${left} to go.` : 'That was the last key. The vault will open.', INK.gold, 2); }
-      else if (e.type === 'vault_open') this.say('You have it. Now get out.', INK.mint, 4);
+      if (e.type === 'key') { const left = h.keysNeeded - h.keys; this.say(left > 0 ? `Key taken, ${left} to go. Next${where}` : `Last key! Now the vault${where}`, INK.gold, 3); }
+      else if (e.type === 'vault_open') this.say(`You have it! Way out${where}`, INK.mint, 4);
       else if (e.type === 'loot') this.say(e.text || 'Nice find.', '#ff8fd2');
       else if (e.type === 'alarm_up') this.say(ALARM[h.alarm] || 'Something is up', ALARM_INK[h.alarm], 3);
       else if (e.type === 'alarm_down' && h.alarm === 0) this.say('They calmed down.', INK.soft);
@@ -34,10 +36,12 @@ export class News {
       else if ((e.type === 'arm' && e.id < 0) || e.type === 'snap' || e.type === 'fetch') this.say(`${e.text}.`, e.type === 'arm' ? INK.mint : INK.soft);
       else if (e.type === 'near_miss') { const text = CLOSE[e.text] || 'That was close.'; this.say(text, INK.sky); if (this.now?.text === text) this.now.close = true; }
     }
+    if (guide) for (const text of guide.news.splice(0)) this.say(text, INK.gold, 2);
   }
-  draw(ui, y) {
+  // It steps down a line rather than lie over the goal in the corner, which ends at `left`.
+  draw(ui, y, left = 0) {
     const n = this.now; if (!n) return;
-    const a = Math.min(1, n.t * 7, Math.max(0, (this.next.length ? 1.5 : 2.6) - n.t) * 5), w = Math.min(ui.w - 12, textWidth(n.text) + 22), x = Math.round((ui.w - w) / 2), dy = ui.still ? 0 : Math.round((1 - ease(n.t * 5)) * -8);
+    const a = Math.min(1, n.t * 7, Math.max(0, (this.next.length ? 1.5 : 2.6) - n.t) * 5), w = Math.min(ui.w - 12, textWidth(n.text) + 22), x = Math.round((ui.w - w) / 2), dy = ui.still ? 0 : Math.round((1 - ease(n.t * 5)) * -8); if (x < left + 4 && y < 24) y = 25;
     ui.fade(a, () => { ui.box(x, y + dy, w, 17, INK.night, { edge: n.color, alpha: 0.9 }); ui.rect(x + 5, y + dy + 6, 3, 5, n.color); ui.text(n.text, x + 13, y + dy + 5); });
   }
 }
@@ -45,6 +49,7 @@ export class News {
 // First-time teaching: one line, when it is useful, gone once done. The calm ones step aside while somebody has you, and come back another time.
 const LESSONS = [
   { id: 'move', when: () => true, done: (c) => c.dist > 90, say: [{ key: 'move' }, ' to move'] },
+  { id: 'way', when: (c) => c.trail, done: (c) => c.h.keys > 0, say: ['Follow the marks on the floor to the next thing to do'] },
   { id: 'use', when: (c) => c.h.prompt && ['key', 'loot'].includes(c.h.prompt.kind), done: (c) => c.h.hold > 0.3, say: ['Hold ', { key: 'interact' }, ' to take things'] },
   { id: 'sneak', calm: true, when: (c) => c.near < 230, done: (c) => c.sneaked > 0.8, say: ['Hold ', { key: 'sneak' }, ' to sneak past. Steps carry.'] },
   { id: 'hide', when: (c) => c.hide && c.near < 320, done: (c) => c.h.hidden, say: ['Green outline means you can hide there'] },
@@ -64,7 +69,7 @@ export class Coach {
   reset() { this.now = null; this.t = 0; this.rest = 0.6; this.c = { patched: false, sneaked: 0, threw: false, dashed: false, mapped: false, struck: false, smoked: false }; }
   update(dt, run, h, input) {
     const { sim } = run, p = sim.player, c = this.c;
-    c.h = h; c.dist = run.stats.dist; if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true; if (input.strike) c.struck = true; if (input.tool === 'smoke' || input.tool === 'glue') c.smoked = true;
+    c.h = h; c.dist = run.stats.dist; c.trail = this.store.get?.('trail'); if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true; if (input.strike) c.struck = true; if (input.tool === 'smoke' || input.tool === 'glue') c.smoked = true;
     c.open = sim.actors.some((a) => a.open > sim.tick + 12 && !(a.floor > sim.tick) && !a.down && Math.hypot(a.x - p.x, a.y - p.y) < 90);
     c.near = Infinity; c.swing = sim.actors.some((a) => a.attack && a.attackIn > 0 && Math.hypot(a.x - p.x, a.y - p.y) < a.attackReach); for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true;
     c.hide = run.sim.hides.some((q) => !(q.blown > run.sim.tick) && Math.hypot(q.x - p.x, q.y - p.y) < 110);
@@ -86,7 +91,7 @@ export class Coach {
   }
 }
 
-const goalText = (h) => (h.prize ? 'Get out' : h.keys < h.keysNeeded ? (h.keysNeeded === 1 ? 'Find the key' : `Find the keys  ${h.keys}/${h.keysNeeded}`) : 'Open the vault');
+const goalText = (h) => (h.prize ? 'Get out' : h.keys < h.keysNeeded ? 'Take the key' : 'Open the vault');
 const chip = (ui, x, y, w, h = 15) => ui.box(x, y, w, h, INK.night, { alpha: 0.72 });
 
 const pips = (ui, x, y, w, g) => { if (!g.max) return; const n = Math.floor((w + 1) / g.max) - 1; for (let i = 0; i < g.max; i++) ui.rect(x + i * (n + 1), y, n, 3, i < g.ammo ? INK.gold : '#2a254f'); };
@@ -94,15 +99,19 @@ const pips = (ui, x, y, w, g) => { if (!g.max) return; const n = Math.floor((w +
 export function drawHud(ui, h, o) {
   const pad = 7, touch = ui.device === 'touch';
   // Goal, top left. It hops when it changes.
-  const goal = goalText(h), gw = textWidth(goal) + 23, hop = o.goalT < 0.5 && !ui.still ? Math.round(Math.sin(o.goalT * 6.3) * -3) : 0;
-  chip(ui, pad, pad + hop, gw); ui.icon(h.prize ? 'door' : h.keys < h.keysNeeded ? 'key' : 'vault', pad + 4, pad + 3 + hop); ui.text(goal, pad + 17, pad + 4 + hop, { color: o.goalT < 1.2 ? INK.gold : INK.white });
-  if (h.loot) { chip(ui, pad, pad + 18, 33); ui.icon('loot', pad + 4, pad + 21); ui.text(`${h.loot}/${h.lootAll}`, pad + 16, pad + 22, { color: INK.soft }); }
+  // The thing to do now and where; under it the whole night in small pictures: each key, the vault, the way out.
+  const next = o.next, room = ui.w - pad * 2 - 42 - (touch ? 46 : 0) - 34, place = next && (next.here ? 'right here' : next.room), hop = o.goalT < 0.5 && !ui.still ? Math.round(Math.sin(o.goalT * 6.3) * -3) : 0;
+  const goal = [place && `${goalText(h)}: ${place}`, place, goalText(h)].find((s) => s && textWidth(s) <= room) || goalText(h), far = next && !next.here ? `${next.m} m` : '', fw = far && textWidth(goal) + textWidth(far) + 8 <= room + 8 ? textWidth(far) + 8 : 0, gw = textWidth(goal) + fw + 23;
+  o.goalEnd = pad + gw; chip(ui, pad, pad + hop, gw); ui.icon(h.prize ? 'door' : h.keys < h.keysNeeded ? 'key' : 'vault', pad + 4, pad + 3 + hop); ui.text(goal, pad + 17, pad + 4 + hop, { color: o.goalT < 1.2 ? INK.gold : INK.white }); if (fw) ui.text(far, pad + gw - 5, pad + 4 + hop, { align: 1, color: INK.dim });
+  const steps = [...Array.from({ length: h.keysNeeded }, (_, i) => ['key', i < h.keys, i === h.keys]), ['vault', h.prize, h.keys >= h.keysNeeded && !h.prize], ['door', false, h.prize]], sw = steps.length * 13 + 5; chip(ui, pad, pad + 18, sw);
+  steps.forEach(([name, done, now], i) => { const x = pad + 4 + i * 13; ui.fade(done || now ? 1 : 0.35, () => ui.icon(name, x, pad + 21)); if (done) { ui.rect(x + 5, pad + 28, 2, 2, INK.mint); ui.rect(x + 7, pad + 26, 2, 2, INK.mint); ui.rect(x + 3, pad + 26, 2, 2, INK.mint); } if (now) ui.rect(x, pad + 31, 9, 1, INK.gold); });
+  if (h.loot) { chip(ui, pad + sw + 3, pad + 18, 33); ui.icon('loot', pad + sw + 7, pad + 21); ui.text(`${h.loot}/${h.lootAll}`, pad + sw + 19, pad + 22, { color: INK.soft }); }
   // Time and alarm, top right.
   const low = h.left < 20, time = clockText(h.left), tx = ui.w - pad - (touch ? 46 : 0), tw = 42, beat = low && !ui.still && Math.floor(ui.t * 4) % 2;
   chip(ui, tx - tw, pad, tw); ui.icon('clock', tx - tw + 4, pad + 3); ui.text(time, tx - 5, pad + 4, { align: 1, color: low ? (beat ? INK.white : INK.coral) : INK.white });
   if (h.alarm > 0) { chip(ui, tx - tw, pad + 18, tw, 10); for (let i = 0; i < 3; i++) ui.rect(tx - tw + 4 + i * 12, pad + 21, 10, 4, i < h.alarm ? (h.alarm === 3 && !ui.still && Math.floor(ui.t * 5) % 2 ? INK.white : ALARM_INK[h.alarm]) : '#2a254f'); }
   // Health and breath, bottom left (under the goal on touch).
-  const hx = pad, hy = touch ? pad + (h.loot ? 37 : 19) : ui.h - pad - 23, bw = Math.max(46, h.maxHealth * 11 + 6);
+  const hx = pad, hy = touch ? pad + 37 : ui.h - pad - 23, bw = Math.max(46, h.maxHealth * 11 + 6);
   chip(ui, hx, hy, bw, 23);
   for (let i = 0; i < h.maxHealth; i++) { const shake = o.hurt > 0 && !o.zapped && !ui.still ? Math.round(Math.sin(ui.t * 60 + i) * 1.5) : 0; ui.icon(i < h.health ? 'heart' : 'empty', hx + 4 + i * 11, hy + 3 + shake); }
   if (h.mend > 0.02) ui.rect(hx + 5 + h.health * 11, hy + 12, Math.ceil(8 * h.mend), 1, INK.mint); // the next heart, on its way back

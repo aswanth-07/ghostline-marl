@@ -2,6 +2,7 @@
 import { INK } from './ui.js';
 import { inLoop } from '../contract.js';
 import { textWidth, wrap } from './font.js';
+import { INKS } from './guide.js';
 import { isTaken } from './parts.js';
 
 const FILL = { public: '#3a3768', staff: '#322f5e', secure: '#4a2f5c' };
@@ -46,20 +47,22 @@ export class Plan {
       }
     }
   }
-  // o: { sim, path, marks, reach 0..1 of the path, names }
+  // o: { sim, path, marks, reach 0..1 of the path, names, next: where to go and the way there }
   draw(ui, x, y, w, h, o = {}) {
     const { img, f } = this.base(w, h, ui.scale), c = ui.ctx, l = this.level, at = (px, py) => [x + px * f.k + f.ox, y + py * f.k + f.oy];
     c.drawImage(img, x, y, w, h);
     const dot = (px, py, r, color) => { const [u, v] = at(px, py); ui.rect(u - r - 1, v - r - 1, r * 2 + 2, r * 2 + 2, '#05040e'); ui.rect(u - r, v - r, r * 2, r * 2, color); };
+    const line = (pts, looks) => { for (const [color, width] of looks) { c.strokeStyle = color; c.lineWidth = width; c.lineJoin = 'round'; c.beginPath(); pts.forEach(([u, v], i) => (i ? c.lineTo(u, v) : c.moveTo(u, v))); c.stroke(); } };
     if (o.names) this.names(ui, x, y, f, o);
     if (o.path?.length > 3) {
       const n = Math.floor((o.path.length / 2) * (o.reach ?? 1));
-      for (const [color, width] of [['#05040e', 3], [INK.mint, 1.4]]) { c.strokeStyle = color; c.lineWidth = width; c.lineJoin = 'round'; c.beginPath(); for (let i = 0; i < n; i++) { const [u, v] = at(o.path[i * 2], o.path[i * 2 + 1]); if (i) c.lineTo(u, v); else c.moveTo(u, v); } c.stroke(); }
+      line(Array.from({ length: n }, (_, i) => at(o.path[i * 2], o.path[i * 2 + 1])), [['#05040e', 3], [INK.mint, 1.4]]);
       if (n) dot(o.path[n * 2 - 2], o.path[n * 2 - 1], 2, INK.white);
     }
-    const s = o.sim;
+    const s = o.sim, to = o.next;
+    if (to && o.me) { const pts = [at(o.me.x, o.me.y)]; for (let i = 0; i < to.path.length; i += 2) pts.push(at(to.path[i], to.path[i + 1])); line(pts, [['#05040e', 4], [INKS[to.kind], 1.6]]); const [u, v] = at(to.x, to.y), p = Math.floor(ui.t * 2.5) % 2; ui.rect(u - 8 - p, v - 8 - p, 17 + p * 2, 17 + p * 2, INKS[to.kind], 0.45); }
     if (s) {
-      for (const e of s.exits || l.exits) { const [u, v] = at(e.x, e.y); ui.icon('door', u - 4, v - 5, 1, e.open || !o.path ? '' : '#6e67a6'); }
+      for (const e of s.exits || l.exits) { const [u, v] = at(e.x, e.y); ui.icon('door', u - 4, v - 5, 1, e.open ? '' : '#6e67a6'); }
       for (const q of s.objectives) if (!isTaken(q) && q.kind !== 'loot') { const [u, v] = at(q.x, q.y); ui.icon(q.kind === 'vault' ? 'vault' : 'key', u - 4, v - 4); }
     }
     // A console shows you everyone for a while.

@@ -18,7 +18,7 @@ import { Effects } from './fx.js';
 import { Lights } from './light.js';
 import { Marks } from './marks.js';
 import { Ribbon, SCARF } from './ribbon.js';
-import { Senses } from './senses.js';
+import { floorWay } from './way.js';
 import { Sight } from './sight.js';
 import { Weather } from './weather.js';
 
@@ -37,7 +37,7 @@ export class HeistRenderer {
   constructor({ createCanvas, now, live } = {}) {
     this.live = live ?? typeof requestAnimationFrame === 'function'; this.job = null; this.iris = Infinity; // live: work is spread over frames, behind a dark that opens
     this.make = createCanvas || ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
-    this.now = now || (() => performance.now()); this.actors = new Actors(this.make); this.lights = new Lights(this.make); this.marks = new Marks(this.make); this.senses = new Senses(this.make); this.fx = new Effects(this.lights); this.blows = new Blows(this.make); this.arms = new Arms(this.make); this.cam = new Camera(); this.weather = new Weather(this.make); this.sprites = new Map(); this.time = 0; this.camera = { x: 0, y: 0, zoom: 2 };
+    this.now = now || (() => performance.now()); this.actors = new Actors(this.make); this.lights = new Lights(this.make); this.marks = new Marks(this.make); this.senses = null; this.fx = new Effects(this.lights); this.blows = new Blows(this.make); this.arms = new Arms(this.make); this.cam = new Camera(); this.weather = new Weather(this.make); this.sprites = new Map(); this.time = 0; this.camera = { x: 0, y: 0, zoom: 2 };
   }
   // -------------------------------------------------------------- one building
   // Live, this returns at once and the building is worked out over the next frames; `ready` says when.
@@ -120,7 +120,7 @@ export class HeistRenderer {
     this.base.each(X, Y, w, h, (q) => { if (!q.ground) return; g.drawImage(q.ground, q.x - X, q.y - Y); L.drawImage(this.gather(q), q.x - X, q.y - Y); if (q.lit) K.drawImage(q.lit, q.x - X, q.y - Y); if (q.beat) { q.beat.forEach((c, i) => { if (!c) return; const v = 0.5 + 0.5 * sin(t * 5.6 - i * 1.5708); K.globalAlpha = still ? 0.6 : 0.2 + 0.8 * v * v; K.drawImage(c, q.x - X, q.y - Y); }); K.globalAlpha = 1; } }, force);
     for (const q of this.flat) if (on(q.x, q.y, 120)) { const dx = round(q.x) - q.sprite.ox - X, dy = round(q.y) - q.sprite.oy - Y; g.drawImage(q.sprite.c, dx, dy); K.globalCompositeOperation = 'destination-out'; K.drawImage(q.sprite.m, dx, dy); K.globalCompositeOperation = 'source-over'; if (q.sprite.lit) K.drawImage(q.sprite.lit, dx, dy); }
     for (const q of level(sim, this.level, 'exits')) this.exit(g, L, q, X, Y, on);
-    this.arms.floor(g, K, sim, X, Y, on, t, still); const items = this.stage(sim, on, t), rims = this.rims(sim, p, opts); if (!opts.senses && opts.blows !== false) this.blows.floor(g, K, items, this.walk, this.base, p, X, Y, t, still); g.fillStyle = '#0c0a24';
+    floorWay(g, K, opts.way, p, X, Y, t, still); this.arms.floor(g, K, sim, X, Y, on, t, still); const items = this.stage(sim, on, t), rims = this.rims(sim, p, opts); if (!opts.senses && opts.blows !== false) this.blows.floor(g, K, items, this.walk, this.base, p, X, Y, t, still); g.fillStyle = '#0c0a24';
     for (const it of items) if (it.actor) { if (it.flat !== null) { this.pool(g, it, X, Y); continue; } const r = it.r, bx = round(it.x) - X, by = round(it.y) - Y; g.globalAlpha = (it.air ? 0.2 : 0.34) * it.show; for (let i = -3; i <= 3; i++) { const q = round(r * Math.sqrt(1 - (i * i) / 14)); g.fillRect(bx - q + 2, by + i, q * 2, 1); } g.globalAlpha = 1; } else if (it.glint) { g.globalAlpha = 0.3; g.fillRect(round(it.x) - 4 - X, round(it.base.y) - 1 - Y, 9, 3); g.globalAlpha = 1; }
     for (const e of this.ghosts) { const c = this.lights.once(e.m, () => this.tinted(e.m, SCARF.hidden[2])); g.globalAlpha = [0.55, 0.38, 0.2][min(2, floor((t - e.t) / 0.114))]; g.drawImage(c, e.x - X, e.y - Y); g.globalAlpha = 1; }
     for (const it of items) {
@@ -142,7 +142,7 @@ export class HeistRenderer {
     this.fx.glory(g, X, Y, still, 0.45); for (const it of beams) if (!it.beam.plain) this.beam(g, it.beam, X, Y, it.show * 0.3, HAZE); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     for (const it of items) if (it.actor && this.fx.flash.has(it.id)) { g.globalAlpha = 0.85; g.drawImage(it.s.m, it.dx, it.dy); g.globalAlpha = 1; }
     this.behind(g, items, X, Y); if (list(sim.clouds).length) this.arms.within(g, sim, items, (it) => { const v = it.id === 'player' ? 0xffa8d810 : it.actor.mood === 'hunting' ? 0xff6858ff : 0xffe0a890; return this.lights.once(`${v}`, () => new Map()).get(it.s.m) || this.keep(v, it.s.m); }); this.shade(g, sim, p, X, Y, w, h, all ? (opts.sight ? 0.4 : 0) : 1); this.weather.fall(g, this.base, X, Y, w, h, t, still); if (this.duct && this.crawler) { this.inside(g, this.duct, this.crawler, X, Y); items.push(this.crawler); } this.peers(g, sim, X, Y, all); this.fx.over(g, X, Y, w, h, still); if (!opts.senses && opts.blows !== false) this.blows.over(g, items, p, X, Y, t, still);
-    this.senses.update(opts.senses, this.dt || 0, still); this.senses.draw(g, this.marks, sim, items, X, Y, w, h, still);
+    if (opts.senses?.Lens) this.senses ||= new opts.senses.Lens(this.make); this.senses?.update(opts.senses, this.dt || 0, still); this.senses?.draw(g, this.marks, sim, items, X, Y, w, h, still); // it comes with the agent it belongs to
     if (!opts.senses) this.marks.draw(g, this, sim, opts, items.filter((it) => it.actor), X, Y, w, h, Z); if (!opts.senses) this.fx.say(g, X, Y, (q, v, x, y) => this.marks.stamp(q, v, x, y), still, (q, mem) => this.marks.place(q, mem, 20, 4)); if (this.iris < Infinity) this.opening(g, opts.title ? cam.x : p.x, opts.title ? cam.y : p.y - 16, X, Y, w, h, still);
     ctx.imageSmoothingEnabled = false; ctx.drawImage(this.S, -round((cx - X) * Z), -round((cy - Y) * Z), w * Z, h * Z); this.view = { X: cx, Y: cy, Z };
   }

@@ -2,6 +2,7 @@
 // as someone makes up their mind, the key to press, and arrows at the edge.
 import { LINE, widthOf, wrap, write } from '../art/font.js';
 import { arrow, icon } from '../art/icons.js';
+import { overWay } from './way.js';
 
 const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
 const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -116,7 +117,7 @@ export class Marks {
   edges(g, r, sim, opts, X, Y, box) {
     const p = sim.player, t = r.time, cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2, goal = sim.goal || {}, out = [];
     const put = (x, y, color, name, size) => { const sx = x - X, sy = y - Y; if (sx > box.l + 4 && sx < box.r - 4 && sy > box.t + 4 && sy < box.b + 26) return; const dx = sx - cx, dy = sy - cy, k = min((box.r - box.l - 26) / 2 / (abs(dx) || 1e-6), (box.b - box.t - 26) / 2 / (abs(dy) || 1e-6)), a = atan2(dy, dx); out.push({ x: cx + dx * k, y: cy + dy * k, turn: ((round((a * 8) / PI) % 16) + 16) % 16, color, name, size, d: hypot(x - p.x, y - p.y) }); };
-    const left = (sim.objectives || []).filter((o) => !o.taken && o.kind === 'key'); for (const o of left) put(o.x, o.y, '#ffd66b', 'key'); if (!left.length && !goal.vault) for (const o of sim.objectives || []) if (o.kind === 'vault' && !o.taken) put(o.x, o.y, MINT, 'gem'); if (goal.vault) { const ex = (sim.exits || []).filter((e) => e.open !== false).sort((a, b) => hypot(a.x - p.x, a.y - p.y) - hypot(b.x - p.x, b.y - p.y))[0]; if (ex) put(ex.x, ex.y, MINT, 'door'); }
+    const left = (sim.objectives || []).filter((o) => !o.taken && o.kind === 'key'); if (opts.way) overWay(g, this, opts.way, p, X, Y, { l: box.l, r: box.r, t: box.t + 20, b: box.b - 22 }, t, opts.reducedMotion, this.shown?.id === `${opts.way.kind}${opts.way.id}`); else for (const o of left) put(o.x, o.y, '#ffd66b', 'key'); if (!opts.way && !left.length && !goal.vault) for (const o of sim.objectives || []) if (o.kind === 'vault' && !o.taken) put(o.x, o.y, MINT, 'gem'); if (!opts.way && goal.vault) { const ex = (sim.exits || []).filter((e) => e.open !== false).sort((a, b) => hypot(a.x - p.x, a.y - p.y) - hypot(b.x - p.x, b.y - p.y))[0]; if (ex) put(ex.x, ex.y, MINT, 'door'); }
     for (const a of sim.actors || []) if (!a.gone && !a.down && (a.sees || a.mood === 'hunting') && hypot(a.x - p.x, a.y - p.y) < 700) put(a.x, a.y, a.mood === 'hunting' ? HOT : WARY, null);
     for (const q of out) { const hot = !q.name, k = opts.reducedMotion ? 0 : round(sin(t * (hot ? 11 : 3)) * (hot ? 1.4 : 0.9)), c = Math.cos((q.turn * PI) / 8), s = sin((q.turn * PI) / 8); g.globalAlpha = hot ? 1 : 0.86; if (q.name) this.stamp(g, icon(q.name, q.color), q.x - c * 7, q.y - s * 7 + 5); const v = arrow(q.turn, q.color); g.drawImage(this.pic(v), round(q.x + c * (5 + k)) - 8, round(q.y + s * (5 + k)) - 8); g.globalAlpha = 1; }
   }
