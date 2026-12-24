@@ -32,8 +32,9 @@ def _columns(schema: dict[str, Any], part: str) -> tuple[int, int, list[str], in
     return p["at"], p["cols"], p["columns"], p["rows"]
 
 
-def play(net: Runner | str, setups: list[dict[str, Any]], wipe: float | str | None = None, sure: bool = True, workers: int = 4, hold: int = 1, team: str = "script", seed: int = 7) -> list[dict[str, Any]]:
-    """Play the nights. ``wipe``: seconds between two wipes, or "key" / "vault" for one wipe at the moment the last key / the prize is taken."""
+def play(net: Runner | str, setups: list[dict[str, Any]], wipe: float | str | None = None, loose: float = 0.0, workers: int = 4, hold: int = 1, team: str = "script", seed: int = 7) -> list[dict[str, Any]]:
+    """Play the nights. ``wipe``: seconds between two wipes, or "key" / "vault" for one wipe at the moment the last key / the prize is taken.
+    ``loose``: 0 presses the likeliest buttons, 1 draws them by chance as in training, in between is in between."""
 
     script = isinstance(net, str)
     nights = [{"id": i, "runner": net if script else 0, "team": team, "setup": s} for i, s in enumerate(setups)]
@@ -86,7 +87,7 @@ def play(net: Runner | str, setups: list[dict[str, Any]], wipe: float | str | No
                         for env, s in enumerate(st):
                             if s is not None and ((wipe == "key" and s.pop("wipe", False)) or (wipe == "vault" and s.pop("wipe_out", False)) or (not isinstance(wipe, str) and s["t"] and s["t"] % int(wipe * 10) == 0)):
                                 new[env] = True
-                    noise = None if sure else -torch.log(-torch.log(torch.rand(w.n, p.mask, generator=gen).clamp(1e-9, 1 - 1e-7)))
+                    noise = None if not loose else -loose * torch.log(-torch.log(torch.rand(w.n, p.mask, generator=gen).clamp(1e-9, 1 - 1e-7)))
                     pads, _ = p.step(torch.from_numpy(w.obs), torch.from_numpy(w.mask).bool(), torch.from_numpy(new), noise)
                     w.send_step(pads.numpy().astype(np.uint8), np.zeros(w.n, np.uint8))
                 else:

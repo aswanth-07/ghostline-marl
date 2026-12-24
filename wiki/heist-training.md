@@ -51,16 +51,43 @@ seen: that would use hidden distances.
 
 It can learn from nothing or with a **tutor** (`--tutor explorer`). The tutor is a plain search script with exactly the
 same senses (`explorer.js`): it counts its own steps, sketches what it has looked at and walks to the nearest edge of the
-sketch. For a while it says what it would press, and with `--led` it presses the buttons itself in a share of the nights.
-Both fade to nothing, and after that only winning counts. [1803.03835] The tutor never knows more than the runner. A
-runner that had one says so in its file (`tutor`), and any table must say so too.
+sketch. The tutor never knows more than the runner. A runner that had one says so in its file (`tutor`), and any table
+must say so too. What we learned about learning from it, each from one run of 10 to 30 minutes on four cores:
+
+- **From nothing it did not work here.** After 14 minutes 29% of shortened heists and no whole one, and no better later.
+- **Hints during practice hardly helped**: 2% of whole heists. With half of the nights led by the tutor it stopped at
+  about half of the shortened ones.
+- **Watch first, practise after** (`--watch`) did. For the first million or two decisions the tutor presses the buttons on
+  every night and the runner only learns to press the same. Then it practises alone, with a share of led nights that
+  fades to nothing. [1803.03835]
+- **Advice on the runner's own nights made it dither** (`--whisper`, now off): 27% where the same time of only watching
+  had given 65%, on the same 48 nights.
+- **Saying where the tutor would be going** (`--foresee`) came with the biggest step, from 53% to 81% of whole heists.
+  That place is mostly the nearest one not looked at yet, worked out from the tutor's own sketch of what was in sight, so
+  the runner could know it too. It is asked only in training and is no part of the runner. Two more things changed in the
+  same run, a second stretch of watching and a small price on time, so which of the three did it is not settled.
 
 **What exists only in training and never reaches the player:** a judge that sees the whole building and says how the
 night is going, and an exercise where the network must say where the keys, vault and ways out *it has already seen* lie.
 
 **How it is checked** (`scripts/heist_team_finds.py`): always in buildings it never trained in; with its memory kept
-against wiped; how straight it goes back to a vault door it passed earlier; and how much of a building it looks through,
-beside the search script. The script gets through about 97% of whole heists in empty buildings, so the senses are enough.
+against wiped; how straight it goes back to a place it passed earlier; and how much of a building it looks through,
+beside the search script. Buttons are drawn by chance as in training; always pressing the likeliest gets it stuck.
+
+**Where it stands.** 120 whole heists from the front door in unseen, empty buildings, with the usual limit of nine to ten
+minutes, after about 6 million decisions in all (52 minutes of school on four cores, with a tutor). Play on 76bffa4.
+A margin is about 8 points either way.
+
+| | Away | Seconds | Building looked through | Way back to an exit it had seen, over the shortest |
+|---|---|---|---|---|
+| Memory kept | 81% | 205 | 85% | 1.3 |
+| Wiped once, at the vault | 82% | 220 | 89% | 2.3 |
+| Wiped once, at the last key | 73% | 261 | 87% | 1.7 |
+| Wiped every 20 seconds | 88% | 239 | 92% | 3.1 |
+| Search script, same senses | 95% | 99 | 84% | 0.9 |
+
+So the memory shortens the way back and saves time. It does not yet win more heists: with its memory kept, the runner
+sometimes walks the same circle until time is up, and a wipe breaks the circle.
 
 ## What the evidence says
 
@@ -108,7 +135,7 @@ a fixed number of decisions; how far it gets above the best known opponent is ho
 ## Run it
 
 ```
-python scripts/heist_team_school.py --out runs/school --minutes 60        # the runner learns to find its way
+python scripts/heist_team_school.py --out runs/school --minutes 60 --tutor explorer --watch 3e6 --tutor-for 5e6 --led 0.25   # the runner learns to find its way
 python scripts/heist_team_finds.py runs/school/state.pt --rungs 3.0       # how well, in buildings it never saw
 python scripts/heist_team_teach.py --out runs/taught.npz                  # the guards copy the hand-written rule
 python scripts/heist_team_train.py --pick both --runner-from runs/school/runner.npz --guards-from runs/taught.npz

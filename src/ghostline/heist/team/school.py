@@ -16,7 +16,10 @@ Plain PPO over stretches of nights, with the memory of ``recall.py`` learned
 through time. Two things exist only here and never reach the player: a judge who
 sees the whole building and says how a night is going, and an exercise in which
 the network has to recite where the things it *has already seen* are, which
-teaches the notebook to be worth keeping.
+teaches the notebook to be worth keeping. With a tutor there is a second one:
+to say where the tutor would be going now, which is mostly the nearest place
+that has not been looked at. The tutor works that out from its own sketch, so
+the answer holds nothing the runner could not have remembered itself.
 
 On a processor the work is split over ``ranks`` processes that each play and
 study their own nights and agree on every step the network takes (gradients are
@@ -76,11 +79,14 @@ class Config:
     fade: float = 0.998  # credit fades with this per tenth of a second
     trust: float = 0.95
     recite: float = 0.2
+    foresee: float = 0.3  # how much it counts to say where the tutor would be going, as long as there is a tutor
     tutor: str = ""  # a scripted runner who plays by the same senses ("explorer") and says what it would press; "" for none
     tutor_worth: float = 0.5  # how much agreeing with it counts at first
     tutor_for: float = 1.5e6  # decisions until it has nothing more to say; it goes quiet evenly
     led: float = 0.0  # share of the nights, at first, in which the tutor presses the buttons: whole heists in empty buildings
-    pay: dict[str, float] = field(default_factory=lambda: {"goal": 0.5, "escaped": 1.0, "caught": -1.0, "timeout": -0.5, "newly seen": 1.0, "hearts lost": -0.1, "idle": -0.003, "walk covered": 0.0})
+    watch: float = 0.0  # decisions at the very start in which the runner only watches: it is led through every night and tries for nothing but to press what the tutor does
+    whisper: bool = False  # the tutor also says what it would press on the nights the runner plays itself; without it only led nights teach by example
+    pay: dict[str, float] = field(default_factory=lambda: {"goal": 0.5, "escaped": 1.0, "caught": -1.0, "timeout": -0.5, "newly seen": 1.0, "hearts lost": -0.1, "idle": -0.003, "walk covered": 0.0, "a tenth of a second": 0.0})
     save_minutes: float = 5.0
 
 
@@ -205,7 +211,9 @@ class School:
             self.net.speed_up()
         self.judge = Judge(s["whole"], seed=c.seed + 5).to(self.dev)
         self.whole = Whole(s)
-        self.opt = torch.optim.Adam(self.net.parameters(), lr=c.lr, eps=1e-5)
+        self.ahead = _linear(self.net.recite.in_features, 3, 0.1).to(self.dev)  # an exercise only: no part of the runner
+        self.study = nn.ModuleList((self.net, self.ahead))
+        self.opt = torch.optim.Adam(self.study.parameters(), lr=c.lr, eps=1e-5)
         self.opt_judge = torch.optim.Adam(self.judge.parameters(), lr=c.lr_judge, eps=1e-5)
         self.players = [Player(self.net, w.n, c.device) for w in self.workers]
         self.lessons = Lessons(c, len(self.workers), rank, ranks)
@@ -253,9 +261,16 @@ class School:
     def _tutor(self) -> float:
         """How much of the tutor is left, from 1 down to 0."""
 
-        return max(0.0, 1 - self.played / self.c.tutor_for) if self.c.tutor else 0.0
+        return min(1.0, max(0.0, 1 - (self.played - self.c.watch) / self.c.tutor_for)) if self.c.tutor else 0.0
+
+    def _watching(self) -> bool:
+        return bool(self.c.tutor) and self.played < self.c.watch
 
     def _lead(self) -> float:
+        """Share of the next nights that the tutor leads."""
+
+        if self._watching():  # near the end it tries half of them, so that the judge knows how its own nights go before they count
+            return 1.0 if self.played < 0.8 * self.c.watch else 0.5
         return self.c.led * self._tutor()
 
     def _add(self, i: int, nights: list[dict[str, Any]]) -> None:
@@ -276,7 +291,7 @@ class School:
         rolls = []
         for w, p in zip(self.workers, self.players):
             p.record(c.horizon)
-            rolls.append({"pads": torch.zeros(w.n, c.horizon, 3, dtype=torch.int64), "lp": torch.zeros(w.n, c.horizon, p.mask), "whole": torch.zeros(w.n, c.horizon + 1, self.schema["whole"]), "pay": torch.zeros(w.n, c.horizon), "took": torch.ones(w.n, c.horizon + 1), "over": torch.zeros(w.n, c.horizon, dtype=torch.bool), "advice": torch.full((w.n, c.horizon, 3), 255, dtype=torch.int64), "own": torch.ones(w.n, c.horizon, dtype=torch.bool)})
+            rolls.append({"pads": torch.zeros(w.n, c.horizon, 3, dtype=torch.int64), "lp": torch.zeros(w.n, c.horizon, p.mask), "whole": torch.zeros(w.n, c.horizon + 1, self.schema["whole"]), "pay": torch.zeros(w.n, c.horizon), "took": torch.ones(w.n, c.horizon + 1), "over": torch.zeros(w.n, c.horizon, dtype=torch.bool), "advice": torch.full((w.n, c.horizon, 3), 255, dtype=torch.int64), "heading": torch.zeros(w.n, c.horizon, 4), "own": torch.ones(w.n, c.horizon, dtype=torch.bool)})
         for t in range(c.horizon + 1):
             for i, (w, p, r) in enumerate(zip(self.workers, self.players, rolls)):
                 if t:
@@ -289,13 +304,15 @@ class School:
                         if not night["led"]:
                             self.ended.append({"rung": night["setup"]["rung"], "won": e["outcome"] == "escaped", "end": e["outcome"], "seconds": e["seconds"], "goals": e["goals"] / max(1, e["goals_total"]), "searched": e["life"]["searched"], "walked": e["life"]["walked"]})
                     pay += c.pay["goal"] * w.signals[:, self.goals].sum(1)
-                    r["pay"][:, t - 1] = torch.from_numpy(pay)
+                    pay += c.pay["a tenth of a second"] * ((w.status >> 4) + 1.0)
+                    r["pay"][:, t - 1] = torch.from_numpy(pay.astype(np.float32))
                 r["whole"][:, t] = torch.from_numpy(w.whole)
                 took = torch.from_numpy((w.status >> 4).astype(np.int64)) + 1
                 r["took"][:, t] = took
                 if t == c.horizon:
                     continue
                 r["advice"][:, t] = torch.from_numpy(w.advice.astype(np.int64))
+                r["heading"][:, t] = torch.from_numpy(w.heading)
                 noise = -torch.log(-torch.log(torch.rand(w.n, p.mask, generator=self.gen).clamp(1e-9, 1 - 1e-7)))
                 led = torch.from_numpy(self.led[i] & (w.advice < 255).all(1))
                 if bool(led.any()):  # the tutor's hand on the runner's: its buttons win, whatever the network leans to
@@ -319,7 +336,7 @@ class School:
 
     # ------------------------------------------------------------ learning
     def learn(self, r: dict[str, Any]) -> dict[str, float]:
-        c = self.c
+        c, watching = self.c, self.played <= self.c.watch and bool(self.c.tutor)
         t0 = time.perf_counter()
         n, time_, size = len(r["pads"]), c.horizon, r["whole"].shape[-1]
         with torch.no_grad():
@@ -332,7 +349,7 @@ class School:
             run = step + fade[:, t] * c.trust * go * run
             gain[:, t] = run
         returns = gain + value[:, :-1]
-        own = r["own"].float()  # what the tutor pressed says nothing about how the runner's own choices went
+        own = torch.ones_like(gain) if watching else r["own"].float()  # what the tutor pressed says nothing about how the runner's own choices went
         m = self.crew.mean(torch.stack([(x * own).mean() for x in (returns, returns**2, gain, gain**2, r["pay"] * time_)] + [own.mean()]))
         m = m[:-1] / m[-1].clamp(min=1e-6)
         spread = lambda a, b: (b - a * a).clamp(min=1e-12).sqrt()  # noqa: E731
@@ -349,9 +366,9 @@ class School:
         gain = ((gain - m[2]) / (spread(m[2], m[3]) + 1e-6)).clamp(-5, 5)
         seen, where = self.whole.recital(whole)
         share = whole[..., self.whole.share]
-        cuts, sums, count = self.net.cuts, torch.zeros(7, device=self.dev), 0
-        hint, advice = c.tutor_worth * self._tutor(), r["advice"]
-        told = (advice < 255).all(-1).float()
+        cuts, sums, count = self.net.cuts, torch.zeros(8, device=self.dev), 0
+        hint, advice = 1.0 if watching else c.tutor_worth * self._tutor(), r["advice"]
+        told = ((advice < 255).all(-1) & (torch.tensor(c.whisper, device=self.dev) | ~r["own"])).float()
         advised = advice * told[..., None].long() + torch.tensor(cuts[:-1], device=self.dev)
         index = r["pads"] + torch.tensor(cuts[:-1], device=self.dev)
         for _ in range(c.passes):
@@ -371,22 +388,26 @@ class School:
                 said = self.net.recite(z)
                 ok = seen[pick]
                 recite = F.binary_cross_entropy_with_logits(said[..., :3], ok.float()) + (F.smooth_l1_loss(said[..., 3:9].unflatten(-1, (3, 2)), where[pick], beta=0.2, reduction="none").sum(-1) * ok).sum() / ok.sum().clamp(min=1) + F.mse_loss(said[..., 9], share[pick])
-                loss = push - c.variety * variety + c.recite * recite
+                loss = c.recite * recite if watching else push - c.variety * variety + c.recite * recite
                 follow = -(torch.gather(lp, -1, advised[pick]).clamp(min=-12).sum(-1) * told[pick]).sum() / told[pick].sum().clamp(min=1)
+                on, there = r["heading"][pick].split((1, 3), -1)
+                ahead = (F.smooth_l1_loss(self.ahead(z), there.clamp(-3, 3), beta=0.2, reduction="none").sum(-1, keepdim=True) * on).sum() / on.sum().clamp(min=1)
                 if hint:
                     loss = loss + hint * follow
+                if self._tutor():
+                    loss = loss + c.foresee * ahead
                 self.opt.zero_grad()
                 loss.backward()
-                norm = self._step(self.net, self.opt, 0.5)
+                norm = self._step(self.study, self.opt, 0.5)
                 with torch.no_grad():
                     off = (((said[..., 3:9].unflatten(-1, (3, 2)) - where[pick]) ** 2).sum(-1).sqrt() * ok).sum() / ok.sum().clamp(min=1) * 440
-                    sums += torch.stack([((then - now) * k).sum() / some, (((ratio - 1).abs() > c.clip).float() * k).sum() / some, variety, recite, off, norm, follow])
+                    sums += torch.stack([((then - now) * k).sum() / some, (((ratio - 1).abs() > c.clip).float() * k).sum() / some, variety, recite, off, norm, follow, ahead])
                 count += 1
         for p in self.players:
             p.reread()
         self.spent["learn"] += time.perf_counter() - t0
         sums = self.crew.mean(sums) / max(1, count)
-        return dict(zip(("away", "clipped", "variety", "recite", "recite_off", "norm", "off_the_tutor"), sums.tolist())) | {"tutor_worth": hint, "judge_explains": float(explained), "pay": float(m[4])}
+        return dict(zip(("away", "clipped", "variety", "recite", "recite_off", "norm", "off_the_tutor", "foresee"), sums.tolist())) | {"tutor_worth": hint, "judge_explains": float(explained), "pay": float(m[4])}
 
     # ------------------------------------------------------------ running
     def run(self) -> None:
@@ -419,7 +440,7 @@ class School:
 
     def save(self, count: int) -> None:
         part = self.path / "state.part"
-        torch.save({"net": self.net.state_dict(), "shape": self.net.shape, "judge": self.judge.state_dict(), "opt": self.opt.state_dict(), "opt_judge": self.opt_judge.state_dict(), "level": self.lessons.level, "count": count, "update": self.update, "played": self.played, "spent": self.spent}, part)
+        torch.save({"net": self.net.state_dict(), "shape": self.net.shape, "ahead": self.ahead.state_dict(), "judge": self.judge.state_dict(), "opt": self.opt.state_dict(), "opt_judge": self.opt_judge.state_dict(), "level": self.lessons.level, "count": count, "update": self.update, "played": self.played, "spent": self.spent}, part)
         part.replace(self.path / "state.pt")
         names = [f"{p['name']}/{row}/{c}" for p in self.schema["layout"] for row in range(p["rows"]) for c in p["columns"]]
         with (self.path / "runner.part").open("wb") as file:  # the runner alone, as every other script reads it
@@ -430,6 +451,8 @@ class School:
         saved = torch.load(path, map_location=self.dev, weights_only=True)
         self.net.load_state_dict(saved["net"])
         self.judge.load_state_dict(saved["judge"])
+        if "ahead" in saved:
+            self.ahead.load_state_dict(saved["ahead"])
         return saved
 
     def load(self) -> None:

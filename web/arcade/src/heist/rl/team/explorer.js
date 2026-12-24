@@ -64,7 +64,7 @@ export function explorer(bold = false) {
       goal = near[near.length - 1]; return near;
     };
     // `did`: the move that was really made since the last call, for when it only says what it would do and somebody else plays
-    return (did = way) => {
+    const act = (did = way) => {
       way = did; x += o[S.sx] * STRIDE; y += o[S.sx + 1] * STRIDE;
       if (o[S.hidden] || o[S.haul]) return [0, 0, o[S.down] ? 0 : 1];
       if (o[S.duct]) return [0, 0, 0];
@@ -85,5 +85,9 @@ export function explorer(bold = false) {
       if (!bold && o[S.danger + way] > 0.25 && wait < 40) { wait++; way = 0; return [0, 0, 0]; } wait = Math.max(0, wait - 0.25);
       return [way, bold && o[S.dash] ? 2 : 0, 0];
     };
+    // Where it is on its way to, from here: a key, the vault or a way out it has seen, or else the nearest edge of its sketch.
+    // [is it on its way, dx / 440, dy / 440, the walk over its own sketch as d / (d + 500)]
+    act.heading = () => { if (!path.length || slip > 0) return [0, 0, 0, 0]; const c = path[path.length - 1], d = path.length * CELL; return [1, (((c % SIDE) - HALF + 0.5) * CELL - x) / VIEW, ((((c / SIDE) | 0) - HALF + 0.5) * CELL - y) / VIEW, d / (d + 500)]; };
+    return act;
   };
 }

@@ -11,7 +11,8 @@
 // for up to that many tenths, so an empty corridor does not take thirty decisions.
 //
 // With `tutor` a runner by the same senses says at every decision of a network's
-// runner what it would press there itself (`advice`, 255 where it says nothing).
+// runner what it would press there itself (`advice`, 255 where it says nothing)
+// and where it would be going (`heading`, from its own sketch of what was in sight).
 import { HeistEnv } from '../env.js';
 import { OBS_SIZE } from '../observe.js';
 import { MASK_SIZE, mayPress } from './hands.js';
@@ -43,7 +44,7 @@ class Both {
 
 export class TeamBatch {
   constructor({ Sim, bank, envs = 1, judge = true, record = false, hold = 1, holdScripts = false, tutor = '', options = {} }) {
-    if (tutor && !RUNNERS_BY_SENSE[tutor]) throw new Error(`${tutor} does not play by the runner's senses`); this.tutor = tutor; this.advice = new Uint8Array(envs * 3).fill(255);
+    if (tutor && !RUNNERS_BY_SENSE[tutor]) throw new Error(`${tutor} does not play by the runner's senses`); this.tutor = tutor; this.advice = new Uint8Array(envs * 3).fill(255); this.heading = new Float32Array(envs * 4);
     this.hold = Math.min(16, hold); this.holdScripts = holdScripts; this.row = new Float32Array(SIGNAL);
     this.n = envs; this.Sim = Sim; this.bank = bank; this.judge = judge; this.record = record; this.nights = [];
     this.slots = Array.from({ length: envs }, () => { const env = new HeistEnv({ Sim, bank, ...options }), senses = new Senses(); return { env, senses, both: new Both(env.eyes, senses), old: null, looked: new Looked(), life: new Life(), team: null, play: null, night: null, ask: -1, answers: [], pad: [0, 0, 0], took: 1 }; });
@@ -58,7 +59,7 @@ export class TeamBatch {
   _next(i) { const night = this.nights.shift(); if (night) this._open(i, night); else { this.slots[i].night = null; this.status[i] &= ENDED | 240; this.obs.fill(0, i * SENSE_SIZE, (i + 1) * SENSE_SIZE); this.whole.fill(0, i * WHOLE, (i + 1) * WHOLE); } }
   _open(i, night) {
     const s = this.slots[i], { env } = s, script = typeof night.runner === 'string', own = script && RUNNERS_BY_SENSE[night.runner]; env.onTick = null; env.eyes = script && !own ? s.both : s.senses; env.opt.guide = script && !own ? 'route' : 'none'; env.reset(night.setup); s.night = night; s.answers = []; s.ask = -1; s.took = 1; this._see(i); s.looked.reset(env, s.senses); s.life.reset(env, s.looked); const seed = night.setup.seed, view = this.obs.subarray(i * SENSE_SIZE, (i + 1) * SENSE_SIZE);
-    s.tutor = !script && this.tutor ? RUNNERS_BY_SENSE[this.tutor](seed, view) : null; if (s.tutor) this.advice.set(s.tutor(0), i * 3);
+    s.tutor = !script && this.tutor ? RUNNERS_BY_SENSE[this.tutor](seed, view) : null; this._ask(i, 0);
     s.play = !script ? null : own ? own(seed, view) : runner(night.runner, env, seed, (s.old ||= new Float32Array(OBS_SIZE)));
     const make = typeof night.team === 'string' ? TEAMS[night.team] : undefined; if (typeof night.team === 'string' && make === undefined) throw new Error(`no team called ${night.team}`);
     s.team = make === null ? null : new TeamMind(make ? make(seed) : null).attach(env.sim); s.learns = make === undefined;
@@ -92,8 +93,9 @@ export class TeamBatch {
       if (env.done || s.took >= most || s.ask >= 0 || senses.stirs(a, before)) break;
       if (s.took === 1) a = [a[0], a[1] === 2 ? 0 : a[1], a[2] > 1 ? 0 : a[2]]; senses.more = true; // a dash and a throw are one press each
     }
-    this.status[i] |= (s.took - 1) * TOOK; if (s.tutor && !env.done) this.advice.set(s.tutor(a[0]), i * 3);
+    this.status[i] |= (s.took - 1) * TOOK; if (!env.done) this._ask(i, a[0]);
   }
+  _ask(i, did) { const { tutor } = this.slots[i]; if (tutor) { this.advice.set(tutor(did), i * 3); if (tutor.heading) this.heading.set(tutor.heading(), i * 4); } }
   _play(s, a) { const { env } = s; env.decide(a[0], a[1], a[2]); while (!env.tick()); env.settle(); }
   _end(i, s) {
     const { env, night } = s, e = env.summary(), end = { env: i, id: night.id, runner: night.runner, team: night.team, outcome: e.outcome, difficulty: e.difficulty, seed: e.seed, building: e.building, length: e.length, seconds: e.seconds, limit: e.limit, goals: e.goals, goals_total: e.goals_total, alarm: e.alarm, spotted: e.spotted, life: s.life.summary(), orders: this._orders(s) };

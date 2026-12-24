@@ -103,6 +103,9 @@ def test_a_night_the_tutor_leads_teaches_by_example_only(tmp_path):
         told = (first["advice"] < 255).all(-1)
         assert bool(told.any()) and not bool(first["own"].any())  # every night is led while the tutor is whole
         assert torch.equal(first["pads"][told], first["advice"][told])
+        on, walk, straight = first["heading"][..., 0] > 0, first["heading"][..., 3], first["heading"][..., 1:3].norm(dim=-1) * 440
+        assert float(on.float().mean()) > 0.8  # it knows where it is going, and no walk is shorter than the straight line there
+        assert bool((500 * walk[on] / (1 - walk[on]) * 2**0.5 + 30 >= straight[on]).all())
         before = [p.clone() for p in school.judge.parameters()]
         log = school.learn(first)
         assert log["off_the_tutor"] > 0 and log["away"] == 0
@@ -112,5 +115,22 @@ def test_a_night_the_tutor_leads_teaches_by_example_only(tmp_path):
         assert not any(n["led"] for n in school.lessons.deal(0, 20, school._lead()))
         school.save(0)
         assert json.loads(str(np.load(tmp_path / "runner.npz")["meta"]))["tutor"] == "explorer"  # and the file says it had one
+    finally:
+        school.close()
+
+
+def test_it_watches_first_and_practises_after(tmp_path):
+    school = School(Config(out=str(tmp_path), envs=4, workers=1, ranks=1, fast=False, horizon=48, batch=4, tutor="explorer", watch=1e4, led=0.0, tutor_worth=0.3, tutor_for=1e4))
+    try:
+        assert school._lead() == 1.0  # led through every night at first
+        before = [p.clone() for p in school.net.parameters()]
+        assert school.learn(school.play())["tutor_worth"] == 1.0  # only the tutor's word counts
+        assert any(bool((a - b).abs().max() > 1e-4) for a, b in zip(before, school.net.parameters()))
+        school.played = 9_000
+        assert school._lead() == 0.5 and school._tutor() == 1.0
+        school.played = 15_000  # it has watched enough: the rest is its own practice, with fainter and fainter hints
+        assert school._lead() == 0.0 and abs(school.c.tutor_worth * school._tutor() - 0.15) < 1e-9
+        school.played = 20_000
+        assert school._tutor() == 0.0
     finally:
         school.close()

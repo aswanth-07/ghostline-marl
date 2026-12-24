@@ -25,7 +25,7 @@ def main() -> None:
     parser.add_argument("--kind", default="check")
     parser.add_argument("--team", default="script")
     parser.add_argument("--players", nargs="+", default=["kept", "wiped at last key", "wiped at vault", "wiped every 20 s", "explorer"])
-    parser.add_argument("--drawn", action="store_true", help="draw the buttons by chance, as in training, instead of the likeliest")
+    parser.add_argument("--loose", type=float, default=0.0, help="0 presses the likeliest buttons, 1 draws them by chance as in training")
     parser.add_argument("--out")
     args = parser.parse_args()
     one = bridge.workers(1, 1)
@@ -40,8 +40,8 @@ def main() -> None:
     out = []
     for rung in args.rungs:
         for name in args.players:
-            rows = play(net if name in wipes else name, setups(rung, args.nights, args.kind), wipes.get(name), not args.drawn, team=args.team)
-            line = {"rung": rung, "player": name, **table(rows)}
+            rows = play(net if name in wipes else name, setups(rung, args.nights, args.kind), wipes.get(name), args.loose, team=args.team)
+            line = {"rung": rung, "player": name, "loose": args.loose, **table(rows)}
             print(json.dumps(line), flush=True)
             out.append({**line, "rows": rows})
     if args.out:
