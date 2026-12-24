@@ -12,6 +12,8 @@ export const PACES = Object.freeze(['walk', 'sneak', 'dash']);
 export const ACTS = Object.freeze(['nothing', 'interact', ...V.TOOLS]);
 export const ACTION_SIZES = Object.freeze([MOVES.length, PACES.length, ACTS.length]);
 export const MASK_SIZE = ACTION_SIZES.reduce((a, b) => a + b, 0);
+// The two-sided game's runner has more in its hands. The first five stay what they are for the released agent.
+export const HANDS = Object.freeze([...ACTS, ...V.CAPSULES, 'strike']);
 export const DEFAULTS = Object.freeze({
   ticks: 6, // sim ticks per decision: 10 decisions a second
   guide: 'route', // 'route' shows the way on the floor plan, 'compass' only the straight-line direction
@@ -41,7 +43,7 @@ export class HeistEnv {
   constructor({ Sim, bank, ...options }) {
     this.Sim = Sim; this.bank = bank; this.opt = { ...DEFAULTS, ...options };
     this.eyes = new Perception({ memory: this.opt.memory });
-    this.input = { moveX: 0, moveY: 0, sneak: false, dash: false, interact: false, tool: null, aimX: 0, aimY: 0 };
+    this.input = { moveX: 0, moveY: 0, sneak: false, dash: false, interact: false, tool: null, aimX: 0, aimY: 0, strike: false };
     this.actions = []; this.clock = { left: 1, limit: 1 };
   }
 
@@ -100,17 +102,18 @@ export class HeistEnv {
   // The same in three parts, for a page that draws every tick: decide once, call
   // tick() at 60 Hz until it returns true, then settle() for the reward.
   decide(move, pace, act) {
-    const { sim, input } = this, d = MOVES[move], tool = act > 1 ? ACTS[act] : null;
+    const { sim, input } = this, d = MOVES[move], strike = act === HANDS.length - 1, tool = act > 1 && !strike ? HANDS[act] : null;
     this.actions.push(move + 9 * (pace + 3 * act));
-    input.moveX = d[0]; input.moveY = d[1]; input.sneak = pace === 1; input.dash = pace === 2; input.interact = act === 1; input.tool = tool;
-    if (tool) { if (move) V.aim(sim, input, d[0], d[1]); else V.aim(sim, input, Exact.cos(sim.player.facing), Exact.sin(sim.player.facing)); }
+    input.moveX = d[0]; input.moveY = d[1]; input.sneak = pace === 1; input.dash = pace === 2; input.interact = act === 1; input.tool = tool; input.strike = strike;
+    if (act >= ACTS.length) input.aimX = input.aimY = 0; // smoke falls at the feet, glue behind the back, a blow finds who is that way
+    else if (tool) { if (move) V.aim(sim, input, d[0], d[1]); else V.aim(sim, input, Exact.cos(sim.player.facing), Exact.sin(sim.player.facing)); }
     this.over = null; this.seenTicks = 0; this.ticked = 0;
   }
   tick() { this.sim.step(this.input); return this.after(); }
   after() {
     const { sim, input } = this;
     this.eyes.tick(DT);
-    input.dash = false; input.tool = null; // a press, not a hold: choosing it again next time is a new press
+    input.dash = false; input.tool = null; input.strike = false; // a press, not a hold: choosing it again next time is a new press
     if (this.onTick) this.onTick(this);
     if (V.watched(sim)) this.seenTicks++;
     if (sim.alarm.phase > this.stats.alarm) this.stats.alarm = sim.alarm.phase;

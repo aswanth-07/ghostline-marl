@@ -10,7 +10,7 @@
 // ctx f32[asked*CTX] rows f32[asked*ROWS*ROW] can u8[asked*ROWS], then JSON of the nights that ended.
 import { readSync, writeSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
-import { ACTION_SIZES, MASK_SIZE } from '../env.js';
+import { ACTION_SIZES, HANDS, MASK_SIZE } from './hands.js';
 import { loadGame } from '../source.js';
 import { SIGNAL, TeamBatch } from './batch.js';
 import { LIFE, SIGNALS } from './life.js';

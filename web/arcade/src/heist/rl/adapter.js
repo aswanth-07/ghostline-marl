@@ -2,7 +2,10 @@
 // in heist/rl reads the game through these few functions, so a renamed field in
 // heist/sim is a one-line change here and nowhere else.
 import { canRoll } from '../sim/runner.js';
+import { ARMS, canStrike } from '../sim/arms.js';
+import { veiled } from '../sim/building.js';
 export const TOOLS = Object.freeze(['coin', 'ringer', 'pulse']);
+export const CAPSULES = Object.freeze(['smoke', 'glue']); // the released agent (observe.js) knows neither these nor the weapons below
 export const KINDS = Object.freeze(['guard', 'sentry', 'hound', 'drone', 'staff']);
 const KIND_OF = { guard: 0, captain: 0, sentry: 1, hound: 2, drone: 3, worker: 4, cleaner: 4 };
 export const MOOD_GROUPS = Object.freeze(['calm', 'suspicious', 'hunting', 'out']);
@@ -14,7 +17,7 @@ export const ACCESS = Object.freeze(['public', 'staff', 'secure']);
 export const PLAYER = -1; // the runner's id on events
 
 export const kindOf = (a) => KIND_OF[a.kind] ?? 0;
-export const moodOf = (a) => (a.down ? 3 : (MOOD_OF[a.mood] ?? 0));
+export const moodOf = (a) => (a.down || a.floor > 0 ? 3 : (MOOD_OF[a.mood] ?? 0));
 export const isMute = (a) => (a.mute ? 1 : 0); // the runner has their radio
 export const isThreat = (a) => a.kind !== 'worker' && a.kind !== 'cleaner';
 export const isAway = (a) => a.gone || a.hide >= 0; // left the building, or tucked away in a locker
@@ -83,3 +86,19 @@ export function gadgets(sim, f) {
   for (const v of sim.vents) f(2, v.x, v.y, 1);
   for (const a of sim.actors) if (a.down && !isAway(a)) f(3, a.x, a.y, a.dragged ? 0 : 1);
 }
+// ------------------------------------------------------ weapons, smoke and glue
+export const WEAPONS = Object.freeze(['baton', 'stun']);
+export const weaponOf = (sim) => (sim.player.weapon && sim.player.ammo > 0 ? WEAPONS.indexOf(sim.player.weapon) : -1);
+export const blowsLeft = (sim) => (sim.player.weapon ? sim.player.ammo : 0);
+export const striking = (sim) => { const p = sim.player; return p.blow ? Math.min(1, p.blowT / ARMS[p.blow].n) : 0; }; // how far my own blow is, 0 when the hands are free
+export const canHit = (sim) => canStrike(sim.player);
+export const hitReach = (sim) => (weaponOf(sim) === 1 ? ARMS.stun.reach : 110); // further off than this nobody comes into it
+export const mired = (sim) => 1 - sim.player.mire;
+export const offBalance = (sim, a) => a.open > sim.tick;
+export const floored = (sim, a) => a.floor > sim.tick;
+export const guarding = (a) => a.pose === 'brace' || a.pose === 'block';
+export const bare = (a) => a.bare;
+export const weaponsDown = (sim, f) => { for (const t of sim.things) { const i = WEAPONS.indexOf(t.kind); if (i >= 0 && t.state === 'down') f(i, t.x, t.y, t.ammo); } };
+export const clouds = (sim) => sim.clouds;
+export const puddles = (sim) => sim.puddles;
+export const smoky = (sim, x, y, u, v) => sim.clouds.length > 0 && veiled(sim, x, y, u, v);

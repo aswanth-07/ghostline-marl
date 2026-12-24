@@ -8,7 +8,8 @@ import { rng } from '../src/heist/contract.js';
 import { HeistSim } from '../src/heist/sim/index.js';
 import { generateLevel } from '../src/heist/level/index.js';
 import { Geometry } from '../src/heist/rl/geom.js';
-import { HeistEnv, LevelBank, MASK_SIZE } from '../src/heist/rl/env.js';
+import { HeistEnv, LevelBank } from '../src/heist/rl/env.js';
+import { HANDS, MASK_SIZE, mayPress } from '../src/heist/rl/team/hands.js';
 import { OBS_SIZE } from '../src/heist/rl/observe.js';
 import { runner } from '../src/heist/rl/team/players.js';
 import { SENSES, SENSE_SIZE, Senses, senseSlot } from '../src/heist/rl/team/sense.js';
@@ -28,7 +29,20 @@ function reach(walls, x, y, u, v) {
 }
 const eye = (sim) => { const p = sim.player; return p.hide >= 0 ? [p.outX, p.outY] : [p.x, p.y]; };
 // Out of sight: too far off, or with something in the way more than `slack` units short of it (things on a wall stand in it).
-const unseen = (sim, walls, x, y, slack = 20) => { const [ex, ey] = eye(sim), d = Math.hypot(x - ex, y - ey); return !!sim.player.duct || d > 445 || (1 - reach(walls, ex, ey, x, y)) * d > slack; };
+// Smoke hides as well: more than a hand's breadth of it on the way, and nothing nearer than an arm's length.
+const unseen = (sim, walls, x, y, slack = 20) => { const [ex, ey] = eye(sim), d = Math.hypot(x - ex, y - ey); if (sim.player.duct || d > 445 || (1 - reach(walls, ex, ey, x, y)) * d > slack) return true; if (d <= 35 || smoke(sim, ex, ey, x, y) <= 27) return false; behindSmoke++; return true; };
+let behindSmoke = 0;
+// The longest stretch of the way that runs through one cloud, paced out in small steps.
+function smoke(sim, x, y, u, v) { const d = Math.hypot(u - x, v - y), n = Math.ceil(d / 0.25); let most = 0; for (const c of sim.clouds) { let k = 0; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; if (Math.hypot(x + (u - x) * t - c.x, y + (v - y) * t - c.y) < c.r) k++; } most = Math.max(most, (k / n) * d); } return most; }
+// Nothing of a round patch can be seen: the eye reaches no spot of it in any direction.
+const patchUnseen = (sim, walls, x, y, r) => { const [ex, ey] = eye(sim); if (sim.player.duct) return true; for (let i = 0; i < 256; i++) { const a = (i / 256) * Math.PI * 2, far = Math.min(446, reach(walls, ex, ey, ex + Math.cos(a) * 1000, ey + Math.sin(a) * 1000) * 1000 + 14), t = Math.max(0, Math.min(far, (x - ex) * Math.cos(a) + (y - ey) * Math.sin(a))); if (Math.hypot(ex + Math.cos(a) * t - x, ey + Math.sin(a) * t - y) < r + 6) return false; } return true; };
+// Litter the building with all that a fight leaves behind, some of it right by the runner.
+function litter(sim, R) {
+  const spot = () => { const p = sim.player; if (R() < 0.45) { const a = R() * 6.28, d = 30 + R() * 260; return [p.x + Math.cos(a) * d, p.y + Math.sin(a) * d]; } return [R() * sim.level.width, R() * sim.level.height]; }, id = () => sim.nextThing++;
+  for (let i = 0; i < 2; i++) { const [x, y] = spot(); sim.clouds.push({ id: id(), x, y, r: 8, t: 0, until: sim.tick + 420 }); }
+  for (let i = 0; i < 2; i++) { const [x, y] = spot(); sim.puddles.push({ id: id(), x, y, r: 34, t: 0, until: sim.tick + 600, known: 0 }); }
+  for (const kind of ['baton', 'stun']) { const [x, y] = spot(); if (sim.things.filter((t) => t.kind === kind).length < 6) sim.things.push({ id: id(), kind, ammo: 1 + Math.floor(R() * 3), x0: x, y0: y, x1: x, y1: y, x, y, z: 0, t: 0, n: 14, state: 'down', until: 0, next: 0 }); }
+}
 const elsewhere = (sim, walls, R) => { for (let i = 0; i < 400; i++) { const x = R() * sim.level.width, y = R() * sim.level.height; if (unseen(sim, walls, x, y, 30)) return [x, y]; } throw new Error('nowhere is out of sight'); };
 
 function night(d, seed, name) {
@@ -45,9 +59,9 @@ const nameOf = (i) => { const l = SENSES.findLast((q) => q.at <= i); return `${l
 test('everything out of sight can be moved, opened, locked or taken and not one number changes', () => {
   const R = rng(77), moved = {}; let moments = 0, shown = 0, before = 0; const count = (k) => { moved[k] = (moved[k] || 0) + 1; };
   for (const [d, seed, name] of [[1, 700001, 'expert'], [2.5, 700002, 'skilled'], [4, 700003, 'expert'], [5, 700004, 'skilled'], [6, 700005, 'expert'], [3, 700006, 'random'], [6, 700007, 'random']]) {
-    const g = night(d, seed, name), { env, eyes, old } = g, sim = env.sim;
+    const g = night(d, seed, name), { env, eyes } = g, sim = env.sim;
     for (let t = 0; t < 1500 && !env.done; t++) {
-      g.next(); if (env.done || t % 4) continue; const was = numbers(env, eyes); again(eyes); assert.equal(differ(numbers(env, eyes), was), 0, 'looking twice shows the same'); moments++;
+      if (t % 70 === 20) litter(sim, R); g.next(); if (env.done || t % 4) continue; const was = numbers(env, eyes); again(eyes); assert.equal(differ(numbers(env, eyes), was), 0, 'looking twice shows the same'); moments++;
       const wasOld = env.observe(new Float32Array(OBS_SIZE)), keep = [], walls = blockers(sim), set = (o, k, v) => { keep.push([o, k, o[k]]); o[k] = v; }, shift = (o, kind, x = 'x', y = 'y') => { const [u, v] = elsewhere(sim, walls, R); set(o, x, u); set(o, y, v); count(kind); };
       let vaultSeen = false;
       for (const o of sim.objectives) { if (o.taken) continue; if (!unseen(sim, walls, o.x, o.y)) { shown++; if (o.kind === 'vault') vaultSeen = true; continue; } shift(o, o.kind); if (o.kind !== 'vault' && R() < 0.3) set(o, 'taken', true); }
@@ -57,16 +71,21 @@ test('everything out of sight can be moved, opened, locked or taken and not one 
       for (const h of sim.hides) if (unseen(sim, walls, h.sx, h.sy, 2)) { shift(h, 'hiding place', 'sx', 'sy'); set(h, 'blown', sim.tick + 900); } else shown++;
       for (const s of [...sim.switches, ...sim.consoles, ...sim.vents]) if (unseen(sim, walls, s.x, s.y)) shift(s, 'switch, console or vent');
       for (const c of sim.cameras) if (unseen(sim, walls, c.x, c.y, 40)) { shift(c, 'camera'); set(c, 'look', R() * 6); }
-      for (const a of sim.actors) if (unseen(sim, walls, a.x, a.y, 2)) { shift(a, 'person'); set(a, 'facing', R() * 6); set(a, 'awareness', R()); set(a, 'down', !a.down); } else shown++;
+      for (const a of sim.actors) if (unseen(sim, walls, a.x, a.y, 2)) { shift(a, 'person'); set(a, 'facing', R() * 6); set(a, 'awareness', R()); set(a, 'down', !a.down); set(a, 'open', sim.tick + 40); set(a, 'floor', sim.tick + 40); set(a, 'armed', !a.armed); set(a, 'bare', !a.bare); } else shown++;
+      for (const q of sim.things) if (q.state === 'down' && (q.kind === 'baton' || q.kind === 'stun')) { if (unseen(sim, walls, q.x, q.y, 2)) { shift(q, 'weapon on the floor'); set(q, 'ammo', q.ammo + 1); } else shown++; }
+      for (const q of sim.puddles) if (unseen(sim, walls, q.x, q.y, 2)) shift(q, 'puddle'); else shown++;
       const door = (d) => [0, 0.25, 0.5, 0.75, 1].every((k) => unseen(sim, walls, d.a[0] + (d.b[0] - d.a[0]) * k, d.a[1] + (d.b[1] - d.a[1]) * k, 14));
       sim.doors.forEach((d, i) => { if (!door(d)) { shown++; return; } const [u, v] = elsewhere(sim, walls, R); set(d, 'a', [u - 20, v]); set(d, 'b', [u + 20, v]); set(d, 'locked', !d.locked); keep.push([sim.shut, i, sim.shut[i]]); sim.shut[i] = 1 - sim.shut[i]; count('door'); });
+      const spots = sim.clouds.map((c) => { if (!patchUnseen(sim, walls, c.x, c.y, c.r)) { shown++; return null; } for (let i = 0; i < 40; i++) { const x = R() * sim.level.width, y = R() * sim.level.height; if (patchUnseen(sim, walls, x, y, c.r)) return [x, y]; } return null; });
+      sim.clouds.forEach((c, i) => { if (spots[i]) { set(c, 'x', spots[i][0]); set(c, 'y', spots[i][1]); count('cloud of smoke'); } });
       again(eyes); const now = numbers(env, eyes); if (differ(now, was)) assert.fail(`difficulty ${d}, decision ${t}: ${[...now].map((v, i) => (v !== was[i] ? nameOf(i) : '')).filter(Boolean).join('; ')}`);
       env.mission.goals.forEach((q) => { if (q.kind !== 'exit') { q.wx = q.x; q.wy = q.y; } }); before += differ(env.observe(new Float32Array(OBS_SIZE)), wasOld) > 0 ? 1 : 0;
       for (const [o, k, v] of keep.reverse()) o[k] = v; again(eyes); assert.equal(differ(numbers(env, eyes), was), 0, 'everything is back in its place');
     }
   }
-  assert.ok(moments > 600, `${moments} moments`); assert.ok(shown > 5000, `only ${shown} things were in view, so the test proves little`); for (const k of ['key', 'vault', 'exit', 'hiding place', 'person', 'door', 'camera', 'number of keys']) assert.ok(moved[k] > 300, `${k}: moved only ${moved[k]} times`);
-  console.log(`# ${moments} moments, moved while out of sight: ${Object.entries(moved).map(([k, n]) => `${k} ${n}`).join(', ')}; ${shown} things were in view and stayed`);
+  assert.ok(moments > 600, `${moments} moments`); assert.ok(shown > 5000, `only ${shown} things were in view, so the test proves little`); for (const k of ['key', 'vault', 'exit', 'hiding place', 'person', 'door', 'camera', 'number of keys', 'weapon on the floor', 'puddle', 'cloud of smoke']) assert.ok(moved[k] > 300, `${k}: moved only ${moved[k]} times`);
+  assert.ok(behindSmoke > 1000, `only ${behindSmoke} things were hidden by smoke alone`);
+  console.log(`# ${moments} moments, ${behindSmoke} times smoke alone hid something, moved while out of sight: ${Object.entries(moved).map(([k, n]) => `${k} ${n}`).join(', ')}; ${shown} things were in view and stayed`);
 });
 
 test('moving a thing that is in clear sight does change the numbers', () => {
@@ -75,7 +94,7 @@ test('moving a thing that is in clear sight does change the numbers', () => {
     const g = night(d, seed, 'expert'), { env, eyes } = g, sim = env.sim;
     for (let t = 0; t < 1200 && !env.done; t++) {
       g.next(); if (env.done || t % 4 || sim.player.duct) continue; const walls = blockers(sim), was = numbers(env, eyes), [ex, ey] = eye(sim);
-      for (const o of [...sim.objectives.filter((q) => !q.taken && q.kind !== 'loot'), ...sim.exits]) if (Math.hypot(o.x - ex, o.y - ey) < 430 && reach(walls, ex, ey, o.x, o.y) === 1) { const { x, y } = o; [o.x, o.y] = elsewhere(sim, walls, R); again(eyes); tried++; if (differ(numbers(env, eyes), was)) noticed++; o.x = x; o.y = y; }
+      if (t % 60 === 0) { sim.things = sim.things.filter((q) => !q.ammo); sim.puddles.length = 0; litter(sim, R); sim.clouds.length = 0; } for (const o of [...sim.objectives.filter((q) => !q.taken && q.kind !== 'loot'), ...sim.exits, ...sim.puddles, ...sim.things.filter((q) => q.state === 'down' && q.ammo).slice(-2)]) if (Math.hypot(o.x - ex, o.y - ey) < 430 && reach(walls, ex, ey, o.x, o.y) === 1) { const { x, y } = o; [o.x, o.y] = elsewhere(sim, walls, R); again(eyes); tried++; if (differ(numbers(env, eyes), was)) noticed++; o.x = x; o.y = y; }
       again(eyes);
     }
   }
@@ -110,4 +129,20 @@ test('every goal is in clear sight from where it can be used, and the number of 
     }
   }
   assert.ok(checked > 120, `${checked}`); assert.ok(MASK_SIZE > 0);
+});
+
+test('the new buttons do what they say: a blow is on offer only with a guard in reach, smoke and glue only while there are some', () => {
+  let blows = 0, clouds = 0, puddles = 0, felled = 0; const R = rng(41), mask = new Uint8Array(MASK_SIZE), at = MASK_SIZE - HANDS.length;
+  for (const seed of [730001, 730002, 730003, 730004, 730005, 730006]) {
+    const g = night(4, seed, 'skilled'), { env, eyes, old } = g, { sim } = env, play = runner('skilled', env, seed, old); sim.player.tools.smoke = sim.player.tools.glue = 2;
+    for (let t = 0; t < 1500 && !env.done; t++) {
+      env.observe(old); let [move, pace, act] = play(); mayPress(env, eyes, mask, 0); const { strikes } = sim.stats, near = [...eyes.seen.values()].some((m) => Math.hypot(m.x - sim.player.x, m.y - sim.player.y) < 270 && m.m !== 3);
+      const can = HANDS.map((_, i) => mask[at + i]); assert.ok(!can[5] || sim.player.tools.smoke > 0); assert.ok(!can[6] || sim.player.tools.glue > 0); if (can[7]) assert.ok(near, 'a blow at nobody'); let pick = -1;
+      if (can[7]) pick = 7; else if (near && R() < 0.03) pick = can[5] ? 5 : can[6] ? 6 : -1; if (pick >= 0) { act = pick; pace = 0; } const { smoke, glue } = sim.player.tools;
+      env.decide(move, pace, act); while (!env.tick()); env.settle(); eyes.look();
+      if (pick === 7) blows += sim.stats.strikes - strikes; if (pick === 5 && sim.player.tools.smoke < smoke) clouds++; if (pick === 6 && sim.player.tools.glue < glue) puddles++;
+    }
+    felled += sim.stats.floored + sim.stats.trips + sim.stats.parries;
+  }
+  assert.ok(blows > 20 && clouds > 2 && puddles > 1 && felled > 2, `${blows} blows, ${clouds} smoke, ${puddles} glue, ${felled} guards put off their feet`);
 });

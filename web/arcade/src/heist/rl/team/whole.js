@@ -18,7 +18,7 @@ const KINDS = { guard: 0, sentry: 1, captain: 2, hound: 3, drone: 4 };
 const FIELDS = [
   ['night', 1, ['time left', 'last minute', 'dial', 'alarm 0', 'alarm 1', 'alarm 2', 'alarm 3', 'time in this alarm', 'quiet for', 'backup due in', 'waves sent', 'racket', 'vault about to lock down', 'walk left', 'walk left for the time left', 'keys left', 'prize taken', 'a way out is open', 'cameras that see', 'consoles show all']],
   ['team', 1, ['on their feet', 'on duty', 'after them', 'standing guard', 'searching', 'see them', 'nearest on foot', 'second nearest', 'nearest who hunts', 'down or gone', 'both sides']],
-  ['who', WHO, ['present', 'x', 'y', 'close', 'walk', 'looking at them', 'looking across', 'moving towards', 'moving across', 'awareness', 'sees them', ...Object.keys(KINDS), ...GROUPS, 'down', 'legs left', 'armed', 'winding up', 'blow in', 'radio is dead', 'has an idea', 'idea off by', 'idea is old', 'time at it']],
+  ['who', WHO, ['present', 'x', 'y', 'close', 'walk', 'looking at them', 'looking across', 'moving towards', 'moving across', 'awareness', 'sees them', ...Object.keys(KINDS), ...GROUPS, 'down', 'legs left', 'armed', 'winding up', 'blow in', 'radio is dead', 'has an idea', 'idea off by', 'idea is old', 'time at it', 'off balance', 'on the floor', 'lost their baton']],
   // How far along the search is: what is still needed, whether the runner has laid eyes on it yet, and the straight way there.
   ['search', 1, ['share looked through', 'needed things not found yet', 'next turn cos', 'next turn sin', 'next turn distance', 'moving that way']],
   ['need', NEEDS, ['present', 'key', 'vault', 'has been seen', 'in view now', 'walk', 'x', 'y']],
@@ -58,7 +58,7 @@ export function whole(env, looked, out, o, seen, so) {
     k = o + AT.who.at + i * cols; const { a, g, d } = list[i], w = list[i].w >= 5000 ? list[i].w - 5000 : list[i].w, ux = (p.x - a.x) / (d || 1), uy = (p.y - a.y) / (d || 1), look = V.lookOf(a), cx = cos(look), cy = sin(look);
     out[k++] = 1; out[k++] = cap((a.x - p.x) / 600, 2); out[k++] = cap((a.y - p.y) / 600, 2); out[k++] = 1 / (1 + d / 90); out[k++] = 1 / (1 + w / 300); out[k++] = cx * ux + cy * uy; out[k++] = cx * uy - cy * ux; out[k++] = cap((a.vx * ux + a.vy * uy) / 150, 1.5); out[k++] = cap((a.vx * uy - a.vy * ux) / 150, 1.5);
     out[k++] = a.awareness; out[k++] = a.sees ? 1 : 0; out[k + KINDS[a.kind]] = 1; k += 5; out[k + g] = 1; k += GROUPS.length; out[k++] = a.down ? 1 : 0; out[k++] = cap(a.stamina / T.stamina); out[k++] = a.armed ? 1 : 0; out[k++] = a.attack ? 1 : 0; out[k++] = a.attack ? Math.min(1, a.attackIn) : 0; out[k++] = a.mute ? 1 : 0;
-    const heard = a.ft > 0, age = (now - a.ft) / SEC; out[k++] = heard ? 1 : 0; out[k++] = heard ? 1 / (1 + straight(a.fx, a.fy, p.x, p.y) / 150) : 0; out[k++] = heard ? age / (age + 5) : 1; out[k++] = cap((now - a.since) / (10 * SEC));
+    const heard = a.ft > 0, age = (now - a.ft) / SEC; out[k++] = heard ? 1 : 0; out[k++] = heard ? 1 / (1 + straight(a.fx, a.fy, p.x, p.y) / 150) : 0; out[k++] = heard ? age / (age + 5) : 1; out[k++] = cap((now - a.since) / (10 * SEC)); out[k++] = V.offBalance(sim, a) ? 1 : 0; out[k++] = V.floored(sim, a) ? 1 : 0; out[k++] = V.bare(a) ? 1 : 0;
   }
   const { known } = looked, N = AT.need, met = looked.senses.met; let row = 0, lost = 0;
   for (const g of env.mission.goals) {

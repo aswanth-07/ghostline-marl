@@ -9,8 +9,9 @@
 // With `hold` above 1 a network's runner that has nothing to react to (nobody and
 // nothing new in sight, no sound, no wall in its way) keeps its buttons as they are
 // for up to that many tenths, so an empty corridor does not take thirty decisions.
-import { HeistEnv, MASK_SIZE } from '../env.js';
+import { HeistEnv } from '../env.js';
 import { OBS_SIZE } from '../observe.js';
+import { MASK_SIZE, mayPress } from './hands.js';
 import { plan } from '../tasks.js';
 import { CTX, ROW, ROWS, TeamMind } from './mind.js';
 import { RUNNERS_BY_SENSE, TEAMS, runner } from './players.js';
@@ -65,7 +66,7 @@ export class TeamBatch {
     env.clock.limit = Math.max(1, env.limit); env.clock.left = Math.max(0, env.limit - (env.sim.time - env.startTime)); s.senses.write(this.obs, i * SENSE_SIZE, null, null, env.clock);
   }
   _show(i) {
-    const s = this.slots[i]; s.env.mask(this.mask, i * MASK_SIZE); if (this.judge) whole(s.env, s.looked, this.whole, i * WHOLE, this.obs, i * SENSE_SIZE);
+    const s = this.slots[i]; mayPress(s.env, s.senses, this.mask, i * MASK_SIZE); if (this.judge) whole(s.env, s.looked, this.whole, i * WHOLE, this.obs, i * SENSE_SIZE);
     this.status[i] |= s.play ? 0 : RUNS; if (s.ask >= 0) { this.status[i] |= ASKED; const k = this.asked++; this.who[k] = i; s.team.observe(s.ask, this.ctx, this.rows, this.can, k); }
   }
   // pads: 3 bytes a night; answers: one byte a night, the row for the guard who was asked there.
