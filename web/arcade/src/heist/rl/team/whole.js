@@ -6,20 +6,23 @@
 // kind of guard or another weapon needs nothing here. What the runner's own
 // hands, legs and pockets are doing is copied from the runner's own view.
 import { ON_DUTY } from '../../sim/orders.js';
-import { LAYOUT } from '../observe.js';
+import { SENSES } from './sense.js';
 import * as V from '../adapter.js';
 import { GROUPS, groupOf } from './know.js';
 import { NO_WAY, floorOf, straight } from './floor.js';
 import { Exact } from '../../level/exact.js';
 
-const { cos, hypot, sin } = Exact, SEC = 60, WHO = 10, WAYS = 4;
-const EYES = ['self', 'hands', 'mission', 'route', 'danger', 'blows', 'ways'].map((n) => LAYOUT.find((l) => l.name === n)).filter(Boolean);
+const { cos, hypot, sin } = Exact, SEC = 60, WHO = 10, WAYS = 4, NEEDS = 5;
+const EYES = ['self', 'hands', 'night', 'danger', 'blows'].map((n) => SENSES.find((l) => l.name === n));
 const KINDS = { guard: 0, sentry: 1, captain: 2, hound: 3, drone: 4 };
 const FIELDS = [
   ['night', 1, ['time left', 'last minute', 'dial', 'alarm 0', 'alarm 1', 'alarm 2', 'alarm 3', 'time in this alarm', 'quiet for', 'backup due in', 'waves sent', 'racket', 'vault about to lock down', 'walk left', 'walk left for the time left', 'keys left', 'prize taken', 'a way out is open', 'cameras that see', 'consoles show all']],
   ['team', 1, ['on their feet', 'on duty', 'after them', 'standing guard', 'searching', 'see them', 'nearest on foot', 'second nearest', 'nearest who hunts', 'down or gone', 'both sides']],
   ['who', WHO, ['present', 'x', 'y', 'close', 'walk', 'looking at them', 'looking across', 'moving towards', 'moving across', 'awareness', 'sees them', ...Object.keys(KINDS), ...GROUPS, 'down', 'legs left', 'armed', 'winding up', 'blow in', 'radio is dead', 'has an idea', 'idea off by', 'idea is old', 'time at it']],
-  ['way out', WAYS, ['present', 'open', 'walk', 'nearest guard walk', 'ahead of them']],
+  // How far along the search is: what is still needed, whether the runner has laid eyes on it yet, and the straight way there.
+  ['search', 1, ['share looked through', 'needed things not found yet', 'next turn cos', 'next turn sin', 'next turn distance', 'moving that way']],
+  ['need', NEEDS, ['present', 'key', 'vault', 'has been seen', 'in view now', 'walk', 'x', 'y']],
+  ['way out', WAYS, ['present', 'open', 'walk', 'nearest guard walk', 'ahead of them', 'has been seen', 'x', 'y']],
 ];
 export const WHOLE_LAYOUT = (() => { let at = 0; const put = (name, rows, cols) => { const o = { name, at, rows, cols: cols.length, columns: cols }; at += rows * cols.length; return o; }; return [...FIELDS.map((f) => put(...f)), ...EYES.map((l) => put(`runner's ${l.name}`, l.rows, l.columns))]; })();
 export const WHOLE = WHOLE_LAYOUT.at(-1).at + WHOLE_LAYOUT.at(-1).rows * WHOLE_LAYOUT.at(-1).cols;
@@ -32,8 +35,8 @@ function walks(sim, floor, p, room) {
   return (x, y) => { let best = sim.world.roomAt(x, y) === room || !doors.length ? straight(x, y, p.x, p.y) : NO_WAY; for (let i = 0; i < doors.length; i++) { const w = floor.walk(doors[i], x, y) + from[i]; if (w < best) best = w; } return best; };
 }
 
-// env: the runner's environment (env.js); seen: what the runner was shown just now.
-export function whole(env, out, o, seen, so) {
+// env: the runner's environment (env.js); looked: how far its search is (looked.js); seen: what it senses just now.
+export function whole(env, looked, out, o, seen, so) {
   out.fill(0, o, o + WHOLE); const { sim } = env, p = sim.player, floor = floorOf(sim), alarm = sim.alarm, now = sim.tick, T = sim.T, G = sim.goal;
   const room = sim.world.roomAt(p.x, p.y), walk = walks(sim, floor, p, room); list.length = 0; let duty = 0, up = 0, after = 0, standing = 0, search = 0, sees = 0, out2 = 0;
   for (const a of sim.actors) {
@@ -57,8 +60,14 @@ export function whole(env, out, o, seen, so) {
     out[k++] = a.awareness; out[k++] = a.sees ? 1 : 0; out[k + KINDS[a.kind]] = 1; k += 5; out[k + g] = 1; k += GROUPS.length; out[k++] = a.down ? 1 : 0; out[k++] = cap(a.stamina / T.stamina); out[k++] = a.armed ? 1 : 0; out[k++] = a.attack ? 1 : 0; out[k++] = a.attack ? Math.min(1, a.attackIn) : 0; out[k++] = a.mute ? 1 : 0;
     const heard = a.ft > 0, age = (now - a.ft) / SEC; out[k++] = heard ? 1 : 0; out[k++] = heard ? 1 / (1 + straight(a.fx, a.fy, p.x, p.y) / 150) : 0; out[k++] = heard ? age / (age + 5) : 1; out[k++] = cap((now - a.since) / (10 * SEC));
   }
+  const { known } = looked, N = AT.need, met = looked.senses.met; let row = 0, lost = 0;
+  for (const g of env.mission.goals) {
+    if (g.done || g.kind === 'exit' || g.kind === 'marker' || g.kind === 'loot') continue; const id = (g.kind === 'vault' ? 100 : 0) + g.id, been = known.has(id), d = env.mission.span(g, p.x, p.y); if (!been) lost++; if (row >= NEEDS) continue;
+    k = o + N.at + row++ * N.cols; out[k] = 1; out[k + (g.kind === 'vault' ? 2 : 1)] = 1; out[k + 3] = been ? 1 : 0; out[k + 4] = met.includes(id) ? 1 : 0; out[k + 5] = d / (d + 500); out[k + 6] = cap((g.x - p.x) / 600, 2); out[k + 7] = cap((g.y - p.y) / 600, 2);
+  }
+  k = o + AT.search.at; const turn = env.mission.guide(); out[k++] = looked.share; out[k++] = lost / 4; if (turn) { out[k++] = turn.cos; out[k++] = turn.sin; out[k++] = turn.near / (turn.near + 200); out[k++] = cap((p.vx * turn.cos + p.vy * turn.sin) / 150, 1.5); }
   const E = AT['way out'];
-  for (let i = 0; i < Math.min(WAYS, floor.exits.length); i++) { const e = floor.exits[i], mine = Math.min(NO_WAY, floor.walk(e, p.x, p.y)); let theirs = NO_WAY; for (const q of awake) if (ON_DUTY[q.a.kind]) theirs = Math.min(theirs, floor.walk(e, q.a.x, q.a.y)); k = o + E.at + i * E.cols; out[k] = 1; out[k + 1] = V.exitOpen(sim, i) ? 1 : 0; out[k + 2] = mine / (mine + 500); out[k + 3] = theirs / (theirs + 500); out[k + 4] = cap((theirs - mine) / 500, 2); }
+  for (let i = 0; i < Math.min(WAYS, floor.exits.length); i++) { const e = floor.exits[i], mine = Math.min(NO_WAY, floor.walk(e, p.x, p.y)); let theirs = NO_WAY; for (const q of awake) if (ON_DUTY[q.a.kind]) theirs = Math.min(theirs, floor.walk(e, q.a.x, q.a.y)); k = o + E.at + i * E.cols; out[k] = 1; out[k + 1] = V.exitOpen(sim, i) ? 1 : 0; out[k + 2] = mine / (mine + 500); out[k + 3] = theirs / (theirs + 500); out[k + 4] = cap((theirs - mine) / 500, 2); out[k + 5] = known.has(200 + i) ? 1 : 0; out[k + 6] = cap((e.x - p.x) / 600, 2); out[k + 7] = cap((e.y - p.y) / 600, 2); }
   for (const l of EYES) { const n = l.rows * l.cols, at = o + AT[`runner's ${l.name}`].at; for (let i = 0; i < n; i++) out[at + i] = seen[so + l.at + i]; }
 }
 

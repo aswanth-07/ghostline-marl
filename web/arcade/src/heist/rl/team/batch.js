@@ -9,18 +9,35 @@ import { HeistEnv, MASK_SIZE } from '../env.js';
 import { OBS_SIZE } from '../observe.js';
 import { plan } from '../tasks.js';
 import { CTX, ROW, ROWS, TeamMind } from './mind.js';
-import { TEAMS, runner } from './players.js';
+import { RUNNERS_BY_SENSE, TEAMS, runner } from './players.js';
 import { Life, SIGNALS } from './life.js';
 import { WHOLE, whole } from './whole.js';
+import { SENSE_SIZE, Senses } from './sense.js';
+import { Looked } from './looked.js';
 
 export const SIGNAL = SIGNALS.length;
 export const RUNS = 1, ASKED = 2, ENDED = 4, BEGUN = 8; // bits of status
 
+// A scripted runner plays by the older, richer view (observe.js), which knows where
+// things are. The new senses come along so that the judge reads every night alike.
+class Both {
+  constructor(old, senses) { this.old = old; this.senses = senses; }
+  reset(sim, geo, routes) { this.old.reset(sim, geo, routes); this.senses.reset(sim, geo); }
+  syncDoors() { this.old.syncDoors(); }
+  tick(dt) { this.old.tick(dt); this.senses.tick(dt); }
+  look() { this.old.look(); this.senses.look(); }
+  write(...a) { this.old.write(...a); }
+  get seen() { return this.old.seen; }
+  get camSeen() { return this.old.camSeen; }
+  get heard() { return this.old.heard; }
+  get time() { return this.old.time; }
+}
+
 export class TeamBatch {
   constructor({ Sim, bank, envs = 1, judge = true, record = false, options = {} }) {
     this.n = envs; this.Sim = Sim; this.bank = bank; this.judge = judge; this.record = record; this.nights = [];
-    this.slots = Array.from({ length: envs }, () => ({ env: new HeistEnv({ Sim, bank, ...options }), life: new Life(), team: null, play: null, night: null, ask: -1, answers: [], pad: [0, 0, 0] }));
-    this.obs = new Float32Array(envs * OBS_SIZE); this.mask = new Uint8Array(envs * MASK_SIZE); this.whole = new Float32Array(envs * WHOLE); this.signals = new Float32Array(envs * SIGNAL); this.status = new Uint8Array(envs);
+    this.slots = Array.from({ length: envs }, () => { const env = new HeistEnv({ Sim, bank, ...options }), senses = new Senses(); return { env, senses, both: new Both(env.eyes, senses), old: null, looked: new Looked(), life: new Life(), team: null, play: null, night: null, ask: -1, answers: [], pad: [0, 0, 0] }; });
+    this.obs = new Float32Array(envs * SENSE_SIZE); this.mask = new Uint8Array(envs * MASK_SIZE); this.whole = new Float32Array(envs * WHOLE); this.signals = new Float32Array(envs * SIGNAL); this.status = new Uint8Array(envs);
     this.ctx = new Float32Array(envs * CTX); this.rows = new Float32Array(envs * ROWS * ROW); this.can = new Uint8Array(envs * ROWS); this.who = new Uint32Array(envs); this.asked = 0; this.ends = [];
   }
   // Nights to play, in order; whoever finishes takes the next one.
@@ -28,17 +45,22 @@ export class TeamBatch {
   // Fill the empty places. Call it once after the first nights are in, or when some came after a slot ran dry.
   start() { this.asked = 0; for (let i = 0; i < this.n; i++) { if (!this.slots[i].night) this._next(i); else this._show(i); } }
 
-  _next(i) { const night = this.nights.shift(); if (night) this._open(i, night); else { this.slots[i].night = null; this.status[i] &= ENDED; this.obs.fill(0, i * OBS_SIZE, (i + 1) * OBS_SIZE); this.whole.fill(0, i * WHOLE, (i + 1) * WHOLE); } }
+  _next(i) { const night = this.nights.shift(); if (night) this._open(i, night); else { this.slots[i].night = null; this.status[i] &= ENDED; this.obs.fill(0, i * SENSE_SIZE, (i + 1) * SENSE_SIZE); this.whole.fill(0, i * WHOLE, (i + 1) * WHOLE); } }
   _open(i, night) {
-    const s = this.slots[i], { env } = s; env.onTick = null; env.reset(night.setup); s.night = night; s.answers = []; s.ask = -1; s.life.reset(env); const seed = night.setup.seed;
-    s.play = typeof night.runner === 'string' ? runner(night.runner, env, seed, this.obs.subarray(i * OBS_SIZE, (i + 1) * OBS_SIZE)) : null;
+    const s = this.slots[i], { env } = s, script = typeof night.runner === 'string', own = script && RUNNERS_BY_SENSE[night.runner]; env.onTick = null; env.eyes = script && !own ? s.both : s.senses; env.opt.guide = script && !own ? 'route' : 'none'; env.reset(night.setup); s.night = night; s.answers = []; s.ask = -1; this._see(i); s.looked.reset(env, s.senses); s.life.reset(env, s.looked); const seed = night.setup.seed;
+    s.play = !script ? null : own ? own(seed, this.obs.subarray(i * SENSE_SIZE, (i + 1) * SENSE_SIZE)) : runner(night.runner, env, seed, (s.old ||= new Float32Array(OBS_SIZE)));
     const make = typeof night.team === 'string' ? TEAMS[night.team] : undefined; if (typeof night.team === 'string' && make === undefined) throw new Error(`no team called ${night.team}`);
     s.team = make === null ? null : new TeamMind(make ? make(seed) : null).attach(env.sim); s.learns = make === undefined;
     const watch = env.onTick; env.onTick = !s.team ? watch : (e) => { if (watch) watch(e); const id = s.team.after(); if (id >= 0 && s.learns) s.ask = id; };
     this.status[i] = (this.status[i] & ENDED) | BEGUN; this._show(i);
   }
+  // What the runner senses now. The new senses are handed no goals and no route: only the clock on the wrist.
+  _see(i) {
+    const s = this.slots[i], { env } = s; if (env.eyes === s.both) env.observe((s.old ||= new Float32Array(OBS_SIZE)));
+    env.clock.limit = Math.max(1, env.limit); env.clock.left = Math.max(0, env.limit - (env.sim.time - env.startTime)); s.senses.write(this.obs, i * SENSE_SIZE, null, null, env.clock);
+  }
   _show(i) {
-    const s = this.slots[i], at = i * OBS_SIZE; s.env.observe(this.obs, at); s.env.mask(this.mask, i * MASK_SIZE); if (this.judge) whole(s.env, this.whole, i * WHOLE, this.obs, at);
+    const s = this.slots[i]; s.env.mask(this.mask, i * MASK_SIZE); if (this.judge) whole(s.env, s.looked, this.whole, i * WHOLE, this.obs, i * SENSE_SIZE);
     this.status[i] |= s.play ? 0 : RUNS; if (s.ask >= 0) { this.status[i] |= ASKED; const k = this.asked++; this.who[k] = i; s.team.observe(s.ask, this.ctx, this.rows, this.can, k); }
   }
   // pads: 3 bytes a night; answers: one byte a night, the row for the guard who was asked there.
@@ -47,7 +69,7 @@ export class TeamBatch {
     for (let i = 0; i < this.n; i++) {
       const s = this.slots[i]; this.status[i] = 0; if (!s.night) { this.signals.fill(0, i * SIGNAL, (i + 1) * SIGNAL); continue; }
       if (s.ask >= 0) { s.team.give(s.ask, answers[i]); s.answers.push(answers[i]); s.ask = -1; }
-      const a = s.play ? s.play() : (s.pad[0] = pads[i * 3], s.pad[1] = pads[i * 3 + 1], s.pad[2] = pads[i * 3 + 2], s.pad); this._play(s, a); s.life.look(this.signals, i * SIGNAL);
+      const a = s.play ? s.play() : (s.pad[0] = pads[i * 3], s.pad[1] = pads[i * 3 + 1], s.pad[2] = pads[i * 3 + 2], s.pad); this._play(s, a); if (!s.env.done) this._see(i); s.life.look(this.signals, i * SIGNAL);
       if (s.env.done) { this.ends.push(this._end(i, s)); this.status[i] = ENDED; this._next(i); } else this._show(i);
     }
   }
@@ -66,7 +88,7 @@ export class TeamBatch {
     this.nights = saved.nights.slice(); this.asked = 0; this.status.fill(0);
     saved.slots.forEach((k, i) => {
       const s = this.slots[i]; if (!k) { s.night = null; return; } this.asked = 0; this._open(i, k.night); let n = 0; const row = new Float32Array(SIGNAL);
-      for (const a of k.pads) { if (s.ask >= 0) { s.team.give(s.ask, k.answers[n]); s.answers.push(k.answers[n++]); s.ask = -1; } if (s.play) s.play(); this._play(s, [a % 9, Math.floor(a / 9) % 3, Math.floor(a / 27)]); s.life.look(row, 0); s.env.observe(this.obs, i * OBS_SIZE); }
+      for (const a of k.pads) { if (s.ask >= 0) { s.team.give(s.ask, k.answers[n]); s.answers.push(k.answers[n++]); s.ask = -1; } if (s.play) s.play(); this._play(s, [a % 9, Math.floor(a / 9) % 3, Math.floor(a / 27)]); this._see(i); s.life.look(row, 0); }
       if (s.env.checksum() !== k.sum) throw new Error('this run was saved under other rules or buildings: a night came out differently');
     });
     this.status.fill(0); this.asked = 0; for (let i = 0; i < this.n; i++) if (this.slots[i].night) this._show(i);

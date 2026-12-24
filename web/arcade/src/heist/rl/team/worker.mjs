@@ -11,10 +11,10 @@
 import { readSync, writeSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { ACTION_SIZES, MASK_SIZE } from '../env.js';
-import { LAYOUT, OBS_SIZE } from '../observe.js';
 import { loadGame } from '../source.js';
 import { SIGNAL, TeamBatch } from './batch.js';
 import { LIFE, SIGNALS } from './life.js';
+import { SENSES, SENSE_SIZE, STRIDE, VIEW } from './sense.js';
 import { CTX, ROW, ROWS } from './mind.js';
 import { CTX_NAMES, ROW_NAMES } from './observe.js';
 import { START, TYPES } from './options.js';
@@ -34,7 +34,7 @@ const json = (o) => { const b = Buffer.from(JSON.stringify(o)), h = Buffer.alloc
 
 const [first, conf] = next(); if (first !== 'J') throw new Error('the first message must be the JSON configuration');
 const config = JSON.parse(conf.toString()), game = await loadGame(config.game), batch = new TeamBatch({ ...config, Sim: game.Sim, bank: game.bank(config.bank ?? 48) }), n = batch.n;
-json({ game: game.name, node: process.version, obs: OBS_SIZE, layout: LAYOUT, actions: ACTION_SIZES, mask: MASK_SIZE, whole: WHOLE, whole_layout: WHOLE_LAYOUT, signals: SIGNALS, life: LIFE, ctx: CTX, ctx_names: CTX_NAMES, rows: ROWS, row: ROW, row_names: ROW_NAMES, types: TYPES, start: START, runners: RUNNERS, teams: Object.keys(TEAMS) });
+json({ game: game.name, node: process.version, obs: SENSE_SIZE, layout: SENSES, stride: STRIDE, view: VIEW, actions: ACTION_SIZES, mask: MASK_SIZE, whole: WHOLE, whole_layout: WHOLE_LAYOUT, signals: SIGNALS, life: LIFE, ctx: CTX, ctx_names: CTX_NAMES, rows: ROWS, row: ROW, row_names: ROW_NAMES, types: TYPES, start: START, runners: RUNNERS, teams: Object.keys(TEAMS) });
 
 const fixed = [batch.obs, batch.whole, batch.signals, batch.mask, batch.status], size0 = fixed.reduce((s, a) => s + a.byteLength, 0), pad = (4 - (size0 % 4)) % 4;
 let reply = Buffer.alloc(0), busy = 0;

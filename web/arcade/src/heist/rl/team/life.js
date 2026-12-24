@@ -10,13 +10,13 @@ import { floorOf } from './floor.js';
 import { sides } from './whole.js';
 
 const { hypot } = Exact;
-export const SIGNALS = Object.freeze(['hearts lost', 'in hiding', 'idle', 'blows slipped', 'walk covered', 'in a chase', 'both sides', 'guards standing', 'guards camping', 'in their sight', 'tools used', 'knock-outs']);
+export const SIGNALS = Object.freeze(['hearts lost', 'in hiding', 'idle', 'blows slipped', 'walk covered', 'in a chase', 'both sides', 'guards standing', 'guards camping', 'in their sight', 'tools used', 'knock-outs', 'newly seen', 'keys taken', 'vault opened']);
 const S = SIGNALS.length;
-export const LIFE = Object.freeze(['hide', 'longest_hide', 'idle', 'longest_idle', 'chase', 'chases', 'longest_chase', 'broken_chases', 'both_sides', 'both_sides_moments', 'crowd', 'standing', 'camping', 'alarm', 'unseen', 'longest_unseen', 'rooms', 'swings', 'slips', 'close_calls', 'hits', 'dashes', 'tools', 'vents', 'takedowns', 'stillest']);
+export const LIFE = Object.freeze(['hide', 'longest_hide', 'idle', 'longest_idle', 'chase', 'chases', 'longest_chase', 'broken_chases', 'both_sides', 'both_sides_moments', 'crowd', 'standing', 'camping', 'alarm', 'unseen', 'longest_unseen', 'rooms', 'swings', 'slips', 'close_calls', 'hits', 'dashes', 'tools', 'vents', 'takedowns', 'stillest', 'searched', 'searched_for_vault', 'walked']);
 
 export class Life {
-  reset(env) {
-    this.env = env; const { sim } = env, p = sim.player; this.n = 0; this.dt = env.opt.ticks / 60; this.floor = floorOf(sim);
+  reset(env, looked = null) {
+    this.env = env; this.looked = looked; this.keys = env.sim.goal.keys; this.prize = env.sim.goal.vault; const { sim } = env, p = sim.player; this.n = 0; this.dt = env.opt.ticks / 60; this.floor = floorOf(sim);
     this.health = p.health; this.slips = this.tools = this.outs = 0; this.left = env.left; this.idle = this.hid = this.run = this.dark = 0; this.pinned = false; this.lull = 99; this.visited = new Set();
     this.t = Object.fromEntries(LIFE.map((k) => [k, 0])); return this;
   }
@@ -41,9 +41,11 @@ export class Life {
     if (on) { t.alarm += dt; if (duty) { t.standing += (dt * stood) / duty; t.camping += (dt * camps) / duty; } this.dark = sight ? 0 : this.dark + dt; if (!sight) t.unseen += dt; t.longest_unseen = Math.max(t.longest_unseen, this.dark); }
     out[o + 5] = chased ? 1 : 0; out[o + 6] = both ? 1 : 0; out[o + 7] = duty ? stood / duty : 0; out[o + 8] = duty ? camps / duty : 0; out[o + 9] = sight ? 1 : 0;
     out[o + 10] = st.tools - this.tools; this.tools = st.tools; out[o + 11] = st.takedowns - this.outs; this.outs = st.takedowns;
+    if (this.looked) out[o + 12] = this.looked.look(); const G = sim.goal; out[o + 13] = Math.max(0, G.keys - this.keys); this.keys = G.keys; out[o + 14] = G.vault && !this.prize ? 1 : 0; this.prize = G.vault;
   }
   summary() {
-    const t = this.t, st = this.env.sim.stats; t.rooms = this.visited.size; t.swings = st.blows; t.slips = st.slips; t.close_calls = st.nearMisses; t.hits = st.hits; t.dashes = st.dashes; t.tools = st.tools; t.vents = st.vents; t.takedowns = st.takedowns; t.stillest = Math.max(t.longest_hide, t.longest_idle);
+    const t = this.t, st = this.env.sim.stats; t.rooms = this.visited.size; t.swings = st.blows; t.slips = st.slips; t.close_calls = st.nearMisses; t.hits = st.hits; t.dashes = st.dashes; t.tools = st.tools; t.vents = st.vents; t.takedowns = st.takedowns; t.stillest = Math.max(t.longest_hide, t.longest_idle); t.walked = this.env.stats.dist;
+    if (this.looked) { t.searched = this.looked.share; const v = Object.entries(this.looked.firsts).find(([id]) => id >= 100 && id < 200); t.searched_for_vault = v ? v[1].share : 1; }
     return Object.fromEntries(LIFE.map((k) => [k, Math.round(t[k] * 100) / 100]));
   }
 }

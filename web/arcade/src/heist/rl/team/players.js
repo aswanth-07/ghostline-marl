@@ -12,6 +12,9 @@ export const RUNNERS = Object.freeze([...Object.keys(BOTS), 'expert']);
 // (env, seed) => () => [move, pace, act]. `seen` is what the env's runner was shown just now.
 export function runner(name, env, seed, seen) { const b = beside(name)(env, seed); return () => b.say(seen); }
 
+// Runners who play by the same senses as the trained one (sense.js): (seed, senses) => () => [move, pace, act].
+export const RUNNERS_BY_SENSE = {};
+
 const first = (mask, from, n) => { for (let i = from; i < from + n; i++) if (mask[i]) return i; return 0; };
 const { call, chase, listen, point, room, hide, door, exit, vault, key } = START;
 /** Teams: null is the scripted night, where nobody is asked anything. */
