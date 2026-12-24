@@ -1,5 +1,6 @@
 // Neon: the night district. A theatre, a club that looks like a bunch of
 // grapes, a crooked shopping street, a film lot.
+import { Exact } from '../exact.js';
 import { Path, block, ellipse, lerp, offset, polar, sector, soften, TAU } from '../geom.js';
 import { H, LOBBY, VAULT, beyond, heart, poly, tower } from '../parts.js';
 import { perimeterRooms } from '../plan.js';
@@ -8,8 +9,8 @@ import { perimeterRooms } from '../plan.js';
 // the long way round.
 function theatre(p) {
   const { r, t } = p, form = p.opt('form', ['fan', 'box', 'round']), box = form === 'box', s = form === 'round' ? r.range(1.18, 1.4) : r.range(0.62, 0.85), R = (form === 'round' ? lerp(400, 480, t) : lerp(500, 640, t)) + r.range(-20, 30), o = r.range(140, 165), Y = box ? r.range(205, 235) : r.range(165, 190), where = p.opt('vault', ['stage door', 'box', 'wing']), wings = p.opt('wings', [2, 1, 2]), A = [0, 0], one = r.pick([-1, 1]);
-  const turnX = box ? r.range(180, 230) : Y / Math.tan(s), back = -r.range(20, 60), depth = r.range(170, 200), s2 = s + (H + 30) / R, side = 138, X = back - H;
-  const arms = [-1, 1].map((k) => new Path([[X + 10, k * Y], [Math.max(turnX, back + 90), k * Y], box ? [R + H / 2, k * Y] : polar(A, R + H / 2, k * (s + 0.02))], { bend: form === 'round' ? 150 : 260 }));
+  const turnX = box ? r.range(180, 230) : Y / Exact.tan(s), back = -r.range(20, 60), depth = r.range(170, 200), s2 = s + (H + 30) / R, side = 138, X = back - H;
+  const arms = [-1, 1].map((k) => new Path([[X, k * Y], [Math.max(turnX, back + 90), k * Y], box ? [R + H / 2, k * Y] : polar(A, R + H / 2, k * (s + 0.02))], { bend: form === 'round' ? 150 : 260 }));
   // the foyer wraps the back of the house: an arc, or a long bar that may run out past one side
   const arc = box ? new Path([[R + H, -Y - (one < 0 ? r.range(230, 380) : r.range(50, 90))], [R + H, Y + (one > 0 ? r.range(230, 380) : r.range(50, 90))]]) : Path.arc(A, R + H, -s2, s2), len = arc.length, foyer = box ? arc.band(H, -o) : sector(A, 0, R + H + o, -s2, s2), rear = block(X - depth / 2 + 5, 0, depth + 10, 2 * (Y + H / 2 + 60)), tail = soften(rear, r.range(10, 90));
   p.outline(foyer, tail, block((X + (box ? R + 10 : turnX + 260)) / 2, 0, (box ? R + 10 : turnX + 260) - X, 2 * Y));
@@ -36,7 +37,7 @@ function theatre(p) {
 function club(p) {
   const { r, t } = p, inside = p.opt('inside', ['floor', 'vault', 'floor']), pair = p.opt('rooms', [1, 2, 1]), core = inside === 'vault' ? r.range(104, 118) : 0, R1 = inside === 'vault' ? core + H + r.range(130, 150) : r.range(215, 250), ring = R1 + H, a0 = r() * TAU;
   // Bubbles round a ring corridor, sized at random, big ones where they matter.
-  const blow = (c, ring0, from, to, plan) => { const out = []; let a = from; for (let i = 0; a < to - 0.1; i++) { const big = plan(i), R = big || r.range(84, 118), da = 2 * Math.asin(Math.min(0.95, (R * 0.96) / (ring0 + R * 0.55))); if (a + da > to + 0.12) break; const m = a + da / 2; out.push({ a: m, R, c: polar(c, ring0 + R * 0.55, m), i }); a += da; } const slack = (to - a) / Math.max(1, out.length); out.forEach((b, i) => { b.a += slack * (i + 0.5); b.c = polar(c, ring0 + b.R * 0.55, b.a); }); return out; };
+  const blow = (c, ring0, from, to, plan) => { const out = []; let a = from; for (let i = 0; a < to - 0.1; i++) { const big = plan(i), R = big || r.range(84, 118), da = 2 * Exact.asin(Math.min(0.95, (R * 0.96) / (ring0 + R * 0.55))); if (a + da > to + 0.12) break; const m = a + da / 2; out.push({ a: m, R, c: polar(c, ring0 + R * 0.55, m), i }); a += da; } const slack = (to - a) / Math.max(1, out.length); out.forEach((b, i) => { b.a += slack * (i + 0.5); b.c = polar(c, ring0 + b.R * 0.55, b.a); }); return out; };
   const R2 = pair > 1 ? r.range(118, 150) : 0, ring2 = R2 + H, C2 = pair > 1 ? polar([0, 0], ring + ring2 + 22, a0) : null, gapA = pair > 1 ? 0.75 : 0;
   const deepAt = 2 + r.int(2), first = blow([0, 0], ring, a0 + gapA, a0 + TAU - gapA, (i) => (i === 0 ? 138 : i === deepAt + 2 && inside !== 'vault' && pair < 2 ? 135 : i % 3 === 1 ? r.range(118, 142) : 0));
   const second = C2 ? blow(C2, ring2, a0 + Math.PI + 0.95, a0 + 3 * Math.PI - 0.95, (i) => (i === 1 ? 132 : 0)) : [];
@@ -58,11 +59,11 @@ function street(p) {
   if (form === 'ring') { // a loop of street round one big house of entertainment
     const inner = soften(poly(p.opt('block', [4, 3, 5]), lerp(255, 310, t), r() * TAU, 1.2, 0.1, r), r.range(60, 130)), road = offset(inner, -2 * W), out = offset(road, -shop), a = r() * TAU, big = r.pick(['arcade', 'club']);
     p.outline(out); perimeterRooms(p, Path.ring(out), shop, r.range(170, 220), (_, i) => (i % 3 ? { access: 0 } : { access: 1 }));
-    const lane = p.hall(road, { use: 'street', access: 0 }), bulge = p.opt('annex', ['far', 'side']) === 'far' ? a + Math.PI : a + 1.7, reach = Math.max(...out.map((q) => q[0] * Math.cos(bulge) + q[1] * Math.sin(bulge)));
+    const lane = p.hall(road, { use: 'street', access: 0 }), bulge = p.opt('annex', ['far', 'side']) === 'far' ? a + Math.PI : a + 1.7, reach = Math.max(...out.map((q) => q[0] * Exact.cos(bulge) + q[1] * Exact.sin(bulge)));
     const c = polar([0, 0], reach + 70, bulge), v = r.range(112, 128), ann = ellipse(...c, v + H + 0, v + H, 0); // the vault house, joined on behind the shops
     p.outline(ellipse(...c, v + H)); p.hall(ann, { access: 2, name: 'Back alley' }); p.vault = p.room(ellipse(...c, v), VAULT); p.paintIn(out, p.hall(null, { access: 2, name: 'Back alley' }), block(...polar([0, 0], reach - 90, bulge + 0.36), 330, H, bulge), block(...polar([0, 0], reach - 90, bulge - 0.36), 330, H, bulge)); p.paintIn(road, lane, road);
     p.room(inner, { use: big, access: 0 }); p.paintIn(inner, p.room(null, { access: 1 }), beyond(polar([0, 0], 60, bulge), bulge)); if (r() < 0.7) p.paintIn(inner, p.room(null, { access: 1 }), sector([0, 0], 0, 900, bulge + 0.05, bulge + 1.7));
-    const f = Math.max(...out.map((q) => q[0] * Math.cos(a) + q[1] * Math.sin(a))); p.front = p.paintIn(out, p.room(null, LOBBY), block(...polar([0, 0], f, a), 2 * shop + 40, 250, a)); p.paintIn(road, lane, road.length ? road : inner); p.zones.splice(p.zones.length - 1, 1); p.door = polar([0, 0], f, a); return;
+    const f = Math.max(...out.map((q) => q[0] * Exact.cos(a) + q[1] * Exact.sin(a))); p.front = p.paintIn(out, p.room(null, LOBBY), block(...polar([0, 0], f, a), 2 * shop + 40, 250, a)); p.paintIn(road, lane, road.length ? road : inner); p.zones.splice(p.zones.length - 1, 1); p.door = polar([0, 0], f, a); return;
   }
   const L = lerp(980, 1340, t) + r.range(-40, 60), bend = r.range(0.6, 0.95) * k, pts = [[0, 0]], go = (l, a) => pts.push(polar(pts.at(-1), l, a));
   if (form === 'vee' || form === 'tee') { const f = r.range(0.42, 0.58); go(L * f, 0); go(L * (1 - f), bend); } else { go(L * 0.34, 0); go(L * 0.34, bend); go(L * 0.32, bend * r.range(-0.2, 0.2)); }

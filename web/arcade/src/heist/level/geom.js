@@ -3,15 +3,16 @@
 // turns the stack into rooms with exact shared walls at any angle, so nothing
 // here ever touches a grid.
 import { inLoop } from '../contract.js';
+import { Exact } from './exact.js';
 
 export const TAU = Math.PI * 2;
 export const DEG = Math.PI / 180;
 const CHORD = 0.7; // a curve may stray this far from its true line, in art pixels
 
-export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const dist = (a, b) => Exact.hypot(a[0] - b[0], a[1] - b[1]);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-export const polar = (c, r, a) => [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r];
+export const polar = (c, r, a) => [c[0] + Exact.cos(a) * r, c[1] + Exact.sin(a) * r];
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const wrapAngle = (a) => a - TAU * Math.round(a / TAU);
 
@@ -45,15 +46,15 @@ const steps = (r, sweep) => Math.max(2, Math.ceil(Math.abs(sweep) / clamp(Math.s
 export const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 export const span = (x0, y0, x1, y1) => rect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
 export const spin = (loop, a, c = [0, 0]) => {
-  const k = Math.cos(a), s = Math.sin(a);
+  const k = Exact.cos(a), s = Exact.sin(a);
   return loop.map(([x, y]) => [c[0] + (x - c[0]) * k - (y - c[1]) * s, c[1] + (x - c[0]) * s + (y - c[1]) * k]);
 };
 export const slide = (loop, dx, dy) => loop.map(([x, y]) => [x + dx, y + dy]);
 export const block = (cx, cy, w, h, a = 0) => spin(rect(cx - w / 2, cy - h / 2, w, h), a, [cx, cy]);
 export function arcPoints(c, rx, a0, a1, ry = rx, tilt = 0) {
-  const n = steps(Math.max(rx, ry), a1 - a0), out = [], k = Math.cos(tilt), s = Math.sin(tilt);
+  const n = steps(Math.max(rx, ry), a1 - a0), out = [], k = Exact.cos(tilt), s = Exact.sin(tilt);
   for (let i = 0; i <= n; i++) {
-    const a = a0 + ((a1 - a0) * i) / n, x = Math.cos(a) * rx, y = Math.sin(a) * ry;
+    const a = a0 + ((a1 - a0) * i) / n, x = Exact.cos(a) * rx, y = Exact.sin(a) * ry;
     out.push([c[0] + x * k - y * s, c[1] + x * s + y * k]);
   }
   return out;
@@ -71,11 +72,11 @@ export function soften(loop, r) {
   return out;
 }
 function fillet(p, q, s, r) {
-  const a = Math.atan2(p[1] - q[1], p[0] - q[0]), b = Math.atan2(s[1] - q[1], s[0] - q[0]);
+  const a = Exact.atan2(p[1] - q[1], p[0] - q[0]), b = Exact.atan2(s[1] - q[1], s[0] - q[0]);
   const turn = wrapAngle(b - a), half = Math.abs(turn) / 2;
   if (r < 1 || half < 0.02 || half > Math.PI / 2 - 0.02) return [q];
-  const cut = Math.min(r / Math.tan(half), dist(p, q) * 0.499, dist(q, s) * 0.499), rr = cut * Math.tan(half);
-  const c = polar(q, rr / Math.sin(half), a + turn / 2), from = polar(q, cut, a), a0 = Math.atan2(from[1] - c[1], from[0] - c[0]);
+  const cut = Math.min(r / Exact.tan(half), dist(p, q) * 0.499, dist(q, s) * 0.499), rr = cut * Exact.tan(half);
+  const c = polar(q, rr / Exact.sin(half), a + turn / 2), from = polar(q, cut, a), a0 = Exact.atan2(from[1] - c[1], from[0] - c[0]);
   return arcPoints(c, rr, a0, a0 - Math.sign(turn) * (Math.PI - 2 * half));
 }
 // Uniform push along the inward normal (positive d shrinks a positive-area loop).
@@ -129,7 +130,7 @@ export class Path {
     return mix(this.side(i, v), this.side(i + 1, v), t);
   }
   side(i, v) { return [this.p[i][0] + this.m[i][0] * v, this.p[i][1] + this.m[i][1] * v]; }
-  angle(s) { const [i] = this.find(s), a = this.p[i], b = this.p[i + 1]; return Math.atan2(b[1] - a[1], b[0] - a[0]); }
+  angle(s) { const [i] = this.find(s), a = this.p[i], b = this.p[i + 1]; return Exact.atan2(b[1] - a[1], b[0] - a[0]); }
   // The polyline from s0 to s1 at sideways offset v.
   line(v, s0 = 0, s1 = this.length) {
     const out = [this.at(s0, v)];
@@ -159,7 +160,7 @@ export function resolve(zones, clip = null, crumb = null) {
     const gx = Math.floor(x / 4), gy = Math.floor(y / 4);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const list = bucket.get((gx + i) * 65536 + gy + j);
-      if (list) for (const k of list) if ((X[k] - x) ** 2 + (Y[k] - y) ** 2 < MERGE * MERGE) return k;
+      if (list) for (const k of list) if (Exact.hypot(X[k] - x, Y[k] - y) < MERGE) return k;
     }
     const k = X.length, key = gx * 65536 + gy;
     X.push(x); Y.push(y);
@@ -182,7 +183,7 @@ export function resolve(zones, clip = null, crumb = null) {
     const touch = (e, k) => {
       if (k === e.a || k === e.b) return true;
       const dx = X[e.b] - X[e.a], dy = Y[e.b] - Y[e.a], l = dx * dx + dy * dy, t = ((X[k] - X[e.a]) * dx + (Y[k] - Y[e.a]) * dy) / l;
-      if (t <= 0 || t >= 1 || Math.hypot(X[k] - X[e.a] - dx * t, Y[k] - Y[e.a] - dy * t) >= MERGE * 0.75) return false;
+      if (t <= 0 || t >= 1 || Exact.hypot(X[k] - X[e.a] - dx * t, Y[k] - Y[e.a] - dy * t) >= MERGE * 0.75) return false;
       cut(e, k); return true;
     };
     for (let i = 0; i < list.length; i++) {
@@ -217,7 +218,7 @@ export function resolve(zones, clip = null, crumb = null) {
   }
   const slot = new Int32Array(from.length);
   for (const list of fan.values()) {
-    const ang = new Map(list.map((h) => [h, Math.atan2(Y[to[h]] - Y[from[h]], X[to[h]] - X[from[h]])]));
+    const ang = new Map(list.map((h) => [h, Exact.atan2(Y[to[h]] - Y[from[h]], X[to[h]] - X[from[h]])]));
     list.sort((p, q) => ang.get(p) - ang.get(q) || p - q);
     list.forEach((h, i) => { slot[h] = i; });
   }
@@ -239,12 +240,12 @@ export function resolve(zones, clip = null, crumb = null) {
     let h = s, a = 0, l = 0;
     do {
       face[h] = f; walk.push(h);
-      a += X[from[h]] * Y[to[h]] - X[to[h]] * Y[from[h]]; l += Math.hypot(X[to[h]] - X[from[h]], Y[to[h]] - Y[from[h]]);
+      a += X[from[h]] * Y[to[h]] - X[to[h]] * Y[from[h]]; l += Exact.hypot(X[to[h]] - X[from[h]], Y[to[h]] - Y[from[h]]);
       h = clockwise(h ^ 1);
     } while (h !== s);
     faces.push({ walk, area: a / 2, length: l, cell: undefined, sliver: a > 0 && (a < 90 || a / l < 1.6) });
   }
-  const longest = (f, n) => f.walk.map((h) => [Math.hypot(X[to[h]] - X[from[h]], Y[to[h]] - Y[from[h]]), h]).sort((p, q) => q[0] - p[0] || p[1] - q[1]).slice(0, n);
+  const longest = (f, n) => f.walk.map((h) => [Exact.hypot(X[to[h]] - X[from[h]], Y[to[h]] - Y[from[h]]), h]).sort((p, q) => q[0] - p[0] || p[1] - q[1]).slice(0, n);
   for (const f of faces) {
     if (f.sliver) continue;
     const votes = new Map();
@@ -263,7 +264,7 @@ export function resolve(zones, clip = null, crumb = null) {
     for (const p of pieces.slice().sort((q, u) => q.area - u.area)) {
       if (!crumb(p)) continue;
       const wall = new Map();
-      for (const l of p.loops) for (const h of l.hs) { const q = owner.get(h ^ 1); if (q && !q.cell.solid && q.cell.role === 'room' && !q.cell.whole) wall.set(q, (wall.get(q) || 0) + Math.hypot(X[to[h]] - X[from[h]], Y[to[h]] - Y[from[h]])); }
+      for (const l of p.loops) for (const h of l.hs) { const q = owner.get(h ^ 1); if (q && !q.cell.solid && q.cell.role === 'room' && !q.cell.whole) wall.set(q, (wall.get(q) || 0) + Exact.hypot(X[to[h]] - X[from[h]], Y[to[h]] - Y[from[h]])); }
       let best = null, bl = 60;
       for (const [q, l] of wall) if (l > bl) { bl = l; best = q; }
       if (!best) continue;

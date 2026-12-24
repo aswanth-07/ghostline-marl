@@ -1,6 +1,7 @@
 // Room recipes. Each one says how a real room of that use is laid out, and
 // each layout is also a piece of play: racks and shelves break sight, counters
 // give low cover, wardrobes hide you, and an aisle is a risk.
+import { Exact } from './exact.js';
 import { PI, Q, chair, DESK, seating, nook, cafeTable, cafeFour, longTable, pod, pair, meeting, meetSmall, boardTable, consoles, director, shelfRow, windows, chat, post, hiding, greenery } from './sets.js';
 import { THEMED } from './themed.js';
 import { DRESS } from './events.js';
@@ -8,10 +9,10 @@ import { DRESS } from './events.js';
 // -------------------------------------------------------------------- rooms
 export const RECIPES = {
   lobby(f) {
-    const front = f.keep.find((k) => k.door.exit) || f.keep[0], away = (x, y) => Math.atan2(y - front.y, x - front.x) - Q - f.axis;
+    const front = f.keep.find((k) => k.door.exit) || f.keep[0], away = (x, y) => Exact.atan2(y - front.y, x - front.x) - Q - f.axis;
     let desk = null;
     for (let i = 0; i < 60 && !desk; i++) { // the desk faces whoever comes in
-      const reach = 150 + i * 2.4 * f.r(), a = Math.atan2(front.n[1], front.n[0]) + (f.r() - 0.5) * Math.min(1.4, 0.3 + i / 40), x = front.x + Math.cos(a) * reach, y = front.y + Math.sin(a) * reach;
+      const reach = 150 + i * 2.4 * f.r(), a = Exact.atan2(front.n[1], front.n[0]) + (f.r() - 0.5) * Math.min(1.4, 0.3 + i / 40), x = front.x + Exact.cos(a) * reach, y = front.y + Exact.sin(a) * reach;
       desk = f.place([['reception', 0, 0], chair(-26, 28, PI, 'reception'), chair(26, 28, PI, null), ...(i < 24 ? [['art_wall', 0, 82, PI, 'view']] : [])], x, y, f.axis + away(x, y));
     }
     if (f.area > 42000 && f.odds(0.6)) f.float([[f.r.pick(['statue', 'fountain', 'planter']), 0, 0, 0, 'view']], { near: 'heart' });
@@ -32,7 +33,7 @@ export const RECIPES = {
   },
   cafe(f) {
     const till = f.run(['back_bar', 'fridge'], { on: 'blank', n: 2, least: 1 })[0];
-    if (till) { const c = Math.cos(till.angle), s = Math.sin(till.angle), v = 7 + 34 + 12; f.place([['counter', -30, 0], ['counter', 30, 0, 0, 'serve'], ['till', 74, 0]], till.x - s * v, till.y + c * v, till.angle + PI, { aisle: 26 }); }
+    if (till) { const c = Exact.cos(till.angle), s = Exact.sin(till.angle), v = 7 + 34 + 12; f.place([['counter', -30, 0], ['counter', 30, 0, 0, 'serve'], ['till', 74, 0]], till.x - s * v, till.y + c * v, till.angle + PI, { aisle: 26 }); }
     f.grid(cafeFour, 118, 118, { n: f.n(12000, 2, 6) }); f.float(cafeTable, { angles: [0, Q], near: 'day', n: 2 });
     f.wall('cooler', { spot: 'coffee', on: 'blank' }); greenery(f, 2); windows(f, 1); chat(f, 1);
   },
@@ -90,7 +91,7 @@ export const RECIPES = {
   },
   security(f) {
     const wall = f.wall('monitor_wall', { on: 'blank', at: 'middle' })[0];
-    if (wall) { const c = Math.cos(wall.angle), s = Math.sin(wall.angle), v = 5 + 34 + 13; f.place(consoles, wall.x - s * v, wall.y + c * v, wall.angle, { aisle: 26 }) || f.float(consoles, { angles: [0, Q, PI, -Q] }); }
+    if (wall) { const c = Exact.cos(wall.angle), s = Exact.sin(wall.angle), v = 5 + 34 + 13; f.place(consoles, wall.x - s * v, wall.y + c * v, wall.angle, { aisle: 26 }) || f.float(consoles, { angles: [0, Q, PI, -Q] }); }
     else f.float(consoles, { angles: [0, Q, PI, -Q] });
     f.run([hiding(f, 'locker', 'cabinet')], { n: 4, spot: (k, i) => (i ? null : 'shelf') }); f.float(cafeTable, { angles: [0, Q], near: 'wall' });
     f.wall('cooler', { spot: 'coffee' }); f.wall('panel', { spot: 'repair', on: 'blank' }); post(f, 1);
@@ -117,7 +118,7 @@ export const RECIPES = {
     f.vault = f.place([['pedestal', 0, 0]], ...f.heart, f.axis) || f.float([['pedestal', 0, 0]], { near: 'heart' })[0];
     const n = f.n(9000, 2, 5);
     for (let i = 0; i < 1 + (f.area > 30000); i++) f.run(['deposit_boxes'], { n, spot: (k, j) => (j ? null : 'shelf') });
-    if (f.big > 96) { const R = f.r.range(76, Math.min(96, f.big - 36)), m = f.r.pick([3, 4, 6]), turn = f.r() * PI; for (let i = 0; i < m; i++) { const a = turn + (i * 2 * PI) / m; f.place([[f.r.pick(['column', 'plinth']), 0, 0]], f.heart[0] + Math.cos(a) * R, f.heart[1] + Math.sin(a) * R, a, { aisle: 27 }); } }
+    if (f.big > 96) { const R = f.r.range(76, Math.min(96, f.big - 36)), m = f.r.pick([3, 4, 6]), turn = f.r() * PI; for (let i = 0; i < m; i++) { const a = turn + (i * 2 * PI) / m; f.place([[f.r.pick(['column', 'plinth']), 0, 0]], f.heart[0] + Exact.cos(a) * R, f.heart[1] + Exact.sin(a) * R, a, { aisle: 27 }); } }
     f.wall('safe', { n: 2, apart: 80, at: 'deep', spot: 'stash' }); f.wall('display', { n: 1, spot: 'view' }); post(f, 2);
   },
   anteroom(f) { f.float([['gate_desk', 0, 0], chair(0, 26, PI, 'reception')], { angles: [0, Q, PI, -Q] }); f.wall('locker', { n: 2 }); post(f, 2); },
@@ -140,19 +141,19 @@ export const RECIPES = {
     f.wall('dust_sheet', { n: f.n(11000, 1, 3), apart: 90, ...(f.big < 60 ? { w: 50, h: 28 } : {}) }); f.wall('scaffold', { n: f.n(26000, 0, 2), on: 'day', apart: 160 });
     f.wall('pallet', { n: 1, at: 'corner' }); f.wall('crate', { n: f.n(12000, 1, 3), at: 'corner', apart: 38 }); f.wall('drum', { n: 2, at: 'corner', apart: 26 }); f.wall('tool_chest', { spot: 'repair' });
     f.float([['work_lamp', 0, 0]], { near: 'heart' }); f.wall('ladder', { at: 'corner' }); if (f.area > 20000) f.grid([['column', 0, 0]], 160, 160, { n: 3, least: 2 });
-    for (const k of f.keep.slice(0, 3)) f.place([['tape', 0, 0]], k.x + k.n[0] * 34, k.y + k.n[1] * 34, Math.atan2(k.n[1], k.n[0]) + Q);
+    for (const k of f.keep.slice(0, 3)) f.place([['tape', 0, 0]], k.x + k.n[0] * 34, k.y + k.n[1] * 34, Exact.atan2(k.n[1], k.n[0]) + Q);
   },
   party(f) {
     const big = f.area > 36000 && f.big > 92 && f.place([['dancefloor', 0, 0]], ...f.heart, f.axis), at = f.heart, n = f.n(7000, 3, 8), a0 = f.r() * PI;
     if (!f.wall('dj_booth', { on: 'blank', at: 'middle', spot: 'desk', off: 34 }).length) f.wall('jukebox', { at: 'middle', spot: 'play' }); f.wall('speaker', { n: 2, apart: 130 });
-    for (let i = 0; i < n; i++) { const a = a0 + (i * 2 * PI) / n, R = f.r.range(26, big ? 66 : 48); f.spot('dance', at[0] + Math.cos(a) * R, at[1] + Math.sin(a) * R, a + PI); }
+    for (let i = 0; i < n; i++) { const a = a0 + (i * 2 * PI) / n, R = f.r.range(26, big ? 66 : 48); f.spot('dance', at[0] + Exact.cos(a) * R, at[1] + Exact.sin(a) * R, a + PI); }
     if (!f.wall('buffet', { n: f.n(30000, 1, 2), on: 'any', spot: 'serve', apart: 160 }).length) f.wall('buffet', { w: 74, h: 24, spot: 'serve' }); f.float(cafeTable, { angles: [0, Q, 0.6], near: 'any', n: f.n(15000, 2, 6) }); f.wall('sofa', { n: 2, spot: 'bench', apart: 110 });
     f.wall('gift', { n: 3, at: 'corner', apart: 20 }); f.wall('balloons', { n: f.n(9000, 3, 8), apart: 60 }); f.wall(hiding(f, 'drape', 'planter'), { n: 2, apart: 120 }); greenery(f, 2); chat(f, 2 + (f.area > 50000)); post(f, 1);
   },
   ...THEMED,
   hall(f) {
     const wide = f.big > 44, long = f.area / 68, kinds = f.p.level === 2 ? ['locker', 'column', 'bench', 'plinth'] : ['planter', 'bench', 'plant', 'column', 'vending', 'cooler'], n = Math.max(1, Math.round(long / 210));
-    for (let i = 0; i < n; i++) { const kind = f.r.pick(kinds); f.wall(kind === 'locker' ? hiding(f, 'locker', 'plinth') : kind, { spot: { bench: 'bench', vending: 'coffee', cooler: 'coffee', planter: null }[kind] || null, score: (q) => Math.min(260, ...f.solids.map((o) => Math.hypot(o.x - q.x, o.y - q.y))) / 50 }); }
+    for (let i = 0; i < n; i++) { const kind = f.r.pick(kinds); f.wall(kind === 'locker' ? hiding(f, 'locker', 'plinth') : kind, { spot: { bench: 'bench', vending: 'coffee', cooler: 'coffee', planter: null }[kind] || null, score: (q) => Math.min(260, ...f.solids.map((o) => Exact.hypot(o.x - q.x, o.y - q.y))) / 50 }); }
     if (wide) f.grid([['column', 0, 0]], 130, 130, { n: 6 });
     f.wall('painting', { n: Math.round(long / 260), on: 'blank', spot: 'view', apart: 150 }); f.wall('extinguisher', { n: 1 + Math.floor(long / 700), on: 'blank', apart: 300 }); windows(f, Math.round(long / 400)); chat(f, Math.max(1, Math.round(long / 700)));
     const gates = f.keep.filter((k) => k.door.gate || k.door.lock === 'key' || k.door.kind === 'vault');

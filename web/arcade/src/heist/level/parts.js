@@ -1,4 +1,5 @@
 // Pieces of building that more than one style uses.
+import { Exact } from './exact.js';
 import { Path, block, bounds, centroid, offset, polar } from './geom.js';
 import { perimeterRooms } from './plan.js';
 
@@ -9,7 +10,7 @@ export const VAULT = { use: 'vault', access: 2 };
 export const middle = (loop) => { const [x0, y0, x1, y1] = bounds(loop); return [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0]; };
 // Everything on one side of a line through c, seen in direction a.
 export const beyond = (c, a, far = 4000) => { const m = polar(c, far / 2, a); return block(m[0], m[1], far, far * 2, a); };
-export const poly = (n, R, turn, stretch = 1, uneven = 0, r = Math.random) => Array.from({ length: n }, (_, i) => { const a = turn + (i * 2 * Math.PI) / n, k = R * (1 + (r() * 2 - 1) * uneven); return [Math.cos(a) * k * stretch, Math.sin(a) * k]; });
+export const poly = (n, R, turn, stretch = 1, uneven = 0, r = Math.random) => Array.from({ length: n }, (_, i) => { const a = turn + (i * 2 * Math.PI) / n, k = R * (1 + (r() * 2 - 1) * uneven); return [Exact.cos(a) * k * stretch, Exact.sin(a) * k]; });
 
 // What stands in the middle of a ring corridor.
 export function heart(p, loop, kind, hall, access = 1) {

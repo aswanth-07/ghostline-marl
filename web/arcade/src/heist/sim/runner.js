@@ -78,10 +78,10 @@ export function stepRunner(sim, input) {
 // Returns how squarely it hit something, 0 to 1.
 function shift(sim, p, dx, dy, assist) {
   const { world } = sim, step = Math.hypot(dx, dy); if (step < 1e-4) return 0;
-  const n = step > 5 ? 2 : 1; let square = 0;
+  const n = step > 5 ? 2 : 1, x0 = p.x, y0 = p.y; let square = 0, touched = false;
   for (let i = 0; i < n; i++) {
     const ox = p.x, oy = p.y; doorsAhead(sim, p, dx / step, dy / step, step * HZ);
-    if (world.resolve(p.x + dx / n, p.y + dy / n, ACTOR_RADIUS, sim.shut, sim.pane)) square = Math.max(square, -(world.nx * dx + world.ny * dy) / step);
+    if (world.resolve(p.x + dx / n, p.y + dy / n, ACTOR_RADIUS, sim.shut, sim.pane)) { touched = true; square = Math.max(square, -(world.nx * dx + world.ny * dy) / step); }
     p.x = world.px; p.y = world.py;
     if (assist && square > 0.45 && Math.hypot(p.x - ox, p.y - oy) < step / n * 0.45) {
       // Nearly round the corner? Then help it round instead of stopping dead.
@@ -95,6 +95,8 @@ function shift(sim, p, dx, dy, assist) {
     }
   }
   if (square > 0 && p.dash === 0) { const l = world.nx * p.vx + world.ny * p.vy; if (l < 0) { p.vx -= world.nx * l; p.vy -= world.ny * l; } }
+  // Between two walls that leaves a push along the first: nobody is faster than the ground they cover.
+  if (touched && p.dash === 0) { const v = Math.hypot(p.vx, p.vy), m = Math.hypot(p.x - x0, p.y - y0) * HZ; if (m < v) { p.vx *= m / v; p.vy *= m / v; } }
   return square;
 }
 function doorsAhead(sim, p, ux, uy, speed) {

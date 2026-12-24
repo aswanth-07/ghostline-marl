@@ -1,8 +1,10 @@
 // The buildings: sound, reachable at the player's real size, reproducible and varied.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { ACTOR_RADIUS, checkLevel, inLoop } from '../src/heist/contract.js';
 import { PROPS } from '../src/heist/level/catalog.js';
+import { Exact } from '../src/heist/level/exact.js';
 import { EVENTS, STYLES, THEMES, freshSeed, generateLevel, identity, likeness, signature } from '../src/heist/level/index.js';
 import { ground, reachable, strict } from './heist-level-ground.js';
 
@@ -59,6 +61,42 @@ test('a seed always gives the same building, whatever was built before it', () =
   for (const { theme, seed, d, level } of LEVELS.filter((_, i) => i % 5 === 0)) assert.equal(JSON.stringify(generateLevel(seed, d, theme)), JSON.stringify(level));
   const who = identity(77), level = generateLevel(77, 3);
   assert.deepEqual([level.theme, level.plan, level.name], [who.theme, who.plan, who.name]);
+});
+
+// Every browser sorts and rounds a little differently. None of that may reach a building.
+const SAMPLE = LEVELS.filter((_, i) => i % 3 === 0), same = (why) => { for (const { theme, seed, d, tag, level } of SAMPLE) assert.equal(JSON.stringify(generateLevel(seed, d, theme)), JSON.stringify(level), `${tag}: ${why}`); };
+
+test('a building does not depend on how the browser sorts', () => {
+  const own = Array.prototype.sort, imul = Math.imul;
+  let calls = 0, comparing = false;
+  // Another honest sort that keeps ties in order: it compares other pairs, from the back, and more of them.
+  Array.prototype.sort = function (compare = (a, b) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0)) {
+    const ask = (a, b) => { calls++; comparing = true; try { return compare(a, b); } finally { comparing = false; } };
+    for (let end = this.length - 1; end > 0; end--) for (let i = 0; i < end; i++) if (ask(this[i], this[i + 1]) > 0) [this[i], this[i + 1]] = [this[i + 1], this[i]];
+    return this;
+  };
+  // rng() steps with Math.imul, so a random draw inside a comparison stops here.
+  Math.imul = (a, b) => { if (comparing) throw new Error('a comparison draws a random number'); return imul(a, b); };
+  try { same('another sort gives another building'); } finally { Array.prototype.sort = own; Math.imul = imul; }
+  assert.ok(calls > 1000, 'the other sort was used');
+});
+
+test('a building uses no maths that browsers round differently', () => {
+  const loose = ['acos', 'acosh', 'asin', 'asinh', 'atan', 'atan2', 'atanh', 'cbrt', 'cos', 'cosh', 'exp', 'expm1', 'hypot', 'log', 'log10', 'log1p', 'log2', 'pow', 'random', 'sin', 'sinh', 'tan', 'tanh'], own = Object.fromEntries(loose.map((k) => [k, Math[k]]));
+  for (const k of loose) Math[k] = () => { throw new Error(`Math.${k} in the level code: use Exact from level/exact.js`); };
+  try { same('it changed'); } finally { Object.assign(Math, own); }
+  // The power sign is the same loose maths, and can't be caught while running.
+  const dir = new URL('../src/heist/level/', import.meta.url);
+  for (const file of readdirSync(dir, { recursive: true })) if (file.endsWith('.js')) assert.ok(!/\*\*(?!\/)/.test(readFileSync(new URL(file, dir), 'utf8')), `${file}: write x * x in place of **`);
+});
+
+test('the shared maths is as good as the built-in one', () => {
+  for (let i = -900; i <= 900; i++) {
+    const x = i / 71, y = (i * 37) % 101, near = (name, ...a) => assert.ok(Math.abs(Exact[name](...a) - Math[name](...a)) <= 1e-15 * Math.max(1, Math.abs(Math[name](...a))), `${name} of ${a}`);
+    near('sin', x); near('cos', x); near('atan2', y, x); near('atan2', x, y); near('hypot', x, y); near('asin', i / 900); near('tan', i / 700);
+    if (i > 0) near('log', x);
+  }
+  for (const [y, x] of [[0, 1], [0, -1], [1, 0], [-1, 0], [0, 0], [-0, -1]]) assert.equal(Exact.atan2(y, x), Math.atan2(y, x));
 });
 
 test('levels are plain data that survive being saved', () => {

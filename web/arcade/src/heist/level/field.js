@@ -1,7 +1,7 @@
 // A fine raster of a finished floor: which room each cell is in and how far the
 // nearest wall is. Only for choosing places and checking them; nothing in the
 // building is lined up to it. Its cells are the ones contract.walkable() uses.
-import { segDistance } from '../contract.js';
+import { Exact, segDistance } from './exact.js';
 
 const NEAR = 21; // distances this close to a wall are exact
 
@@ -23,7 +23,7 @@ export class Field {
     this.mark = new Int32Array(n); this.stamp = 0;
   }
   edge(a, b) {
-    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 48)), { w, h, cell, wall } = this;
+    const n = Math.max(1, Math.ceil(Exact.hypot(b[0] - a[0], b[1] - a[1]) / 48)), { w, h, cell, wall } = this;
     for (let k = 0; k < n; k++) {
       const x0 = a[0] + ((b[0] - a[0]) * k) / n, y0 = a[1] + ((b[1] - a[1]) * k) / n, x1 = a[0] + ((b[0] - a[0]) * (k + 1)) / n, y1 = a[1] + ((b[1] - a[1]) * (k + 1)) / n;
       const u0 = Math.max(0, Math.floor((Math.min(x0, x1) - NEAR) / cell)), u1 = Math.min(w - 1, Math.floor((Math.max(x0, x1) + NEAR) / cell));
@@ -77,7 +77,7 @@ export class Field {
       out.push(q);
       let next = -1, nd = gap;
       for (let i = 0; i < list.length; i++) {
-        const [x, y] = this.at(list[i]), d = Math.hypot(x - q[0], y - q[1]);
+        const [x, y] = this.at(list[i]), d = Exact.hypot(x - q[0], y - q[1]);
         if (d < far[i]) far[i] = d;
         const s = Math.min(far[i], gap * 1.6);
         if (s > nd) { nd = s; next = i; }
@@ -91,14 +91,14 @@ export class Field {
   // Asked twice: cell by cell as contract.walkable() does, and with enough to
   // spare that the step between two cells is clear as well.
   roam(x, y, solids, R) {
-    const { mark } = this, loose = this.flood(x, y, solids, R, this.mark9 ||= new Int32Array(mark.length)), sure = this.flood(x, y, solids, Math.hypot(R, this.cell / 2), mark), seen = this.stamp, w = this.w;
+    const { mark } = this, loose = this.flood(x, y, solids, R, this.mark9 ||= new Int32Array(mark.length)), sure = this.flood(x, y, solids, Exact.hypot(R, this.cell / 2), mark), seen = this.stamp, w = this.w;
     if (!loose || !sure) return Object.assign(() => false, { room: () => 0 });
     const can = (o) => loose(o) && sure(o);
     // How many cells of a room somebody could stand on within `far` of a point.
     can.room = (px, py, far, id) => {
       const k = Math.ceil(far / this.cell), u = Math.floor(px / this.cell), v = Math.floor(py / this.cell);
       let n = 0;
-      for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { const c = (v + j) * w + u + i; if (mark[c] === seen && this.room[c] === id && Math.hypot((u + i + 0.5) * this.cell - px, (v + j + 0.5) * this.cell - py) <= far) n++; }
+      for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { const c = (v + j) * w + u + i; if (mark[c] === seen && this.room[c] === id && Exact.hypot((u + i + 0.5) * this.cell - px, (v + j + 0.5) * this.cell - py) <= far) n++; }
       return n;
     };
     return can;
@@ -113,7 +113,7 @@ export class Field {
     return (o) => { const i = this.nearest(o.x, o.y, open, 3); return i >= 0 && mark[i] === seen; };
   }
   block(q, R, stamp, mark = this.mark) {
-    const { cell, w, h } = this, r = Math.hypot(q.w, q.h) / 2 + R, x0 = Math.max(0, Math.floor((q.x - r) / cell)), x1 = Math.min(w - 1, Math.floor((q.x + r) / cell)), y0 = Math.max(0, Math.floor((q.y - r) / cell)), y1 = Math.min(h - 1, Math.floor((q.y + r) / cell));
+    const { cell, w, h } = this, r = Exact.hypot(q.w, q.h) / 2 + R, x0 = Math.max(0, Math.floor((q.x - r) / cell)), x1 = Math.min(w - 1, Math.floor((q.x + r) / cell)), y0 = Math.max(0, Math.floor((q.y - r) / cell)), y1 = Math.min(h - 1, Math.floor((q.y + r) / cell));
     for (let v = y0; v <= y1; v++) for (let u = x0; u <= x1; u++) {
       const dx = (u + 0.5) * cell - q.x, dy = (v + 0.5) * cell - q.y;
       if (Math.abs(dx * q.c + dy * q.s) <= q.w / 2 + R && Math.abs(dy * q.c - dx * q.s) <= q.h / 2 + R) mark[v * w + u] = stamp;

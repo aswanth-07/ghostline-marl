@@ -44,14 +44,17 @@ export function move(sim, a) {
   const k = a.pace > 90 ? 0.17 : 0.12; a.vx += (tx - a.vx) * k; a.vy += (ty - a.vy) * k;
   if (a.frozen > 0) a.frozen--;
   const s2 = a.vx * a.vx + a.vy * a.vy;
+  // How much ground was really covered since the last step, shoves by others included?
+  const ground = Math.hypot(a.x - a.wasX, a.y - a.wasY) * 60, v0 = Math.sqrt(s2), jam = v0 > 12 && ground < v0 * 0.3; a.wasX = a.x; a.wasY = a.y;
+  if (jam) a.held++; else if (v0 <= 12 || ground > v0 * 0.6) a.held = 0;
   if (s2 > 4) {
     const ox = a.x, oy = a.y; a.x += a.vx / 60; a.y += a.vy / 60;
     if (a.kind !== 'drone' || true) { world.resolve(a.x, a.y, a.size, sim.shut, sim.pane); a.x = world.px; a.y = world.py; }
     if (a.walking) { // not getting anywhere: think again, then give up on it
-      if (Math.hypot(a.x - ox, a.y - oy) < 0.25 * Math.sqrt(s2) / 60) a.stuck++; else if (a.stuck > 0) a.stuck--;
+      if (Math.hypot(a.x - ox, a.y - oy) < 0.25 * v0 / 60 || (jam && (a.mode === 'leave' || a.mode === 'routine'))) a.stuck++; else if (a.stuck > 0) a.stuck--;
       if (a.stuck > 34) { a.stuck = 0; if (++a.tries > 3) { a.walking = false; a.noWay = true; } else { const h = sim.rand() * 6.283; a.x += Math.cos(h) * 1.5; a.y += Math.sin(h) * 1.5; a.known = false; plot(sim, a); } }
     }
-    a.stride += Math.sqrt(s2) / 60;
+    if (a.held < 9) a.stride += v0 / 60;
     if (a.stride > (a.pace > 90 ? 34 : 27) && a.kind !== 'drone') { a.stride = 0; sim.emit('step', a.x, a.y, a.id, a.kind === 'hound' ? 0.08 : a.pace > 90 ? 0.34 : 0.16); }
   } else if (!a.walking) { a.vx = 0; a.vy = 0; }
   if (a.faceT > sim.tick) a.facing = turnTo(a.facing, a.face, a.quick);

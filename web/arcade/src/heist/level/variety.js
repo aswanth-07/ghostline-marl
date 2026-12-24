@@ -2,6 +2,7 @@
 // kind of space lies where, on rings round its middle. Two are compared turned
 // every way, and mirrored, because a turned or mirrored copy plays the same.
 import { inLoop, rng } from '../contract.js';
+import { Exact } from './exact.js';
 
 const RINGS = 12, SPOKES = 48;
 const KIND = { public: 1, staff: 2, secure: 3 };
@@ -16,13 +17,13 @@ export function signature(level) {
   x /= sum; y /= sum;
   const rooms = level.rooms.map((r) => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const [u, v] of r.polygon) { x0 = Math.min(x0, u); y0 = Math.min(y0, v); x1 = Math.max(x1, u); y1 = Math.max(y1, v); far = Math.max(far, Math.hypot(u - x, v - y)); }
+    for (const [u, v] of r.polygon) { x0 = Math.min(x0, u); y0 = Math.min(y0, v); x1 = Math.max(x1, u); y1 = Math.max(y1, v); far = Math.max(far, Exact.hypot(u - x, v - y)); }
     const vault = r.kind === 'vault', hall = r.kind === 'hall' || r.kind === 'street' || r.kind === 'cavern', open = ['void', 'court', 'terrace', 'garden', 'yard'].includes(r.kind);
     return { polygon: r.polygon, x0, y0, x1, y1, v: vault ? 6 : open ? 5 : hall ? 4 : KIND[r.access] };
   });
   let out = '';
   for (let i = 0; i < RINGS; i++) for (let k = 0; k < SPOKES; k++) {
-    const a = (k / SPOKES) * 2 * Math.PI, q = ((i + 0.5) / RINGS) * far, u = x + Math.cos(a) * q, v = y + Math.sin(a) * q;
+    const a = (k / SPOKES) * 2 * Math.PI, q = ((i + 0.5) / RINGS) * far, u = x + Exact.cos(a) * q, v = y + Exact.sin(a) * q;
     out += rooms.find((r) => u > r.x0 && u < r.x1 && v > r.y0 && v < r.y1 && inLoop(r.polygon, u, v))?.v ?? 0;
   }
   return out;

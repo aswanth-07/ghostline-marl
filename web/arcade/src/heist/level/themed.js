@@ -1,5 +1,6 @@
 // Recipes for the rooms only one kind of building has: glasshouses, clubs, the
 // ice station, the foundry and the machine fortress. Same rules as furnish.js.
+import { Exact } from './exact.js';
 import { PI, Q, cafeFour, cafeTable, chair, chat, greenery, hiding, post, shelfRow, windows } from './sets.js';
 
 const ANY = [0, 0.5, 1, 1.6, 2.2, 2.8], SQUARE = [0, Q], ROUND = [0, Q, PI, -Q];
@@ -7,12 +8,12 @@ const stools = (n, v, spot, gap = 30) => Array.from({ length: n }, (_, i) => ['s
 const wild = (f, list) => { for (const [kind, per, lo, hi, spot = null, near = 'any'] of list) f.float([[kind, 0, 0, 0, spot]], { angles: ANY, near, n: f.n(per, lo, hi), aisle: 28, tries: 22 }); };
 // Things set out in rings about a point: seats round a stage, moulds round a furnace.
 const rings = (f, items, at, { from, step, gap, turn = 0, lanes = 0, most = 60, aisle }) => {
-  const done = [], mates = lanes ? new Set() : null, far = Math.max(...f.p.cells.filter((_, k) => k % 9 === 0).map((i) => { const [x, y] = f.field.at(i); return Math.hypot(x - at[0], y - at[1]); })), mid = Math.atan2(f.heart[1] - at[1], f.heart[0] - at[0]);
+  const done = [], mates = lanes ? new Set() : null, far = Math.max(...f.p.cells.filter((_, k) => k % 9 === 0).map((i) => { const [x, y] = f.field.at(i); return Exact.hypot(x - at[0], y - at[1]); })), mid = Exact.atan2(f.heart[1] - at[1], f.heart[0] - at[0]);
   for (let R = from; R < far && done.length < most; R += step) {
     const n = Math.max(1, Math.floor((2 * PI * R) / gap)), da = gap / R;
     for (let i = 0; i < n; i++) {
       const k = i % 2 ? (i + 1) / 2 : -i / 2, a = mid + k * da + (lanes ? Math.sign(k) * (lanes / R) * Math.ceil(Math.abs(k * da * R) / 330 - 0.5) : 0);
-      const set = f.place(items, at[0] + Math.cos(a) * R, at[1] + Math.sin(a) * R, a + Q + turn, { aisle, mates });
+      const set = f.place(items, at[0] + Exact.cos(a) * R, at[1] + Exact.sin(a) * R, a + Q + turn, { aisle, mates });
       if (set) { done.push(set); if (mates) set.forEach((q) => mates.add(q)); }
     }
   }
@@ -70,13 +71,13 @@ export const THEMED = {
     const at = focus(f);
     if (!f.p.cell.island) f.place([['dancefloor', 0, 0]], ...at, f.axis);
     f.wall('dj_booth', { on: 'blank', at: 'middle', spot: 'desk', off: 34 });
-    for (let i = 0, n = f.n(15000, 4, 9), a0 = f.r() * PI; i < n; i++) { const a = a0 + (i * 2 * PI) / n, R = (f.p.cell.island || 0) + f.r.range(26, 66), x = at[0] + Math.cos(a) * R, y = at[1] + Math.sin(a) * R; f.spot('dance', x, y, a + PI); }
+    for (let i = 0, n = f.n(15000, 4, 9), a0 = f.r() * PI; i < n; i++) { const a = a0 + (i * 2 * PI) / n, R = (f.p.cell.island || 0) + f.r.range(26, 66), x = at[0] + Exact.cos(a) * R, y = at[1] + Exact.sin(a) * R; f.spot('dance', x, y, a + PI); }
     f.wall('speaker', { n: f.n(16000, 2, 6), apart: 130 }); f.wall('booth', { n: f.n(15000, 2, 6), apart: 80, spot: 'bench' }); rings(f, [['table', 0, 0, 0, 'chat']], at, { from: (f.p.cell.island || 80) + 60, step: 90, gap: 130, most: f.n(15000, 2, 7) });
     f.float([['bar', 0, 0, 0, 'serve'], ...stools(4, -26, 'eat')], { angles: ROUND, near: 'wall' }); chat(f, 2); post(f, 2);
   },
   bar(f) {
     const back = f.run(['back_bar', 'back_bar', 'fridge'], { on: 'blank', n: 2, least: 1 })[0] || f.run(['back_bar'], { n: 1 })[0];
-    if (back) { const c = Math.cos(back.angle), s = Math.sin(back.angle), v = 7 + 32 + 13; f.place([['bar', 0, 0, 0, 'serve'], ...stools(4, -27, 'eat', 34)], back.x - s * v, back.y + c * v, back.angle + PI, { aisle: 26 }); }
+    if (back) { const c = Exact.cos(back.angle), s = Exact.sin(back.angle), v = 7 + 32 + 13; f.place([['bar', 0, 0, 0, 'serve'], ...stools(4, -27, 'eat', 34)], back.x - s * v, back.y + c * v, back.angle + PI, { aisle: 26 }); }
     f.wall('booth', { n: f.n(9000, 2, 5), spot: 'bench', apart: 72 }); f.float([['pool_table', 0, 0, 0, 'play']], { angles: SQUARE }); f.grid(cafeTable, 124, 96, { n: f.n(13000, 1, 5) }); f.wall('jukebox', { spot: 'play' }); f.wall('piano', { at: 'corner', spot: 'view' }); f.wall('painting', { n: 2, apart: 90, spot: 'view' }); chat(f, 1);
   },
   arcade(f) {
@@ -87,7 +88,7 @@ export const THEMED = {
     f.wall('screen_wall', { on: 'blank', at: 'middle', spot: 'view' }); f.float([['low_table', 0, 0], ['sofa', 0, -38, 0, 'bench'], ['sofa', -47, 8, -Q, 'bench']], { angles: ROUND }).length || f.float([['low_table', 0, 0], ['sofa', 0, -38, 0, 'bench']], { angles: ROUND }); f.wall('speaker', { n: 2, at: 'corner', apart: 70 }); f.wall(hiding(f, 'drape', 'side_table'), {}); f.wall('plant', { at: 'corner' });
   },
   theatre(f) {
-    const at = focus(f), near = Math.min(...f.p.cells.filter((_, k) => k % 5 === 0).map((i) => { const [x, y] = f.field.at(i); return Math.hypot(x - at[0], y - at[1]); }));
+    const at = focus(f), near = Math.min(...f.p.cells.filter((_, k) => k % 5 === 0).map((i) => { const [x, y] = f.field.at(i); return Exact.hypot(x - at[0], y - at[1]); }));
     rings(f, [['seats', 0, 0, PI, 'watch']], at, { from: near + 74, step: 58, gap: 101, lanes: 40, most: 64, turn: PI, aisle: 30 });
     f.float([['mixing_desk', 0, 0], chair(-24, 27, PI, 'console'), chair(24, 27, PI, 'console')], { angles: ROUND, near: 'wall' }); f.wall('drape', { n: 4, apart: 120 }); f.wall('speaker', { n: 2, apart: 200 }); post(f, 3);
   },
@@ -112,7 +113,7 @@ export const THEMED = {
   },
   diner(f) {
     const back = f.run(['stove', 'fridge', 'counter'], { on: 'blank', n: 3, least: 1, spot: (k) => (k === 'stove' ? 'stove' : null) })[0];
-    if (back) { const c = Math.cos(back.angle), s = Math.sin(back.angle), v = back.h / 2 + 32 + 13; f.place([['bar', 0, 0, 0, 'serve'], ...stools(5, -27, 'eat')], back.x - s * v, back.y + c * v, back.angle + PI, { aisle: 26 }); }
+    if (back) { const c = Exact.cos(back.angle), s = Exact.sin(back.angle), v = back.h / 2 + 32 + 13; f.place([['bar', 0, 0, 0, 'serve'], ...stools(5, -27, 'eat')], back.x - s * v, back.y + c * v, back.angle + PI, { aisle: 26 }); }
     f.wall('booth', { n: f.n(8000, 2, 6), spot: 'eat', apart: 70, on: 'any' }); f.grid(cafeFour, 118, 118, { n: f.n(15000, 1, 5) }); f.wall('till', { at: 'door', spot: 'desk' }); f.wall('vending', { spot: 'coffee' }); greenery(f, 1); windows(f, 1);
   },
   shop(f) {
@@ -164,7 +165,7 @@ export const THEMED = {
   },
   siding(f) {
     for (let k = 0, done = 0; k < 9 && done < 1; k++) { // one long track with wagons standing on it
-      const c = Math.cos(f.axis), s = Math.sin(f.axis), shift = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 12;
+      const c = Exact.cos(f.axis), s = Exact.sin(f.axis), shift = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 12;
       for (let i = -9; i <= 9; i++) { const x = f.heart[0] + c * i * 120 - s * shift, y = f.heart[1] + s * i * 120 + c * shift; if (f.place([['rails', 0, 0]], x, y, f.axis)) { done++; if (f.odds(0.5)) f.place([['wagon', 0, 0, 0, 'shelf']], x, y, f.axis, { aisle: 32 }); } }
     }
     f.float([['crate', -18, -18], ['crate', 18, -18, 0, 'shelf'], ['pallet', 0, 22]], { angles: ANY, near: 'any', n: f.n(26000, 1, 4) }); f.wall('drum', { n: 4, apart: 26 }); f.wall('gate_desk', { spot: 'desk' }); f.wall('shelf', { n: 2, on: 'blank', spot: 'shelf', apart: 100 }); chat(f, 1); post(f, 2);

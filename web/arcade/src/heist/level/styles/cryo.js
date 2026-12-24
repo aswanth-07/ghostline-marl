@@ -3,10 +3,11 @@
 import { Path, block, bounds, ellipse, lerp, ngon, offset, polar, sector, soften, TAU } from '../geom.js';
 import { H, LOBBY, VAULT, beyond, heart, poly } from '../parts.js';
 import { inLoop } from '../../contract.js';
+import { Exact } from '../exact.js';
 
 // Six arms with side branches round a hexagonal hub.
 function snowflake(p) {
-  const { r, t } = p, n = p.opt('arms', [6, 5, 6]), inside = p.opt('hub', ['vault', 'lifts', 'void']), double = p.opt('ring', [1, 0, 1]) && t > 0.25, turn = r() * TAU, step = TAU / n, a = (i) => turn + i * step, k = 1 / Math.cos(Math.PI / n), hex = (R, off = 0) => ngon(0, 0, R * k, n, turn + step / 2 + off);
+  const { r, t } = p, n = p.opt('arms', [6, 5, 6]), inside = p.opt('hub', ['vault', 'lifts', 'void']), double = p.opt('ring', [1, 0, 1]) && t > 0.25, turn = r() * TAU, step = TAU / n, a = (i) => turn + i * step, k = 1 / Exact.cos(Math.PI / n), hex = (R, off = 0) => ngon(0, 0, R * k, n, turn + step / 2 + off);
   const core = r.range(104, 124), ring = core + H, mid = ring + r.range(122, 138), out = double ? mid + H : ring, front = 0, deep = Math.floor(n / 2) + (n === 5 ? r.int(2) : 0), lean = r.range(0.85, 1.15), wide = r.range(64, 72);
   const arms = Array.from({ length: n }, (_, i) => { const long = i === front || (i === deep && inside !== 'vault') ? 1 : i % 2 && r() < 0.4 ? 1 : 2; return { i, long, end: out + (i === front ? r.range(240, 275) : i === deep && inside !== 'vault' ? r.range(225, 260) : (long - 1) * 208 + lerp(212, 235, t) * r.range(0.97, 1.08)) }; });
   const branch = (q, d, s, l) => { const base = polar([0, 0], d, a(q.i)), dir = a(q.i) + s * lean, c = polar(base, l / 2, dir); return soften(block(...c, l, 2 * wide, dir), [6, 26, 26, 6]); };
@@ -78,10 +79,10 @@ function coldstore(p) {
 function cave(p) {
   const { r, t } = p, S = lerp(420, 560, t), n = 11 + r.int(4), rough = poly(n, S, r() * TAU, r.range(1.15, 1.45), 0.13, r), loop = soften(rough, r.range(18, 40)), [x0, y0, x1, y1] = bounds(loop), wall = p.opt('wall', ['across', 'slant', 'along']), a = wall === 'across' ? r.range(-0.15, 0.15) : wall === 'slant' ? r.range(0.4, 0.75) * r.pick([-1, 1]) : Math.PI / 2 + r.range(-0.2, 0.2);
   p.outline(loop); const cavern = p.hall(loop, { use: 'cavern', access: 1 }), cut = polar([0, 0], S * r.range(0.02, 0.16), a), deep = p.paintIn(loop, p.hall(null, { use: 'cavern', access: 2 }), beyond(cut, a)), pods = [], face = a + Math.PI + r.range(-0.4, 0.4);
-  const reach = (b) => { let best = 0; for (let d = 40; d < 3000; d += 8) { const q = polar([0, 0], d, b); if (inLoop(loop, ...q)) best = d; } return best; }, edge = (q) => { let m = Infinity; for (let i = 0; i < loop.length; i++) { const u = loop[i], v = loop[(i + 1) % loop.length], l = (v[0] - u[0]) ** 2 + (v[1] - u[1]) ** 2 || 1, f = Math.max(0, Math.min(1, ((q[0] - u[0]) * (v[0] - u[0]) + (q[1] - u[1]) * (v[1] - u[1])) / l)); m = Math.min(m, Math.hypot(u[0] + f * (v[0] - u[0]) - q[0], u[1] + f * (v[1] - u[1]) - q[1])); } return m; };
+  const reach = (b) => { let best = 0; for (let d = 40; d < 3000; d += 8) { const q = polar([0, 0], d, b); if (inLoop(loop, ...q)) best = d; } return best; }, edge = (q) => { let m = Infinity; for (let i = 0; i < loop.length; i++) { const u = loop[i], v = loop[(i + 1) % loop.length], l = (v[0] - u[0]) * (v[0] - u[0]) + (v[1] - u[1]) * (v[1] - u[1]) || 1, f = Math.max(0, Math.min(1, ((q[0] - u[0]) * (v[0] - u[0]) + (q[1] - u[1]) * (v[1] - u[1])) / l)); m = Math.min(m, Exact.hypot(u[0] + f * (v[0] - u[0]) - q[0], u[1] + f * (v[1] - u[1]) - q[1])); } return m; };
   const f = reach(face), lock = soften(block(...polar([0, 0], f - 10, face), 230, r.range(210, 250), face), 34); pods.push({ c: polar([0, 0], f - 10, face), R: 150 });
-  const side = (q) => (q[0] - cut[0]) * Math.cos(a) + (q[1] - cut[1]) * Math.sin(a);
-  const vR = r.range(114, 132), tries = (R, ok) => { for (let i = 0; i < 260; i++) { const q = [r.range(x0, x1), r.range(y0, y1)]; if (!inLoop(loop, ...q)) continue; const e = edge(q), hug = e < R * 0.75 && e > R * 0.2, free = e > R + 84; if (!(hug || free) || (ok && !ok(q, free))) continue; const line = Math.abs(side(q)); if (line < R + 60 && line > R * 0.35) continue; if (pods.every((o) => Math.hypot(o.c[0] - q[0], o.c[1] - q[1]) > o.R + R + 88)) { const o = { c: q, R, free }; pods.push(o); return o; } } return null; };
+  const side = (q) => (q[0] - cut[0]) * Exact.cos(a) + (q[1] - cut[1]) * Exact.sin(a);
+  const vR = r.range(114, 132), tries = (R, ok) => { for (let i = 0; i < 260; i++) { const q = [r.range(x0, x1), r.range(y0, y1)]; if (!inLoop(loop, ...q)) continue; const e = edge(q), hug = e < R * 0.75 && e > R * 0.2, free = e > R + 84; if (!(hug || free) || (ok && !ok(q, free))) continue; const line = Math.abs(side(q)); if (line < R + 60 && line > R * 0.35) continue; if (pods.every((o) => Exact.hypot(o.c[0] - q[0], o.c[1] - q[1]) > o.R + R + 88)) { const o = { c: q, R, free }; pods.push(o); return o; } } return null; };
   const v = tries(vR, (q, free) => free && side(q) > vR + 60) || tries(vR, (q) => side(q) > vR + 60) || { c: polar(cut, vR + 90, a), R: vR }; v.vault = true; if (!pods.includes(v)) pods.push(v);
   for (let i = 0, m = Math.round(lerp(9, 14, t)); i < m; i++) tries(i < 3 ? r.range(120, 140) : r.range(86, 122));
   p.outline(lock);

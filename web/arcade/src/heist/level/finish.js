@@ -1,6 +1,7 @@
 // The last pass over a furnished building: lamps and their switches, cameras
 // where someone would really mount them, windows, and what there is to steal.
 import { ACTOR_RADIUS, dial, dialCount } from '../contract.js';
+import { Exact } from './exact.js';
 import { LAMPS, ROOMS } from './catalog.js';
 import { Fit, local } from './fit.js';
 import { wrapAngle } from './geom.js';
@@ -12,7 +13,7 @@ const two = (v) => Math.round(v * 100) / 100 + 0, pt = (q) => [two(q[0]), two(q[
 
 // How far you can see from a point, walls only.
 export function ray(field, x, y, a, most) {
-  const c = Math.cos(a) * 7, s = Math.sin(a) * 7;
+  const c = Exact.cos(a) * 7, s = Exact.sin(a) * 7;
   let n = 0;
   for (const top = most / 7; n < top; n++) { x += c; y += s; const i = field.index(x, y); if (i < 0 || field.wall[i] <= 0) break; }
   return n * 7;
@@ -20,9 +21,9 @@ export function ray(field, x, y, a, most) {
 
 export function finish(site) {
   const { plan, field, fits, d, r } = site, lamps = LAMPS[site.theme], props = [], spots = [], lights = [];
-  const main = plan.exits[0], inner = main.inner.get(main.a), spawn = { x: two(inner[0] + main.n[0] * 22), y: two(inner[1] + main.n[1] * 22), facing: two(Math.atan2(main.n[1], main.n[0])) };
+  const main = plan.exits[0], inner = main.inner.get(main.a), spawn = { x: two(inner[0] + main.n[0] * 22), y: two(inner[1] + main.n[1] * 22), facing: two(Exact.atan2(main.n[1], main.n[0])) };
   // Everything is rounded first and checked after: what is checked is what ships.
-  for (const f of fits) for (const q of f.props) { q.x = two(q.x); q.y = two(q.y); q.angle = Math.round(wrapAngle(q.angle) * 1e4) / 1e4 + 0; q.c = Math.cos(q.angle); q.s = Math.sin(q.angle); }
+  for (const f of fits) for (const q of f.props) { q.x = two(q.x); q.y = two(q.y); q.angle = Math.round(wrapAngle(q.angle) * 1e4) / 1e4 + 0; q.c = Exact.cos(q.angle); q.s = Exact.sin(q.angle); }
   const can = field.roam(spawn.x, spawn.y, fits.flatMap((f) => f.solids), ACTOR_RADIUS);
   if (!plan.exits.every((o) => can({ x: o.at[0], y: o.at[1] })) || !plan.rooms.every((p) => plan.lost.includes(p) || p.doors.every((o) => can({ x: o.inner.get(p)[0], y: o.inner.get(p)[1] })))) return null;
   for (const f of fits) f.spots = f.spots.filter((s) => {
@@ -57,7 +58,7 @@ export function finish(site) {
   if (!objectives.every(can)) return null;
   return {
     props, spots, lights, objectives, spawn, windows: windows(site), cameras: cameras(site, front, spawn),
-    exits: plan.exits.map((o, i) => ({ id: i, x: two(o.at[0]), y: two(o.at[1]), radius: 28, kind: o.kind, room: o.a.id, facing: two(Math.atan2(-o.n[1], -o.n[0])) })),
+    exits: plan.exits.map((o, i) => ({ id: i, x: two(o.at[0]), y: two(o.at[1]), radius: 28, kind: o.kind, room: o.a.id, facing: two(Exact.atan2(-o.n[1], -o.n[0])) })),
   };
 }
 const FESTIVE = ['#ff6f91', '#ffc75f', '#6fe3ff', '#c493ff', '#7dffa0'];
@@ -73,7 +74,7 @@ function vents(site) {
   const { plan, fits, d, r, can } = site, roll = r.fork('vents'), most = dialCount(d, [2.6, 2.6, 2.4, 2, 1.7, 1.3], roll()), used = new Set(), list = [];
   const good = fits.filter((f) => f.p.role === 'room' && f.p !== plan.vault && f.p !== plan.front && !OPEN.has(f.p.use) && !plan.lost.includes(f.p) && f.p.use !== 'anteroom');
   for (let i = 0; i < good.length; i++) for (let j = i + 1; j < good.length; j++) {
-    const a = good[i].p, b = good[j].p, gap = Math.hypot(a.hub[0] - b.hub[0], a.hub[1] - b.hub[1]);
+    const a = good[i].p, b = good[j].p, gap = Exact.hypot(a.hub[0] - b.hub[0], a.hub[1] - b.hub[1]);
     if (gap < 150 || gap > 760 || a.doors.some((o) => o.a === b || o.b === b)) continue;
     const step = Math.abs(a.level - b.level), key = plan.keys.includes(a) || plan.keys.includes(b);
     list.push([Math.abs(a.deep - b.deep) * 3 + (key ? 0.9 : 0) - gap / 900 - (step > 1 ? 1 + site.t : 0) + roll() * 1.4, good[i], good[j]]);
@@ -104,8 +105,8 @@ function steal({ plan, fits, d, r, can }) {
     let top = null, ts = -Infinity;
     for (const s of f.spots) {
       const k = s.of ? kinds.indexOf(s.of.kind) : -1;
-      if (s.of && (s.of.kind === 'chair' || s.of.hide) || f.props.some((q) => q.hide && Math.hypot(q.x - s.x, q.y - s.y) < 40)) continue; // never a hand on a locker and a key at once
-      if (out.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 30)) continue;
+      if (s.of && (s.of.kind === 'chair' || s.of.hide) || f.props.some((q) => q.hide && Exact.hypot(q.x - s.x, q.y - s.y) < 40)) continue; // never a hand on a locker and a key at once
+      if (out.some((o) => Exact.hypot(o.x - s.x, o.y - s.y) < 30)) continue;
       const stand = can.room(s.x, s.y, 25, f.id);
       if (stand < 7) continue; // room to stand, turn and get away
       const v = Math.min(stand, 14) * 0.2 + (k >= 0 ? 6 - k * 0.4 : s.of ? 1 : 0) + f.toDoor(s.x, s.y) / 90 + roll() * 1.5;
@@ -152,16 +153,16 @@ function inSight(loops, x0, y0, x1, y1) {
 const SWING = 0.85 + 0.42 + 0.08; // the widest sweep, half of what a lens takes in, and a little over
 function cameras({ plan, field, fits, d, r }, front, spawn) {
   const list = [], roll = r.fork('cameras'), range = dial(d, [210, 225, 240, 255, 270, 285]);
-  const first = [[spawn.x, spawn.y], ...Array.from({ length: 8 }, (_, i) => [spawn.x + 30 * Math.cos((i * Math.PI) / 4), spawn.y + 30 * Math.sin((i * Math.PI) / 4)]).filter(([x, y]) => inSight(plan.floor, spawn.x, spawn.y, x, y))];
+  const first = [[spawn.x, spawn.y], ...Array.from({ length: 8 }, (_, i) => [spawn.x + 30 * Exact.cos((i * Math.PI) / 4), spawn.y + 30 * Exact.sin((i * Math.PI) / 4)]).filter(([x, y]) => inSight(plan.floor, spawn.x, spawn.y, x, y))];
   for (const f of fits) {
     const hall = f.p.role === 'hall';
     if (f.p.role === 'void' || f.p.dead || f.p.use === 'works') continue;
     if (!hall && f.p.level === 0 && f.p !== plan.front || ['wc', 'terrace', 'stair'].includes(f.p.use)) continue;
     for (const w of f.walls) for (const s of w.closed ? [0, w.length / 3, (2 * w.length) / 3] : w.length > 340 ? [7, w.length / 2, w.length - 7] : [7, w.length - 7]) {
       const [x0, y0, nx, ny] = w.normal(s), x = x0 + nx * 7, y = y0 + ny * 7;
-      if (field.clear(x, y) < 3 || f.keep.some((q) => Math.hypot(q.x - x, q.y - y) < 34)) continue;
+      if (field.clear(x, y) < 3 || f.keep.some((q) => Exact.hypot(q.x - x, q.y - y) < 34)) continue;
       const see = Array.from({ length: 24 }, (_, i) => Math.min(range, ray(field, x, y, (i * Math.PI) / 12, range)));
-      const shy = first.filter(([u, v]) => Math.hypot(u - x, v - y) < range + 6 && inSight(plan.floor, x, y, u, v)).map(([u, v]) => Math.atan2(v - y, u - x));
+      const shy = first.filter(([u, v]) => Exact.hypot(u - x, v - y) < range + 6 && inSight(plan.floor, x, y, u, v)).map(([u, v]) => Exact.atan2(v - y, u - x));
       let top = 0, face = 0;
       for (let i = 0; i < 24; i++) { if (shy.some((a) => Math.abs(wrapAngle(a - (i * Math.PI) / 12)) < SWING)) continue; let v = 0; for (let k = -2; k <= 2; k++) v += see[(i + k + 24) % 24]; if (v > top) { top = v; face = i; } }
       if (shy.length && top < 450) continue; // nothing else worth watching from here
@@ -171,7 +172,7 @@ function cameras({ plan, field, fits, d, r }, front, spawn) {
   }
   list.sort((a, b) => b.v - a.v);
   const out = [], most = Math.round(dial(d, [6, 8, 10, 12, 14, 16]));
-  for (const c of list) { if (out.length >= most) break; if (out.some((o) => Math.hypot(o.x - c.x, o.y - c.y) < (o.room === c.room ? 330 : 150))) continue; out.push({ id: out.length, x: two(c.x), y: two(c.y), facing: two(wrapAngle(c.facing)), sweep: two(roll.range(0.45, 0.85)), range: Math.round(range), room: c.room }); }
+  for (const c of list) { if (out.length >= most) break; if (out.some((o) => Exact.hypot(o.x - c.x, o.y - c.y) < (o.room === c.room ? 330 : 150))) continue; out.push({ id: out.length, x: two(c.x), y: two(c.y), facing: two(wrapAngle(c.facing)), sweep: two(roll.range(0.45, 0.85)), range: Math.round(range), room: c.room }); }
   return out;
 }
 

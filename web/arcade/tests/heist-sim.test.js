@@ -299,6 +299,28 @@ test('the scripted player lets go of whoever it holds, and leaves by a duct wher
   s.level.doors.forEach((d, i) => { if (d.rooms.includes(0)) for (const c of s.world.doorCells[i]) s.nav[c] = 0; }); const h = s.world.heart[0]; put(s, h.x + 40, h.y); const c = makeBot('expert', 3); c.reset(s); assert.equal(s.player.room, 0);
   for (let i = 0; i < 30 * HZ && !s.player.duct; i++) s.step(c.act(s)); assert.ok(s.player.duct, 'stood still in a room with one way out');
 });
+test('nobody walks on the spot: pressed into a corner you stand, and people who jam sort it out', async () => {
+  const { generateLevel } = await import('../src/heist/level/index.js');
+  for (const [seed, x, y] of [[103, 410, 456], [120, 163, 727], [127, 281, 357]]) { // corners where the legs used to go on
+    const level = generateLevel(seed, 3); let still = 0;
+    for (let k = 0; k < 16; k++) {
+      const sim = new HeistSim(level, { difficulty: 3, seed, people: 0, cameras: 0 }), p = sim.player, push = press({ moveX: Math.cos(k * Math.PI / 8), moveY: Math.sin(k * Math.PI / 8) }); put(sim, x, y); run(sim, push, 45);
+      for (let i = 0; i < 40; i++) { const ox = p.x, oy = p.y; sim.step(push); const v = Math.hypot(p.vx, p.vy), m = Math.hypot(p.x - ox, p.y - oy) * HZ; assert.ok(v <= m + 1, `building ${seed}, way ${k}: speed ${v.toFixed(0)}, but ${m.toFixed(0)} covered`); if (v < 8) { still++; assert.notEqual(p.pose, 'walk'); } }
+    }
+    assert.ok(still > 0, `nothing to press against in building ${seed}`);
+  }
+  // Two pairs in building 2 and a crowd going home in building 8 used to push at each other for up to 9 s.
+  for (const seed of [2, 8]) {
+    const sim = new HeistSim(generateLevel(seed, 3), { difficulty: 3, seed }), b = makeBot(seed % 2 ? 'person' : 'expert', seed), was = []; b.reset(sim);
+    while (!sim.done) {
+      for (const a of sim.actors) { const w = was[a.id] ??= { legs: 0, jam: 0 }; w.x = a.x; w.y = a.y; } sim.step(b.act(sim));
+      for (const a of sim.actors) {
+        const w = was[a.id]; if (!w || a.gone || a.down || a.kind === 'drone') continue; const v = Math.hypot(a.vx, a.vy), stuck = v > 20 && Math.hypot(a.x - w.x, a.y - w.y) * HZ < v * 0.3;
+        w.jam = stuck ? w.jam + 1 : 0; w.legs = stuck && (a.pose === 'walk' || a.pose === 'run') ? w.legs + 1 : 0; assert.ok(w.legs < 12, `${a.name} walks on the spot at ${sim.time.toFixed(1)}`); assert.ok(w.jam < 1.5 * HZ, `${a.name} pushes and pushes at ${sim.time.toFixed(1)}`);
+      }
+    }
+  }
+});
 test('nobody stands at a door all night', () => {
   let breaks = 0, posts = 0, back = 0;
   for (let seed = 1; seed <= 4; seed++) {

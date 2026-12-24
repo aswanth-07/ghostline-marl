@@ -1,6 +1,7 @@
 // The drawing board a building style works on, and the part that turns its
 // drawing into rooms, doors and routes.
 import { DOOR_WIDTH, inLoop } from '../contract.js';
+import { Exact } from './exact.js';
 import { area, block, bounds, centroid, dist, offset, perimeter, resolve } from './geom.js';
 import { SHELL, WALL, bow, build, cutOpening, onRun } from './walls.js';
 
@@ -46,7 +47,7 @@ export class Plan {
 
   // Pull the drawing out along one direction: circles become ovals. Only ever
   // longer, so no corridor gets narrower.
-  stretch(a, k) { if (k !== 1) { const c = Math.cos(a), s = Math.sin(a), m = k - 1; this.transform(([x, y]) => { const d = (x * c + y * s) * m; return [x + c * d, y + s * d]; }); } }
+  stretch(a, k) { if (k !== 1) { const c = Exact.cos(a), s = Exact.sin(a), m = k - 1; this.transform(([x, y]) => { const d = (x * c + y * s) * m; return [x + c * d, y + s * d]; }); } }
   // Move, turn or mirror everything drawn so far.
   transform(f, flip = false) {
     const map = (loop) => { const l = loop.map(f); return flip ? l.reverse() : l; }, done = new Map();
@@ -133,6 +134,12 @@ export class Doors {
     }
     return cut;
   }
+  // Is there floor to step onto on both sides? A wall can run past a sliver of a room.
+  footing(run, s, a, b) {
+    const u = onRun(run, s - 14), v = onRun(run, s + 14), l = dist(u, v) || 1, nx = ((v[1] - u[1]) / l) * 30, ny = ((u[0] - v[0]) / l) * 30;
+    const on = (q, k) => [u, v].every((e) => { let hit = false; for (const c of q.clear) if (inLoop(c, e[0] + k * nx, e[1] + k * ny)) hit = !hit; return hit; });
+    return (on(a, 1) && on(b, -1)) || (on(a, -1) && on(b, 1));
+  }
   // Free places for a door of width w along the walls between a and b.
   places(a, b, w, { edge = WALL + 6, gap = 26, only = null } = {}) {
     const out = [];
@@ -145,7 +152,7 @@ export class Doors {
         const s = n === 1 ? (lo + hi) / 2 : lo + ((hi - lo) * i) / (n - 1);
         const p = onRun(run, s);
         if (bow(run, s - w / 2, s + w / 2) > 4) continue;
-        if (this.crowded(a, b, onRun(run, s - w / 2), p, onRun(run, s + w / 2), gap)) continue;
+        if (this.crowded(a, b, onRun(run, s - w / 2), p, onRun(run, s + w / 2), gap) || !this.footing(run, s, a, b)) continue;
         out.push({ run, s, p, off: Math.min(s - lo, hi - s), n });
       }
     }

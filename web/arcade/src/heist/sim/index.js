@@ -49,7 +49,7 @@ export class HeistSim {
       if ((this.tick + a.id) % THINK === 0) { if (a.down && this.tick >= a.upAt && !a.dragged) { if (a.kind === 'drone') a.down = false; else things.wakeUp(this, a); } else think(this, a); }
       if (!a.down) { move(this, a); reflex(this, a); if (!p.hidden && !p.ghost && a.kind !== 'drone') this.apart(a, p); } tell(this, a);
       if (a.sayT > 0 && --a.sayT === 0) a.say = null;
-      const pose = a.hardT > this.tick ? a.hard : a.vx * a.vx + a.vy * a.vy > 150 ? (a.pace > 90 ? 'run' : 'walk') : a.still; if (pose !== a.pose) { a.pose = pose; a.poseT = 0; } else a.poseT++;
+      const pose = a.hardT > this.tick ? a.hard : a.held < 9 && a.vx * a.vx + a.vy * a.vy > 150 ? (a.pace > 90 ? 'run' : 'walk') : a.still; if (pose !== a.pose) { a.pose = pose; a.poseT = 0; } else a.poseT++;
       if (a.awareness > top) top = a.awareness; if (a.sees) seen++; if (a.mode === 'pursue' || a.mode === 'strike' || a.mode === 'chase') hunted = true;
     }
     mingle(this); for (const c of this.cameras) { if (c.awareness > top) top = c.awareness; if (c.sees) seen++; }

@@ -19,7 +19,7 @@ export function addPerson(sim, kind, x, y, facing) {
     id, kind, name, job: sim.pick(JOBS[kind]), x, y, vx: 0, vy: 0, facing, pose: 'idle', poseT: 0, mood: 'calm', awareness: 0, sees: false, say: null, room: sim.world.roomAt(x, y),
     fov: T.cone, range: T.range * EYES[kind], thought: '', mode: 'routine', since: 0, step: 0, until: 0,
     size: kind === 'hound' ? 7 : 9, eyes: EYES[kind], sharp: EYES[kind], ears: EARS[kind], glance: 0, still: 'idle', hard: 'idle', hardT: 0, sayT: 0, sayAfter: 0,
-    path: new Float32Array(PATH * 2), pathN: 0, pathI: 0, walking: false, noWay: false, known: true, goalX: x, goalY: y, pace: PACE.stroll, stuck: 0, tries: 0, plotted: 0, stride: 0, veer: 0, jolt: 0, frozen: 0, face: facing, faceT: 0, quick: 0.12,
+    path: new Float32Array(PATH * 2), pathN: 0, pathI: 0, walking: false, noWay: false, known: true, goalX: x, goalY: y, pace: PACE.stroll, stuck: 0, tries: 0, held: 0, wasX: x, wasY: y, plotted: 0, stride: 0, veer: 0, jolt: 0, frozen: 0, face: facing, faceT: 0, quick: 0.12,
     // who they are
     shock: 0, nerve: 0.25 + 0.75 * r(), curious: 0.2 + 0.8 * r(), careful: Math.min(1, T.diligence * (0.7 + 0.6 * r())), social: 0.2 + 0.8 * r(), smoker: r() < 0.3, tired: T.tired * (0.5 + 1 * r()), nerves: 0,
     beat: [], home: -1, friend: -1, spot: -1, act: null, legs: 0, chatAfter: Math.round(900 * r()), habit: {}, odd: 0, wise: 0,

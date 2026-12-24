@@ -1,5 +1,6 @@
 // Skyline: glass office towers. Rooms want the windows, lifts and washrooms
 // hide in the core, and the whole floor turns round it.
+import { Exact } from '../exact.js';
 import { Path, block, ellipse, lerp, mix, offset, polar, sector, soften, TAU } from '../geom.js';
 import { H, LOBBY, VAULT, beyond, heart, poly, tower } from '../parts.js';
 import { perimeterRooms } from '../plan.js';
@@ -91,7 +92,7 @@ function crescent(p) {
   const path = form === 'wave' ? wave(r, t) : Path.arc(C, R, a0, a1), len = path.length, r0 = R - n, cap = (n + H + o) / 2;
   const drum = where === 'inner' || form === 'wave' ? 0 : Math.min(r0 - 130, r.range(150, 200)), ends = [0, len].map((s) => ellipse(...path.at(s, n - cap), cap, cap * r.range(0.3, 0.8), path.angle(s) + Math.PI / 2));
   const flip = r() < 0.5 ? 1 : -1, sd = form === 'wave' ? path.turn[0] : len * r.range(0.4, 0.6), w = r.range(130, 165), mid = entry === 'tip' ? sd - flip * len * 0.2 : sd, gate = mid + flip * (w + r.range(70, 160)), side = flip > 0 ? len : 0;
-  const ways = drum ? [[lerp(mid, len - side, 0.5), 1], [lerp(gate, side, 0.5), 2]].map(([s, access]) => [Math.atan2(...path.at(s).slice().reverse()), access]) : [];
+  const ways = drum ? [[lerp(mid, len - side, 0.5), 1], [lerp(gate, side, 0.5), 2]].map(([s, access]) => [Exact.atan2(...path.at(s).slice().reverse()), access]) : [];
   p.outline(path.band(n, -H - o), ...ends);
   let court = null;
   if (drum) {
@@ -167,9 +168,9 @@ function twins(p) {
   const { r, t } = p, n = p.opt('towers', [2, 3, 2]), size = n === 3 ? [300, 370] : [330, 420], R = Array.from({ length: n }, () => lerp(...size, t) * r.range(0.94, 1.06)), o = r.range(132, 150);
   const kinds = [p.opt('first', ['round', 'square', 'prow', 'leaf']), p.opt('last', ['square', 'six', 'round', 'prow']), 'round'], gap = r.range(130, 210), at = [[0, 0]];
   at.push(polar(at[0], R[0] + R[1] + gap, r.range(-0.5, 0.5)));
-  if (n === 3) at.push(polar(mix(at[0], at[1], r.range(0.35, 0.65)), R[2] + Math.max(R[0], R[1]) * r.range(0.75, 0.95), Math.atan2(at[1][1], at[1][0]) + r.pick([-1, 1]) * Math.PI / 2));
+  if (n === 3) at.push(polar(mix(at[0], at[1], r.range(0.35, 0.65)), R[2] + Math.max(R[0], R[1]) * r.range(0.75, 0.95), Exact.atan2(at[1][1], at[1][0]) + r.pick([-1, 1]) * Math.PI / 2));
   const loops = at.map(([x, y], i) => shape(r, kinds[i], x, y, R[i])), spans = [];
-  const bridge = (i, j, off, bow, access) => { const a = Math.atan2(at[j][1] - at[i][1], at[j][0] - at[i][0]) + Math.PI / 2, s = polar(at[i], off, a), e = polar(at[j], off, a); spans.push([new Path([s, polar(mix(s, e, 0.5), bow, a), e], { bend: 260 }), access, i, j]); };
+  const bridge = (i, j, off, bow, access) => { const a = Exact.atan2(at[j][1] - at[i][1], at[j][0] - at[i][0]) + Math.PI / 2, s = polar(at[i], off, a), e = polar(at[j], off, a); spans.push([new Path([s, polar(mix(s, e, 0.5), bow, a), e], { bend: 260 }), access, i, j]); };
   if (n === 2) for (const k of [-1, 1]) bridge(0, 1, k * Math.min(...R) * r.range(0.36, 0.46), k * r.range(20, 90), k < 0 ? 1 : 2);
   else { bridge(0, 1, 0, r.range(-60, 60), 1); bridge(1, 2, 0, r.range(-60, 60), 2); bridge(0, 2, 0, r.range(-60, 60), 1); }
   p.outline(...loops, ...spans.map(([w]) => w.band(-H / 2, H / 2)));
@@ -178,7 +179,7 @@ function twins(p) {
   const inside = [p.opt('inside', ['lifts', 'void', 'court']), 'vault', p.opt('third', ['rooms', 'void'])];
   const halls = loops.map((loop, i) => { const hall = p.hall(offset(loop, o), { access: i === 1 ? 2 : 1 }), h = heart(p, offset(loop, o + H), inside[i], hall); if (i === 1) p.vault = h; return hall; });
   spans.forEach(([, , i, j], k) => { for (const e of [i, j]) p.join(span[k], halls[e], (e === 1) === (spans[k][1] === 2) ? 'open' : 'slide'); });
-  const la = Math.atan2(-at[1][1], -at[1][0]) + r.range(-0.7, 0.7) * (n === 3 ? 0.4 : 1);
+  const la = Exact.atan2(-at[1][1], -at[1][0]) + r.range(-0.7, 0.7) * (n === 3 ? 0.4 : 1);
   p.front = p.paintIn(loops[0], p.room(null, LOBBY), sector([0, 0], R[0] * 0.9 - o, R[0] * 1.5, la - 0.62, la + 0.62)); p.door = polar([0, 0], R[0], la);
 }
 
@@ -190,8 +191,8 @@ function flatiron(p) {
   const loop = soften(rough, rough.map((_, i) => (sides === 3 && i === 1 ? r.range(110, 150) : r.range(40, 120))));
   p.outline(loop);
   perimeterRooms(p, Path.ring(loop), o, r.range(180, 240), () => ({}));
-  const e = sides - 3, aim = e ? Math.atan2(rough[e][0] - rough[e + 1][0], rough[e + 1][1] - rough[e][1]) : 0; // square to the far wall
-  const far = Math.max(...loop.map((q) => q[0] * Math.cos(aim) + q[1] * Math.sin(aim))), ring = offset(loop, o), tip = sides === 3 ? S * r.range(0.34, 0.44) : far - r.range(215, 245), past = (x) => beyond(polar([0, 0], x, aim), aim), hall = p.hall(ring, { access: 1 }), gate = where === 'back' ? tip : tip - (where === 'heart' ? r.range(290, 370) : r.range(230, 330));
+  const e = sides - 3, aim = e ? Exact.atan2(rough[e][0] - rough[e + 1][0], rough[e + 1][1] - rough[e][1]) : 0; // square to the far wall
+  const far = Math.max(...loop.map((q) => q[0] * Exact.cos(aim) + q[1] * Exact.sin(aim))), ring = offset(loop, o), tip = sides === 3 ? S * r.range(0.34, 0.44) : far - r.range(215, 245), past = (x) => beyond(polar([0, 0], x, aim), aim), hall = p.hall(ring, { access: 1 }), gate = where === 'back' ? tip : tip - (where === 'heart' ? r.range(290, 370) : r.range(230, 330));
   const deep = p.paintIn(ring, p.hall(null, { access: 2 }), where === 'back' ? beyond([-S * 0.05, 0], -Math.PI / 2) : past(gate)), inner = offset(loop, o + H), mid = p.opt('middle', ['court', 'void', 'lifts', 'rooms']);
   heart(p, inner, where === 'heart' && mid === 'lifts' ? 'court' : mid, hall);
   if (where === 'heart') { // the vault stands free in the middle of the atrium's far end

@@ -145,7 +145,7 @@ export function keyhole(loops) {
   holes.sort((p, q) => bounds(p)[0] - bounds(q)[0]);
   for (const hole of holes) {
     let bi = 0, bj = 0, bd = Infinity;
-    for (let i = 0; i < ring.length; i++) for (let j = 0; j < hole.length; j++) { const d = (ring[i][0] - hole[j][0]) ** 2 + (ring[i][1] - hole[j][1]) ** 2; if (d < bd) { bd = d; bi = i; bj = j; } }
+    for (let i = 0; i < ring.length; i++) for (let j = 0; j < hole.length; j++) { const d = dist(ring[i], hole[j]); if (d < bd) { bd = d; bi = i; bj = j; } }
     ring = [...ring.slice(0, bi + 1), ...hole.slice(bj), ...hole.slice(0, bj + 1), ...ring.slice(bi)];
   }
   return ring;

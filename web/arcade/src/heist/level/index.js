@@ -1,5 +1,6 @@
 // generateLevel(seed, difficulty, theme): a building, drawn, furnished, checked.
 import { CONTRACT_VERSION, clampDifficulty, rng } from '../contract.js';
+import { Exact } from './exact.js';
 import { ROOMS } from './catalog.js';
 import { connect } from './connect.js';
 import { Field } from './field.js';
@@ -27,7 +28,7 @@ export function draft(style, type, r, d, theme, choice = (_, n) => r.int(n)) {
   const p = new Plan(r, d, theme);
   p.choice = choice;
   style.plans[type](p);
-  const turn = r.fork('site'), quarter = turn() < (style.turn ?? 0.25) ? Math.PI / 2 : 0, a = quarter + (turn() < 0.5 ? Math.PI : 0) + (turn() < 0.35 ? turn.range(-0.22, 0.22) : 0), flip = turn() < 0.5 ? -1 : 1, c = Math.cos(a), s = Math.sin(a);
+  const turn = r.fork('site'), quarter = turn() < (style.turn ?? 0.25) ? Math.PI / 2 : 0, a = quarter + (turn() < 0.5 ? Math.PI : 0) + (turn() < 0.35 ? turn.range(-0.22, 0.22) : 0), flip = turn() < 0.5 ? -1 : 1, c = Exact.cos(a), s = Exact.sin(a);
   const f = ([x, y]) => [(x * c - y * s) * flip, x * s + y * c], [x0, y0] = bounds(p.shell.flat().map(f));
   p.transform((q) => { const [x, y] = f(q); return [Math.round((x - x0 + MARGIN) * 64) / 64, Math.round((y - y0 + MARGIN) * 64) / 64]; }, flip < 0);
   p.resolve();

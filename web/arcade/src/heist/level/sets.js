@@ -1,6 +1,7 @@
 // Furniture that belongs together: a desk with its chair, a table laid for four,
 // sofas round a rug. Given as [kind, u, v, turn, spot, size] about a middle point.
 import { dial } from '../contract.js';
+import { Exact } from './exact.js';
 import { PROPS } from './catalog.js';
 
 export const PI = Math.PI;
@@ -32,21 +33,21 @@ export const windows = (f, n, gap = 130) => {
   for (const w of f.walls) if (w.day) for (let s = 34; s < w.length - 30; s += 42) spots.push([w, s]);
   for (let k = 0; k < n && spots.length; k++) {
     const [w, s] = spots.splice(f.r.int(spots.length), 1)[0], [x, y, nx, ny] = w.normal(s);
-    if (f.spots.some((o) => Math.hypot(o.x - x, o.y - y) < gap * 0.6)) { k--; continue; }
-    f.spot('window', x + nx * 15, y + ny * 15, Math.atan2(-ny, -nx));
+    if (f.spots.some((o) => Exact.hypot(o.x - x, o.y - y) < gap * 0.6)) { k--; continue; }
+    f.spot('window', x + nx * 15, y + ny * 15, Exact.atan2(-ny, -nx));
   }
 };
 export const chat = (f, n = 1) => { // two people, face to face, where they will not block a door
   for (let k = 0, tries = 0; k < n && tries < 30; tries++) {
-    const [x, y] = f.field.at(f.p.cells[f.r.int(f.p.cells.length)]), a = f.r() * PI * 2, u = Math.cos(a) * 17, v = Math.sin(a) * 17;
-    if (f.field.clear(x, y) < 32 || f.keep.some((q) => Math.hypot(q.x - x, q.y - y) < 48) || f.solids.some((q) => Math.hypot(q.x - x, q.y - y) < Math.hypot(q.w, q.h) / 2 + 30)) continue;
+    const [x, y] = f.field.at(f.p.cells[f.r.int(f.p.cells.length)]), a = f.r() * PI * 2, u = Exact.cos(a) * 17, v = Exact.sin(a) * 17;
+    if (f.field.clear(x, y) < 32 || f.keep.some((q) => Exact.hypot(q.x - x, q.y - y) < 48) || f.solids.some((q) => Exact.hypot(q.x - x, q.y - y) < Exact.hypot(q.w, q.h) / 2 + 30)) continue;
     f.spot('chat', x - u, y - v, a); f.spot('chat', x + u, y + v, a + PI); k++;
   }
 };
 export const post = (f, n = 1) => { // beside a door, watching the room
   for (const k of f.keep.slice(0, n)) for (const side of [1, -1]) {
     const u = side * (k.door.w / 2 + 20), x = k.x - k.n[0] * 8 - k.n[1] * u, y = k.y - k.n[1] * 8 + k.n[0] * u;
-    if (f.field.in(x, y) === f.id && f.field.clear(x, y) > 10) { f.spot('post', x, y, Math.atan2(k.n[1], k.n[0])); break; }
+    if (f.field.in(x, y) === f.id && f.field.clear(x, y) > 10) { f.spot('post', x, y, Exact.atan2(k.n[1], k.n[0])); break; }
   }
 };
 export const hiding = (f, kind, other) => (f.odds(dial(f.d, [1, 0.95, 0.85, 0.72, 0.6, 0.5])) ? kind : other);

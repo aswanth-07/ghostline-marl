@@ -1,5 +1,6 @@
 // Foundry: heavy industry. Long bays, a furnace drum, an engine roundhouse,
 // sheds put up wherever there was room, chimneys at the corners.
+import { Exact } from '../exact.js';
 import { Path, block, ellipse, lerp, ngon, offset, polar, sector, soften, TAU } from '../geom.js';
 import { H, LOBBY, VAULT } from '../parts.js';
 
@@ -34,7 +35,7 @@ function mill(p) {
   if (rails) {
     const side = railSide, bay = side < 0 ? bays[0] : bays[n - 1], edge = side < 0 ? bay[0] : bay[1], sa = lerp(s1, cross, 0.3), va = r.range(130, 190), sb = Math.min(len0, bay[2] + 30), vb = -r.range(60, 120), a = path.at(sa, edge + side * va), b = path.at(sb, edge + side * vb), rail = new Path([a, b]).extend(r.range(20, 90), r.range(40, 130)), loop = rail.band(-78, 78);
     p.outline(loop); p.room(loop, { use: 'siding', access: 1 });
-    const near = lerp(va, vb, (cross - sa) / (sb - sa)) - 78 * Math.hypot(1, (vb - va) / (sb - sa)) + 10; // the crossing ends at the platform's edge
+    const near = lerp(va, vb, (cross - sa) / (sb - sa)) - 78 * Exact.hypot(1, (vb - va) / (sb - sa)) + 10; // the crossing ends at the platform's edge
     if (near > 0) p.paint(deep, path.band(Math.min(edge - side * H, edge + side * near), Math.max(edge - side * H, edge + side * near), cross - H / 2, cross + H / 2));
   }
   lean.forEach(([loop]) => p.room(loop));
@@ -65,7 +66,7 @@ function furnace(p) {
   // the conveyor gallery: a second way round between the ends of the ranges
   for (let i = 0; i < n; i++) if (n === 2 || i !== p.opt('open', [2, 1, 0])) {
     const u = tails[i], v = tails[(i + 1) % n], su = u.path.length * r.range(0.62, 0.7), sv = v.path.length * r.range(0.62, 0.7), a = u.path.at(su, W * 0.7), b = v.path.at(sv, -W * 0.7);
-    let way = null; for (let far = r.range(60, 110); far < 420 && !way; far += 60) { way = new Path([a, u.path.at(su, W + far), v.path.at(sv, -W - far), b], { bend: 120 }); if (!Array.from({ length: 30 }, (_, j) => way.at((way.length * j) / 29)).every(([x, y]) => Math.hypot(x, y) > out + 70)) way = null; } if (!way) continue;
+    let way = null; for (let far = r.range(60, 110); far < 420 && !way; far += 60) { way = new Path([a, u.path.at(su, W + far), v.path.at(sv, -W - far), b], { bend: 120 }); if (!Array.from({ length: 30 }, (_, j) => way.at((way.length * j) / 29)).every(([x, y]) => Exact.hypot(x, y) > out + 70)) way = null; } if (!way) continue;
     p.outline(way.band(-H / 2, H / 2)); const g = p.hall(null, { access: i === deep || (i + 1) % n === deep ? 2 : 1, name: 'Conveyor gallery' }), inside = way.band(-H / 2, H / 2, W * 0.3 - 1, way.length - W * 0.3 + 1); p.paint(g, inside);
   }
   p.hall(drum(out), { access: 1, name: 'Furnace gallery' });
@@ -76,22 +77,22 @@ function furnace(p) {
 // them, workshops behind that, and a gatehouse in the gap.
 function roundhouse(p) {
   const { r, t } = p, n = Math.max(3, Math.round(lerp(4, 6, t) + r.range(-0.3, 0.3)) + p.opt('stalls', [1, -1, 0])), Y = lerp(196, 236, t) + r.range(-8, 14), D = r.range(196, 236), back = Y + D, out = back + H, facet = p.opt('walls', ['facets', 'round', 'facets']), wide = r.range(0.62, 0.74), sweep = Math.min(4.7, n * wide), a0 = -sweep / 2, C = [0, 0], step = sweep / n, where = p.opt('vault', ['tower', 'stall', 'end']);
-  const rim = (R, i0 = 0, i1 = n) => { const k = facet === 'round' ? 0 : 1; if (!k) return Path.arc(C, R, a0 + i0 * step, a0 + i1 * step).p; return Array.from({ length: i1 - i0 + 1 }, (_, i) => polar(C, R / Math.cos(step / 2), a0 + (i0 + i) * step)); };
+  const rim = (R, i0 = 0, i1 = n) => { const k = facet === 'round' ? 0 : 1; if (!k) return Path.arc(C, R, a0 + i0 * step, a0 + i1 * step).p; return Array.from({ length: i1 - i0 + 1 }, (_, i) => polar(C, R / Exact.cos(step / 2), a0 + (i0 + i) * step)); };
   const slab = (R0, R1, i0 = 0, i1 = n) => [...rim(R1, i0, i1), ...rim(R0, i0, i1).slice().reverse()], deep = where === 'end' ? n - 1 : Math.max(1, Math.floor(n / 2) + r.int(2) - (n > 4 ? 0 : 1));
   const shops = []; for (let i = 0; i < n; i++) shops.push(r() < p.opt('shops', [0.85, 0.55, 1]) || Math.abs(i - deep) < 1 ? r.range(132, 168) : 0);
   p.outline(slab(Y - 10, out), ellipse(0, 0, Y + 6)); shops.forEach((d, i) => { if (d) p.outline(slab(out - 2, out + d, i, i + 1)); });
   // the gap: gatehouse in the middle, two cross passages from the yard to the back
-  const g = TAU - sweep, mid = Math.PI, gate = Y + r.range(168, 200), side = (k) => (k < 0 ? a0 + sweep : a0 + TAU), pass = [1, -1].map((k) => { const a = k > 0 ? a0 : a0 + sweep, d = polar([0, 0], 1, a - (k * Math.PI) / 2); return [polar(C, Y - 30, a), polar(C, facet === 'round' ? out : out / Math.cos(step / 2), a), d, k]; });
+  const g = TAU - sweep, mid = Math.PI, gate = Y + r.range(168, 200), side = (k) => (k < 0 ? a0 + sweep : a0 + TAU), pass = [1, -1].map((k) => { const a = k > 0 ? a0 : a0 + sweep, d = polar([0, 0], 1, a - (k * Math.PI) / 2); return [polar(C, Y - 30, a), polar(C, facet === 'round' ? out : out / Exact.cos(step / 2), a), d, k]; });
   const lanes = pass.map(([u, v, d]) => { const w = H; return [u, v, [v[0] + d[0] * w, v[1] + d[1] * w], [u[0] + d[0] * w, u[1] + d[1] * w]]; }), square = (l) => (((l[1][0] - l[0][0]) * (l[2][1] - l[1][1]) - (l[1][1] - l[0][1]) * (l[2][0] - l[1][0])) < 0 ? l.slice().reverse() : l);
   const house = sector(C, 0, gate, side(-1), side(1)); void g; p.outline(house, ...lanes.map(square));
   const cut = 0.36 + 34 / Y; // half the lobby's angle
   p.room(sector(C, 0, gate, side(-1), mid - cut)); p.room(sector(C, 0, gate, mid + cut, side(1))); p.front = p.room(sector(C, 0, gate, mid - cut, mid + cut), LOBBY); p.door = polar(C, gate, mid);
-  if (p.opt('porch', [1, 0])) { const b = block(...polar(C, gate + 10, mid), 90, 2 * Math.sin(cut) * gate * 0.82, mid); p.outline(b); p.paint(p.front, b); }
+  if (p.opt('porch', [1, 0])) { const b = block(...polar(C, gate + 10, mid), 90, 2 * Exact.sin(cut) * gate * 0.82, mid); p.outline(b); p.paint(p.front, b); }
   shops.forEach((d, i) => { if (!d) return; const loop = slab(out - 1, out + d, i, i + 1); if (where === 'tower' && i === deep) { const c = polar(C, out + 105, a0 + (i + 0.5) * step), v = r.range(112, 128), sh = p.opt('tower', ['round', 'square']) === 'round' ? ellipse(...c, v) : ngon(...c, v * 1.25, 4, a0 + (i + 0.5) * step + Math.PI / 4); p.outline(sh); p.room(loop); p.vault = p.room(sh, VAULT); } else p.room(loop); });
   const near = p.hall(slab(back, out), { access: 1, name: 'Back passage' }), far = p.hall(slab(back, out, Math.max(0, deep - 1), Math.min(n, deep + 2)), { access: 2, name: 'Back passage' }); void far;
   lanes.forEach((l) => p.paint(near, square(l)));
   for (let i = 0; i < n; i++) { const v = where !== 'tower' && i === deep, use = v ? VAULT : i % 2 ? { use: r.pick(['workshop', 'mill']) } : {}, c = p.room(slab(Y, back, i, i + 1), use); if (v) p.vault = c; }
-  const yard = p.room(facet === 'round' ? ellipse(0, 0, Y) : ngon(0, 0, (Y + 4) / Math.cos(step / 2), Math.max(8, Math.round(TAU / step)), a0), { use: 'yard', access: 1, focus: C, name: 'Turntable yard' });
+  const yard = p.room(facet === 'round' ? ellipse(0, 0, Y) : ngon(0, 0, (Y + 4) / Exact.cos(step / 2), Math.max(8, Math.round(TAU / step)), a0), { use: 'yard', access: 1, focus: C, name: 'Turntable yard' });
   if (where !== 'tower') p.join(yard, p.vault, 'none');
   for (const i of [0, n - 1]) if (r() < 0.6) stack(p, polar(C, out + (shops[i] || 0) + 20, a0 + (i + (i ? 0.75 : 0.25)) * step), r.range(32, 42));
   p.stretch(p.opt('axis', [Math.PI / 2, 0]), p.opt('long', [1, 1.2, 1]));
@@ -100,12 +101,12 @@ function roundhouse(p) {
 // Sheds of every size on an old site, tied together afterwards by galleries.
 function sheds(p) {
   const { r, t } = p, n = Math.round(lerp(4.6, 6.6, t)), size = lerp(0.86, 1, t), R = Math.max(468, (n * 505) / TAU) * lerp(0.94, 1.02, t), squash = r.range(0.86, 1), a0 = r() * TAU, centre = p.opt('centre', ['vault', 'casting', 'yard']), front = 0, deep = Math.floor(n / 2) + (n % 2 ? r.int(2) : 0);
-  const at = Array.from({ length: n }, (_, i) => { const a = a0 + ((i + r.range(-0.12, 0.12)) * TAU) / n, q = R * r.range(0.93, 1.1); return [Math.cos(a) * q, Math.sin(a) * q * squash]; });
+  const at = Array.from({ length: n }, (_, i) => { const a = a0 + ((i + r.range(-0.12, 0.12)) * TAU) / n, q = R * r.range(0.93, 1.1); return [Exact.cos(a) * q, Exact.sin(a) * q * squash]; });
   const kinds = p.opt('mix', [['big', 'split', 'saw', 'split', 'big', 'saw'], ['split', 'saw', 'big', 'split', 'saw', 'big'], ['saw', 'split', 'split', 'big', 'split', 'saw']]);
   const items = at.map((c, i) => { // each shed stands squarely across the way through it
-    const u = at[(i + n - 1) % n], w = at[(i + 1) % n], dir = Math.atan2(w[1] - u[1], w[0] - u[0]) + r.range(-0.12, 0.12), kind = i === front ? 'gate' : i === deep && centre !== 'vault' ? 'vault' : kinds[i % 6];
+    const u = at[(i + n - 1) % n], w = at[(i + 1) % n], dir = Exact.atan2(w[1] - u[1], w[0] - u[0]) + r.range(-0.12, 0.12), kind = i === front ? 'gate' : i === deep && centre !== 'vault' ? 'vault' : kinds[i % 6];
     const W = kind === 'vault' ? r.range(230, 260) : size * (kind === 'big' ? r.range(270, 320) : kind === 'gate' ? r.range(260, 300) : r.range(290, 350)), h = kind === 'vault' ? r.range(215, 245) : kind === 'big' ? r.range(215, 250) : kind === 'gate' ? r.range(230, 260) : r.range(355, 400);
-    return { c, dir, kind, w: W, h, i, out: Math.cos(dir + Math.PI / 2 - Math.atan2(c[1], c[0])) > 0 ? 1 : -1 };
+    return { c, dir, kind, w: W, h, i, out: Exact.cos(dir + Math.PI / 2 - Exact.atan2(c[1], c[0])) > 0 ? 1 : -1 };
   });
   const ring = new Path(items.flatMap((o) => [-1, 1].map((k) => polar(o.c, k * (o.w / 2 + 40), o.dir))), { closed: true, bend: 130 });
   const shape = (o) => { const b = block(...o.c, o.w, o.h, o.dir); if (o.kind !== 'saw') return o.kind === 'gate' ? soften(b, 26) : b; const l = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.36], [0.04, 0.52], [0, 0.38], [-0.5, 0.54]], q = l.map(([x, y]) => polar(polar(o.c, x * o.w, o.dir), y * o.h * o.out, o.dir + Math.PI / 2)); return o.out > 0 ? q : q.reverse(); };
@@ -119,7 +120,7 @@ function sheds(p) {
   extra.forEach((loop) => p.room(loop));
   items.forEach((o) => {
     const loop = shape(o), a = o.dir;
-    if (o.kind === 'gate') { p.front = p.room(loop, LOBBY); p.door = polar(o.c, o.h / 2, Math.atan2(o.c[1], o.c[0])); return; }
+    if (o.kind === 'gate') { p.front = p.room(loop, LOBBY); p.door = polar(o.c, o.h / 2, Exact.atan2(o.c[1], o.c[0])); return; }
     if (o.kind === 'vault') { p.vault = p.room(loop, VAULT); return; }
     if (o.kind === 'big') { p.room(loop, { use: r.pick(['mill', 'workshop', 'coils']) }); return; }
     // the gallery runs straight through; rooms on both sides of it

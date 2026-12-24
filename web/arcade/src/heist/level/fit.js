@@ -3,6 +3,7 @@
 // places for it: square to the wall, clear of the doors, and never leaving a gap
 // that looks passable but is not.
 import { ACTOR_RADIUS } from '../contract.js';
+import { Exact } from './exact.js';
 import { PROPS } from './catalog.js';
 import { TAU, clamp, wrapAngle } from './geom.js';
 import { WALL } from './walls.js';
@@ -13,14 +14,14 @@ const box = (kind, x, y, angle, o = {}) => {
   const k = PROPS[kind];
   if (!k) throw new Error(`no such prop: ${kind}`);
   const q = { kind, x, y, angle: wrapAngle(angle), w: o.w || k.w, h: o.h || k.h, solid: k.solid, tall: k.tall, hide: k.hide };
-  q.c = Math.cos(angle); q.s = Math.sin(angle);
+  q.c = Exact.cos(angle); q.s = Exact.sin(angle);
   return q;
 };
 export const local = (q, u, v) => [q.x + u * q.c - v * q.s, q.y + u * q.s + v * q.c];
 const inside = (q, x, y, pad = 0) => Math.abs((x - q.x) * q.c + (y - q.y) * q.s) <= q.w / 2 + pad && Math.abs((y - q.y) * q.c - (x - q.x) * q.s) <= q.h / 2 + pad;
 // Distance between two boxes; negative when they overlap.
 export function gapOf(p, q) {
-  const dx = q.x - p.x, dy = q.y - p.y, far = Math.hypot(dx, dy) - (Math.hypot(p.w, p.h) + Math.hypot(q.w, q.h)) / 2;
+  const dx = q.x - p.x, dy = q.y - p.y, far = Exact.hypot(dx, dy) - (Exact.hypot(p.w, p.h) + Exact.hypot(q.w, q.h)) / 2;
   if (far > PASS) return far;
   const cc = Math.abs(p.c * q.c + p.s * q.s), ss = Math.abs(p.c * q.s - p.s * q.c), one = (a, b) => {
     const u = Math.abs(dx * a.c + dy * a.s) - a.w / 2 - (b.w * cc + b.h * ss) / 2, v = Math.abs(dy * a.c - dx * a.s) - a.h / 2 - (b.w * ss + b.h * cc) / 2;
@@ -31,7 +32,7 @@ export function gapOf(p, q) {
   let best = Infinity;
   for (const [a, b] of [[p, q], [q, p]]) for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     const [x, y] = local(b, (i * b.w) / 2, (j * b.h) / 2), u = Math.abs((x - a.x) * a.c + (y - a.y) * a.s) - a.w / 2, v = Math.abs((y - a.y) * a.c - (x - a.x) * a.s) - a.h / 2;
-    best = Math.min(best, Math.hypot(Math.max(u, 0), Math.max(v, 0)));
+    best = Math.min(best, Exact.hypot(Math.max(u, 0), Math.max(v, 0)));
   }
   return best;
 }
@@ -43,14 +44,14 @@ export class Fit {
     this.d = site.d; this.t = site.t; this.theme = site.theme; this.r = site.r.fork(`room${p.id}`);
     this.props = []; this.spots = []; this.solids = []; this.groups = [];
     this.keep = p.doors.concat(site.exits.filter((o) => o.a === p)).map((o) => {
-      const k = o.a === p ? 1 : -1, n = [o.n[0] * k, o.n[1] * k], deep = o.kind === 'open' ? 34 : 46, a = Math.atan2(n[1], n[0]) - Math.PI / 2;
+      const k = o.a === p ? 1 : -1, n = [o.n[0] * k, o.n[1] * k], deep = o.kind === 'open' ? 34 : 46, a = Exact.atan2(n[1], n[0]) - Math.PI / 2;
       o.inner ||= new Map(); o.inner.set(p, [o.at[0] + n[0] * (WALL + 14), o.at[1] + n[1] * (WALL + 14)]);
-      return { x: o.at[0] + n[0] * (WALL + deep / 2), y: o.at[1] + n[1] * (WALL + deep / 2), w: o.w + (o.kind === 'open' ? 8 : 20), h: deep, c: Math.cos(a), s: Math.sin(a), n, door: o };
+      return { x: o.at[0] + n[0] * (WALL + deep / 2), y: o.at[1] + n[1] * (WALL + deep / 2), w: o.w + (o.kind === 'open' ? 8 : 20), h: deep, c: Exact.cos(a), s: Exact.sin(a), n, door: o };
     });
     this.walls = stretches(p);
     let far = -1;
     for (const i of p.cells) if (this.field.wall[i] > far) { far = this.field.wall[i]; this.heart = this.field.at(i); }
-    this.big = far; this.area = p.cells.length * this.field.cell ** 2;
+    this.big = far; this.area = p.cells.length * this.field.cell * this.field.cell;
     const long = this.walls.slice().sort((a, b) => straight(b) - straight(a))[0];
     this.axis = long ? long.angle : 0;
   }
@@ -101,14 +102,14 @@ export class Fit {
   lean(wall, s, kind, o = {}) {
     const k = PROPS[kind], w = o.w || k.w, h = o.h || k.h, a = wall.at(s - w / 2), b = wall.at(s + w / 2);
     if (!wall.closed && (s - w / 2 < -0.01 || s + w / 2 > wall.length + 0.01)) return null;
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const l = Exact.hypot(b[0] - a[0], b[1] - a[1]);
     if (l < w * 0.93) return null;
     const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
     let push = 0, back = 0;
     for (const q of wall.between(s - w / 2, s + w / 2)) { const off = (q[0] - a[0]) * nx + (q[1] - a[1]) * ny; push = Math.max(push, off); back = Math.max(back, -off); }
     if (push > SHUT || back > SHUT) return null;
     const off = push + (o.off ?? 1) + h / 2;
-    return box(kind, (a[0] + b[0]) / 2 + nx * off, (a[1] + b[1]) / 2 + ny * off, Math.atan2(ny, nx) - Math.PI / 2, o);
+    return box(kind, (a[0] + b[0]) / 2 + nx * off, (a[1] + b[1]) / 2 + ny * off, Exact.atan2(ny, nx) - Math.PI / 2, o);
   }
   // Things that belong to a prop, given in its own frame: [kind, u, v, turn, spot].
   extras(q, list) { return list.map(([kind, u, v, turn = 0, spot]) => { const [x, y] = local(q, u, v), e = box(kind, x, y, q.angle + turn); e.spot = spot; return e; }); }
@@ -127,10 +128,10 @@ export class Fit {
           if (!q) continue;
           const edge = wall.closed ? 0 : Math.min(s, wall.length - s) / 40;
           let v = this.r() * 2 + (at === 'corner' ? -edge * 2 : at === 'middle' ? -Math.abs(s - wall.length / 2) / 30 : 0) + (on === 'any' && wall.day && q.tall ? -2 : 0);
-          if (at === 'deep') v += Math.min(...this.keep.map((o) => Math.hypot(o.x - q.x, o.y - q.y)), 500) / 60;
-          if (at === 'door') v -= Math.min(...this.keep.map((o) => Math.hypot(o.x - q.x, o.y - q.y)), 500) / 60;
+          if (at === 'deep') v += Math.min(...this.keep.map((o) => Exact.hypot(o.x - q.x, o.y - q.y)), 500) / 60;
+          if (at === 'door') v -= Math.min(...this.keep.map((o) => Exact.hypot(o.x - q.x, o.y - q.y)), 500) / 60;
           if (score) v += score(q, wall, s);
-          if (apart && done.length) { const g = Math.min(...done.map((o) => Math.hypot(o.x - q.x, o.y - q.y))); if (g < apart) continue; v += Math.min(g, 400) / 120; }
+          if (apart && done.length) { const g = Math.min(...done.map((o) => Exact.hypot(o.x - q.x, o.y - q.y))); if (g < apart) continue; v += Math.min(g, 400) / 120; }
           if (v <= bs || !this.free(q, { wall: true })) continue;
           const more = this.extras(q, extra);
           if (more.some((e) => !this.free(e, { wall: true, group: [q] }))) continue;
@@ -159,7 +160,8 @@ export class Fit {
         if (!ok && from !== null) { if (s - from > width(0)) open.push({ wall, a: from, b: Math.min(s, wall.length), l: s - from }); from = null; }
       }
     }
-    open.sort((p, q) => q.l + this.r() * 40 - p.l - this.r() * 40);
+    for (const o of open) o.k = o.l + this.r() * 40; // drawn first: how often a sort compares two things is the browser's business
+    open.sort((p, q) => q.k - p.k);
     for (const o of open.slice(pick)) {
       const list = [];
       let total = 0;
@@ -192,7 +194,7 @@ export class Fit {
   // ------------------------------------------------------------ in the open
   // A set piece: [[kind, u, v, turn, spot], ...] around a middle point.
   piece(items, x, y, angle) {
-    const c = Math.cos(angle), s = Math.sin(angle);
+    const c = Exact.cos(angle), s = Exact.sin(angle);
     return items.map(([kind, u, v, turn = 0, spot, o]) => { const q = box(kind, x + u * c - v * s, y + u * s + v * c, angle + turn, o); q.spot = spot; return q; });
   }
   fits(set, o) { const group = []; return set.every((q) => this.free(q, { ...o, group })); }
@@ -203,7 +205,7 @@ export class Fit {
     const w = PROPS[kind].w + 2;
     let left = w / 2, k = this.r.int(gate);
     for (let i = 1; i < line.length; i++) {
-      const [x0, y0] = line[i - 1], [x1, y1] = line[i], l = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0);
+      const [x0, y0] = line[i - 1], [x1, y1] = line[i], l = Exact.hypot(x1 - x0, y1 - y0), a = Exact.atan2(y1 - y0, x1 - x0);
       while (left <= l) { if (k++ % (gate + 1) < gate) { const q = box(kind, x0 + ((x1 - x0) * left) / l, y0 + ((y1 - y0) * left) / l, a); if (this.free(q, { group: this.solids.filter((o) => o.row) })) { q.row = true; this.add(q, null, this.groups.push([]) - 1); } } left += w; }
       left -= l;
     }
@@ -217,10 +219,10 @@ export class Fit {
         const at = i ? cells[this.r.int(cells.length)] : -1, [x, y] = i ? this.field.at(at) : this.heart;
         if (i && this.field.wall[at] < reach) continue;
         for (const a of angles) {
-          const near0 = Math.hypot(x - this.heart[0], y - this.heart[1]);
+          const near0 = Exact.hypot(x - this.heart[0], y - this.heart[1]);
           let v = this.r() * 1.5 + (near === 'heart' ? -near0 / 40 : near === 'wall' ? -this.field.clear(x, y) / 20 : 0);
           if (near === 'day') v -= this.toDay(x, y) / 40;
-          if (out.length) v += Math.min(260, ...out.map((o) => Math.hypot(o[0].x - x, o[0].y - y))) / 60;
+          if (out.length) v += Math.min(260, ...out.map((o) => Exact.hypot(o[0].x - x, o[0].y - y))) / 60;
           if (score) v += score(x, y, a);
           if (v <= bs) continue;
           const set = this.piece(items, x, y, this.axis + a);
@@ -235,7 +237,7 @@ export class Fit {
   // The same set piece again and again on a lattice with aisles, like real desks
   // and real shelves. Tries a few offsets and keeps the fullest.
   grid(items, du, dv, { angle = 0, n = 99, cross = 0, aisle, skew = 0, flip = false, least = 1 } = {}) {
-    const a = this.axis + angle, c = Math.cos(a), s = Math.sin(a), [hx, hy] = this.heart, R = Math.ceil(700 / Math.min(du, dv));
+    const a = this.axis + angle, c = Exact.cos(a), s = Exact.sin(a), [hx, hy] = this.heart, R = Math.ceil(700 / Math.min(du, dv));
     let best = [], span = [Infinity, -Infinity, Infinity, -Infinity];
     for (const i of this.p.cells) { const [x, y] = this.field.at(i), u = (x - hx) * c + (y - hy) * s, v = (y - hy) * c - (x - hx) * s; span = [Math.min(span[0], u), Math.max(span[1], u), Math.min(span[2], v), Math.max(span[3], v)]; }
     for (const [pu, pv] of [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5], [(span[0] + span[1]) / 2 / du, (span[2] + span[3]) / 2 / dv], [(span[0] + span[1]) / 2 / du + 0.5, (span[2] + span[3]) / 2 / dv + 0.5]]) {
@@ -254,12 +256,12 @@ export class Fit {
       if (got.length > best.length) best = got;
     }
     if (best.length < least) return [];
-    if (best.length > n) { best.sort((p, q) => Math.hypot(p[0].x - hx, p[0].y - hy) - Math.hypot(q[0].x - hx, q[0].y - hy)); best.length = n; }
+    if (best.length > n) { best.sort((p, q) => Exact.hypot(p[0].x - hx, p[0].y - hy) - Exact.hypot(q[0].x - hx, q[0].y - hy)); best.length = n; }
     for (const set of best) this.commit(set);
     return best;
   }
-  toDay(x, y) { let d = 400; for (const w of this.walls) if (w.day) for (const q of w.pts) d = Math.min(d, Math.hypot(q[0] - x, q[1] - y)); return d; }
-  toDoor(x, y) { return Math.min(500, ...this.keep.map((q) => Math.hypot(q.x - x, q.y - y))); }
+  toDay(x, y) { let d = 400; for (const w of this.walls) if (w.day) for (const q of w.pts) d = Math.min(d, Exact.hypot(q[0] - x, q[1] - y)); return d; }
+  toDoor(x, y) { return Math.min(500, ...this.keep.map((q) => Exact.hypot(q.x - x, q.y - y))); }
 
   // ------------------------------------------------------------- does it work?
   // Every door still reaches every other door and every spot, on foot.
@@ -285,10 +287,10 @@ export class Fit {
     for (const s of this.spots) {
       const i = state.near(s.x, s.y, 3);
       if (i < 0) continue;
-      const [x, y] = this.field.at(i), off = Math.hypot(x - s.x, y - s.y), sat = s.of && SEATS.has(s.of.kind) && !s.of.solid;
+      const [x, y] = this.field.at(i), off = Exact.hypot(x - s.x, y - s.y), sat = s.of && SEATS.has(s.of.kind) && !s.of.solid;
       if (off > 9 && (sat ? off > 17 : off > 26)) continue; // nobody could stand there
       if (off > 9 && !sat) { s.x = x; s.y = y; }
-      if (kept.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 16)) continue;
+      if (kept.some((o) => Exact.hypot(o.x - s.x, o.y - s.y) < 16)) continue;
       kept.push(s);
     }
     this.spots = kept; this.state = state;
@@ -301,9 +303,9 @@ const straight = (w) => (w.closed ? 0 : w.length / (1 + Math.abs(w.turn) * 2));
 class Stretch {
   constructor(pts, day, closed) {
     this.pts = pts; this.day = day; this.closed = closed; this.s = [0];
-    for (let i = 1; i < pts.length; i++) this.s.push(this.s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    for (let i = 1; i < pts.length; i++) this.s.push(this.s[i - 1] + Exact.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     this.length = this.s.at(-1);
-    const a = pts[0], b = pts.at(-1), dir = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]);
+    const a = pts[0], b = pts.at(-1), dir = (p, q) => Exact.atan2(q[1] - p[1], q[0] - p[0]);
     this.angle = closed ? 0 : dir(a, b); this.turn = closed ? TAU : wrapAngle(dir(pts.at(-2), b) - dir(a, pts[1]));
   }
   at(s) {
@@ -313,7 +315,7 @@ class Stretch {
     const a = this.pts[i], b = this.pts[i + 1], t = (x - this.s[i]) / (this.s[i + 1] - this.s[i] || 1);
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   }
-  normal(s) { const a = this.at(s - 5), b = this.at(s + 5), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, [x, y] = this.at(s); return [x, y, -(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }
+  normal(s) { const a = this.at(s - 5), b = this.at(s + 5), l = Exact.hypot(b[0] - a[0], b[1] - a[1]) || 1, [x, y] = this.at(s); return [x, y, -(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }
   between(s0, s1) {
     const out = [];
     for (let lap = this.closed ? -1 : 0; lap <= (this.closed ? 1 : 0); lap++) for (let i = 0; i < this.s.length; i++) { const s = this.s[i] + lap * this.length; if (s > s0 && s < s1) out.push(this.pts[i]); }
@@ -324,7 +326,7 @@ export function stretches(p) {
   const out = [];
   p.clear.forEach((loop, li) => {
     const n = loop.length, day = p.dayEdges[li], edge = [];
-    for (let i = 0; i < n; i++) { const a = loop[i], b = loop[(i + 1) % n]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.05) edge.push({ a, b, day: !!day[a[2]], dir: Math.atan2(b[1] - a[1], b[0] - a[0]) }); }
+    for (let i = 0; i < n; i++) { const a = loop[i], b = loop[(i + 1) % n]; if (Exact.hypot(b[0] - a[0], b[1] - a[1]) > 0.05) edge.push({ a, b, day: !!day[a[2]], dir: Exact.atan2(b[1] - a[1], b[0] - a[0]) }); }
     const m = edge.length, breaks = [];
     for (let i = 0; i < m; i++) { const e = edge[i], q = edge[(i + m - 1) % m]; if (Math.abs(wrapAngle(e.dir - q.dir)) > 0.5 || e.day !== q.day) breaks.push(i); }
     if (!breaks.length) { out.push(new Stretch([...edge.map((e) => e.a), edge[0].a], edge[0].day, true)); return; }

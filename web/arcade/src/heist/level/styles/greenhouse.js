@@ -1,5 +1,6 @@
 // Greenhouse: botanic garden. Domes, naves and petals of glass, with the warm
 // brick service rooms tucked in behind them.
+import { Exact } from '../exact.js';
 import { Path, block, ellipse, lerp, ngon, offset, polar, sector, soften, TAU } from '../geom.js';
 import { H, LOBBY, VAULT, beyond, heart, poly } from '../parts.js';
 import { perimeterRooms } from '../plan.js';
@@ -59,7 +60,7 @@ function biomes(p) {
 // Petals of glass round a ring, with a covered walk out along their tips.
 function petals(p) {
   const { r, t } = p, n = p.opt('petals', [7, 6, 8, 9]), inside = p.opt('heart', ['vault', 'court', 'vault']), walkway = p.opt('walk', ['half', 'full', 'none']), next = climates(p), a0 = r() * TAU, step = TAU / n;
-  const core = inside === 'vault' ? r.range(110, 130) : r.range(120, 150), ring = core + H, D = Math.max(ring + 95, r.range(112, 128) / Math.sin(step / 2)), wide = D * Math.sin(step / 2) * 1.04, tip = D + lerp(210, 270, t) * r.range(0.95, 1.1), front = 0, deep = Math.round(n / 2) - (r() < 0.5 ? 0 : 1);
+  const core = inside === 'vault' ? r.range(110, 130) : r.range(120, 150), ring = core + H, D = Math.max(ring + 95, r.range(112, 128) / Exact.sin(step / 2)), wide = D * Exact.sin(step / 2) * 1.04, tip = D + lerp(210, 270, t) * r.range(0.95, 1.1), front = 0, deep = Math.round(n / 2) - (r() < 0.5 ? 0 : 1);
   const sharp = r.range(0.2, 0.85), leaf = Array.from({ length: n }, (_, i) => { const a = a0 + i * step, k = i === front ? 1.08 : r.range(0.92, 1.1); return [a, soften([polar([0, 0], ring - 40, a - step * 0.4), polar(polar([0, 0], D * 0.92, a), wide * 1.06, a - Math.PI / 2), polar(polar([0, 0], D + (tip - D) * 0.55, a), wide * 0.86, a - Math.PI / 2), polar([0, 0], tip * k + 30, a), polar(polar([0, 0], D + (tip - D) * 0.55, a), wide * 0.86, a + Math.PI / 2), polar(polar([0, 0], D * 0.92, a), wide * 1.06, a + Math.PI / 2), polar([0, 0], ring - 40, a + step * 0.4)], [0, 160, 260, wide * sharp, 260, 160, 0])]; });
   p.outline(ellipse(0, 0, ring + 70), ...leaf.map((q) => q[1]));
   const reach = D + (tip - D) * r.range(0.8, 0.9), side = Math.max(1, Math.floor(n / 4)), from = walkway === 'full' ? a0 + step * 0.4 : a0 + step * (deep - side), to = walkway === 'full' ? a0 + TAU - step * 0.4 : a0 + step * (deep + side);
@@ -84,7 +85,7 @@ function walled(p) {
   p.outline(loop);
   const glassy = r.int(2), rooms = perimeterRooms(p, Path.ring(loop), o, r.range(200, 260), (_, i) => (i % 2 === glassy ? next() : {}));
   // some corners swell into a round pavilion
-  const swell = loop0.map((q, i) => [q, i]).filter(() => r() < 0.45).slice(0, 2).map(([q]) => ellipse(...polar(q, 90, Math.atan2(-q[1], -q[0])), r.range(120, 145)));
+  const swell = loop0.map((q, i) => [q, i]).filter(() => r() < 0.45).slice(0, 2).map(([q]) => ellipse(...polar(q, 90, Exact.atan2(-q[1], -q[0])), r.range(120, 145)));
   p.outline(...swell); swell.forEach((q) => p.room(q, { use: 'orchid', access: 0 }));
   const hall = p.hall(offset(loop, o), { access: 1, name: 'Cloister' }), inner = offset(loop, o + H), c = [r.range(-22, 22), r.range(-18, 18)], a = r.range(-0.4, 0.4), split = p.opt('gardens', [2, 3, 1]);
   const hedges = [0, 1].map((k) => offset(inner, 74 + k * 86)).filter((q) => q.length > 2), beds = [];
@@ -93,7 +94,7 @@ function walled(p) {
   const face = Math.PI + r.range(-0.3, 0.3), ring = new Path([...loop, loop[0]]);
   void ring;
   if (where === 'folly') {
-    const kind = p.opt('folly', ['round', 'eight', 'square']), fit = Math.min(...inner.map((q, i) => { const w = inner[(i + 1) % inner.length], l = Math.hypot(w[0] - q[0], w[1] - q[1]) || 1; return Math.abs((w[0] - q[0]) * (q[1] - c[1]) - (q[0] - c[0]) * (w[1] - q[1])) / l; })), vr = Math.min(r.range(104, 122), Math.max(96, fit - H - 70)), sh = (R) => (kind === 'round' ? ellipse(...c, R) : ngon(...c, R * (kind === 'eight' ? 1.04 : 1.22), kind === 'eight' ? 8 : 4, a));
+    const kind = p.opt('folly', ['round', 'eight', 'square']), fit = Math.min(...inner.map((q, i) => { const w = inner[(i + 1) % inner.length], l = Exact.hypot(w[0] - q[0], w[1] - q[1]) || 1; return Math.abs((w[0] - q[0]) * (q[1] - c[1]) - (q[0] - c[0]) * (w[1] - q[1])) / l; })), vr = Math.min(r.range(104, 122), Math.max(96, fit - H - 70)), sh = (R) => (kind === 'round' ? ellipse(...c, R) : ngon(...c, R * (kind === 'eight' ? 1.04 : 1.22), kind === 'eight' ? 8 : 4, a));
     p.hall(block(...polar(c, 1000, a), 2000, H, a), { access: 1 }).lane = true; // the covered way out to it
     p.paint(hall, ...[]); const lane = p.zones.at(-1).cell; p.zones.at(-1).mask = inner; p.paintIn(inner, lane, block(...polar(c, -1000, a), 2000, H, a));
     p.hall(sh(vr + H), { access: 2, name: 'Rotunda walk' }); p.vault = p.room(sh(vr), VAULT);
@@ -101,7 +102,7 @@ function walled(p) {
     p.vault = p.paintIn(loop, p.room(null, VAULT), block(S * 0.98, r.range(-60, 60), 330, 300, r.range(-0.1, 0.1))); p.paintIn(offset(loop, o), p.hall(null, { access: 2 }), beyond([S * 0.42, 0], 0)); p.paintIn(inner, beds[0], inner);
     for (let k = 1; k < split; k++) p.paintIn(inner, beds[k], beyond(c, a + (k * TAU) / split + 0.3)); p.paintIn(inner, p.hall(null, { access: 1 }), block(...c, 3000, H, a)); if (split > 1) p.paintIn(inner, p.room(null, { use: 'cafe', access: 0, name: 'Tea house' }), ellipse(...c, r.range(105, 125)));
   }
-  const reach = (() => { let best = 0; for (const q of loop) best = Math.max(best, q[0] * Math.cos(face) + q[1] * Math.sin(face)); return best; })();
+  const reach = (() => { let best = 0; for (const q of loop) best = Math.max(best, q[0] * Exact.cos(face) + q[1] * Exact.sin(face)); return best; })();
   p.front = p.paintIn(loop, p.room(null, LOBBY), block(...polar([0, 0], reach, face), 2 * o + 60, r.range(250, 300), face)); p.paintIn(offset(loop, o), hall, block(...polar([0, 0], reach - o - H / 2, face), H, 700, face)); p.door = polar([0, 0], reach, face);
   void rooms;
 }

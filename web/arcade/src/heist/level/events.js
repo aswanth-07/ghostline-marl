@@ -1,6 +1,7 @@
 // What is going on in the building tonight. An event is decided before the
 // furniture goes in, so it changes the rooms themselves: which are dark, which
 // are crowded, which have dust sheets to crawl under, which doors stand open.
+import { Exact } from './exact.js';
 import { clamp, perimeter } from './geom.js';
 import { chat } from './sets.js';
 
@@ -58,7 +59,7 @@ const PLOTS = {
     const total = plan.rooms.reduce((s, p) => s + p.area, 0), ok = (p) => p.role !== 'void' && p !== plan.front && p !== plan.vault && !['court', 'terrace', 'garden'].includes(p.use);
     const from = best(plan.rooms.filter((p) => ok(p) && room(p)), (p) => (['plant', 'server', 'chiller'].includes(p.use) ? 1.5 : 0) + r() * 3);
     if (!from) return null;
-    const near = plan.rooms.filter(ok).sort((p, q) => Math.hypot(p.hub[0] - from.hub[0], p.hub[1] - from.hub[1]) - Math.hypot(q.hub[0] - from.hub[0], q.hub[1] - from.hub[1])), list = [];
+    const near = plan.rooms.filter(ok).sort((p, q) => Exact.hypot(p.hub[0] - from.hub[0], p.hub[1] - from.hub[1]) - Exact.hypot(q.hub[0] - from.hub[0], q.hub[1] - from.hub[1])), list = [];
     let sum = 0;
     for (const p of near) { if (sum > total * 0.3 || sum + p.area > total * 0.5) break; list.push(p); sum += p.area; }
     if (list.length < 3) return null;
@@ -121,7 +122,7 @@ export const DRESS = {
       return;
     }
     const n = clamp(Math.round(f.area / 68 / 115), 3, 9), narrow = f.big < 34;
-    for (let i = 0; i < n; i++) f.wall(...(i % 3 === 0 ? ['cart', { h: 22 }] : i % 3 === 1 ? ['crate', narrow ? { w: 28, h: 22 } : {}] : ['drum', { w: 20, h: 20 }]).map((q, k) => (k ? { ...q, spot: i % 2 ? 'shelf' : null, score: (o) => Math.min(260, ...f.solids.map((b) => Math.hypot(b.x - o.x, b.y - o.y))) / 40 } : q)));
+    for (let i = 0; i < n; i++) f.wall(...(i % 3 === 0 ? ['cart', { h: 22 }] : i % 3 === 1 ? ['crate', narrow ? { w: 28, h: 22 } : {}] : ['drum', { w: 20, h: 20 }]).map((q, k) => (k ? { ...q, spot: i % 2 ? 'shelf' : null, score: (o) => Math.min(260, ...f.solids.map((b) => Exact.hypot(b.x - o.x, b.y - o.y))) / 40 } : q)));
   },
   deadline(f) { f.wall('side_table', { on: 'blank', spot: 'coffee' }); f.wall('whiteboard', { on: 'blank', spot: 'board' }); chat(f, 1); },
   fault(f) { f.wall('panel', { on: 'blank', spot: 'repair' }); f.wall('tool_chest', { spot: 'repair' }); },

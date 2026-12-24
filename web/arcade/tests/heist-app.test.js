@@ -1,6 +1,7 @@
 // The new game's flow, played through the same code the browser runs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Coach } from '../src/heist/shell/hud.js';
 import { memory, stubContext } from './heist-stub.js';
 import '../src/heist/shell/mind.js'; // here at once, where the page fetches it
 import { App } from '../src/heist/shell/app.js';
@@ -64,4 +65,15 @@ test('a watched run never touches your records, a played one does', () => {
 test('the same moves on the same building end the same way', () => {
   const play = () => { const { app, run } = make(SIZES.desktop, 77, 3); app.press('watch'); run(12); const s = app.run.sim; return [s.player.x, s.player.y, s.score, ...s.actors.map((a) => a.x)]; };
   assert.deepEqual(play(), play());
+});
+
+test('tips for quiet moments step aside while somebody has you, and come back', () => {
+  const kept = new Set(['move', 'sneak', 'hide', 'throw', 'map']), store = { seen: (id) => kept.has(id), remember: (id) => kept.add(id) }, coach = new Coach(store);
+  const guard = { x: 60, y: 0, mode: 'routine', attackReach: 80 }, run = { stats: { dist: 200 }, sim: { player: { x: 0, y: 0 }, actors: [guard], hides: [], stats: {}, tick: 0 } }, h = { dark: true, watched: false, tools: [] };
+  const go = (t) => { for (let i = 0; i < t * 10; i++) coach.update(0.1, run, h, {}); };
+  go(1); assert.equal(coach.now?.id, 'dark');
+  guard.mode = 'pursue'; go(0.1); assert.equal(coach.now, null); go(5); assert.equal(coach.now, null);
+  guard.attack = 'baton'; guard.attackIn = 0.3; go(0.1); assert.equal(coach.now?.id, 'dash');
+  guard.attack = null; guard.mode = 'routine'; h.watched = true; go(12); assert.equal(coach.now, null);
+  h.watched = false; go(2); assert.equal(coach.now?.id, 'dark');
 });

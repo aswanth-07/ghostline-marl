@@ -1,14 +1,15 @@
 // Who goes where. Every blank room gets a use that fits its size, its windows
 // and how deep it lies, with neighbours that belong together: the kitchen by
 // the canteen, the plant room by the servers.
+import { Exact } from './exact.js';
 import { ROOMS } from './catalog.js';
 import { dist } from './geom.js';
 
 const FIT = (p, use) => {
   const k = ROOMS[use], a = p.area;
   let s = 0;
-  if (a < k.area[0]) s -= 5 * Math.log(k.area[0] / a) + 0.4;
-  if (a > k.area[1]) s -= 4 * Math.log(a / k.area[1]) + 0.4;
+  if (a < k.area[0]) s -= 5 * Exact.log(k.area[0] / a) + 0.4;
+  if (a > k.area[1]) s -= 4 * Exact.log(a / k.area[1]) + 0.4;
   s -= [0, 1.6, 4.5][Math.abs(k.access - p.level)];
   s += k.day * (p.day > 60 ? 0.6 : -0.9);
   return s;
@@ -61,7 +62,7 @@ export function programme(plan, list) {
     for (const [use, weight] of Object.entries(list.fill)) {
       const k = ROOMS[use], n = count[use] || 0;
       if (k.limit && n >= k.limit) continue;
-      const s = FIT(p, use) + Math.log(weight) - n * (k.repeat ? 0.35 : 1.3) + (k.near.some((q) => linked(p, q)) ? 1.2 : 0) - (linked(p, use) && !k.repeat ? 1 : 0) + r() * 1.5;
+      const s = FIT(p, use) + Exact.log(weight) - n * (k.repeat ? 0.35 : 1.3) + (k.near.some((q) => linked(p, q)) ? 1.2 : 0) - (linked(p, use) && !k.repeat ? 1 : 0) + r() * 1.5;
       if (s > ts) { ts = s; top = use; }
     }
     give(p, top);

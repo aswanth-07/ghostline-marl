@@ -41,19 +41,20 @@ export class News {
   }
 }
 
-// First-time teaching: one line, when it is useful, gone once done.
+// First-time teaching: one line, when it is useful, gone once done. The calm ones step aside while somebody has you, and come back another time.
 const LESSONS = [
   { id: 'move', when: () => true, done: (c) => c.dist > 90, say: [{ key: 'move' }, ' to move'] },
   { id: 'use', when: (c) => c.h.prompt && ['key', 'loot'].includes(c.h.prompt.kind), done: (c) => c.h.hold > 0.3, say: ['Hold ', { key: 'interact' }, ' to take things'] },
-  { id: 'sneak', when: (c) => c.near < 230, done: (c) => c.sneaked > 0.8, say: ['Hold ', { key: 'sneak' }, ' to sneak past. Steps carry.'] },
+  { id: 'sneak', calm: true, when: (c) => c.near < 230, done: (c) => c.sneaked > 0.8, say: ['Hold ', { key: 'sneak' }, ' to sneak past. Steps carry.'] },
   { id: 'hide', when: (c) => c.hide && c.near < 320, done: (c) => c.h.hidden, say: ['Green outline means you can hide there'] },
   { id: 'sleep', when: (c) => c.h.prompt?.kind === 'takedown', done: (c) => c.patched, say: ['Unseen and right behind them: ', { key: 'interact' }, ' puts them to sleep'] },
-  { id: 'dark', when: (c) => c.h.dark && c.near < 300, done: () => false, say: ['It is dark here. They see you much later.'] },
-  { id: 'crowd', when: (c) => c.h.crowd, done: () => false, say: ['Walk calmly among the staff and you blend in'] },
-  { id: 'throw', when: (c) => c.near < 260 && c.h.tools.some((t) => t.count > 0), done: (c) => c.threw, say: [{ key: 'tool' }, ' throws a coin. People go and look.'] },
+  { id: 'dark', calm: true, when: (c) => c.h.dark && c.near < 300, done: () => false, say: ['It is dark here. They see you much later.'] },
+  { id: 'crowd', calm: true, when: (c) => c.h.crowd, done: () => false, say: ['Walk calmly among the staff and you blend in'] },
+  { id: 'throw', calm: true, when: (c) => c.near < 260 && c.h.tools.some((t) => t.count > 0), done: (c) => c.threw, say: [{ key: 'tool' }, ' throws a coin. People go and look.'] },
   { id: 'dash', when: (c) => c.swing, done: (c) => c.dashed, say: [{ key: 'dash' }, ' just before it lands and you slip right through'] },
-  { id: 'map', when: (c) => c.dist > 700, done: (c) => c.mapped, say: [{ key: 'map' }, ' for the floor plan'] },
+  { id: 'map', calm: true, when: (c) => c.dist > 700, done: (c) => c.mapped, say: [{ key: 'map' }, ' for the floor plan'] },
 ];
+const HUNTING = new Set(['pursue', 'strike', 'chase']);
 export class Coach {
   constructor(store) { this.store = store; this.reset(); }
   reset() { this.now = null; this.t = 0; this.rest = 0.6; this.c = { patched: false, sneaked: 0, threw: false, dashed: false, mapped: false }; }
@@ -62,6 +63,8 @@ export class Coach {
     c.h = h; c.dist = run.stats.dist; if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true;
     c.near = Infinity; c.swing = sim.actors.some((a) => a.attack && a.attackIn > 0 && Math.hypot(a.x - p.x, a.y - p.y) < a.attackReach); for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true;
     c.hide = run.sim.hides.some((q) => !(q.blown > run.sim.tick) && Math.hypot(q.x - p.x, q.y - p.y) < 110);
+    c.busy = c.swing || h.watched || sim.actors.some((a) => !a.down && !a.gone && HUNTING.has(a.mode));
+    if (c.busy && this.now?.calm) { if (this.now.done(c) || this.t > 4) this.store.remember(this.now.id); this.now = null; this.rest = 1.4; }
     if (c.swing && this.now?.id !== 'dash' && !this.store.seen('dash')) { this.now = LESSONS.find((l) => l.id === 'dash'); this.t = 0; } // this one cannot wait
     if (this.now) {
       this.t += dt;
@@ -69,7 +72,7 @@ export class Coach {
       return;
     }
     if ((this.rest -= dt) > 0) return;
-    for (const l of LESSONS) if (!this.store.seen(l.id)) { if (l.done(c)) this.store.remember(l.id); else if (l.when(c)) { this.now = l; this.t = 0; return; } }
+    for (const l of LESSONS) if (!this.store.seen(l.id)) { if (l.done(c)) this.store.remember(l.id); else if (!(c.busy && l.calm) && l.when(c)) { this.now = l; this.t = 0; return; } }
   }
   draw(ui, y) {
     if (!this.now) return;
