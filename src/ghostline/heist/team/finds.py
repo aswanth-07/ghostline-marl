@@ -59,7 +59,7 @@ def play(net: Runner | str, setups: list[dict[str, Any]], wipe: float | str | No
         state = [[None] * w.n for w in crew]
         for w, st in zip(crew, state):
             for env in np.flatnonzero(w.status & bridge.BEGUN):
-                st[env] = {"night": w.queue.pop(0), "t": 0, "legs": 0.0, "marks": {}, "gate": None}
+                st[env] = {"night": w.queue.pop(0), "t": 0, "legs": 0.0, "marks": {}, "gate": None, "pads": []}
         while any(s is not None for st in state for s in st):
             for w, p, st in zip(crew, players, state):
                 if all(s is None for s in st):
@@ -89,7 +89,11 @@ def play(net: Runner | str, setups: list[dict[str, Any]], wipe: float | str | No
                                 new[env] = True
                     noise = None if not loose else -loose * torch.log(-torch.log(torch.rand(w.n, p.mask, generator=gen).clamp(1e-9, 1 - 1e-7)))
                     pads, _ = p.step(torch.from_numpy(w.obs), torch.from_numpy(w.mask).bool(), torch.from_numpy(new), noise)
-                    w.send_step(pads.numpy().astype(np.uint8), np.zeros(w.n, np.uint8))
+                    pads = pads.numpy().astype(np.uint8)
+                    for s, (move, pace, act) in zip(st, pads.tolist()):
+                        if s is not None:
+                            s["pads"].append(move + 9 * pace + 27 * act)
+                    w.send_step(pads, np.zeros(w.n, np.uint8))
                 else:
                     w.send_step(np.zeros((w.n, 3), np.uint8), np.zeros(w.n, np.uint8))
                 w.receive()
@@ -99,7 +103,7 @@ def play(net: Runner | str, setups: list[dict[str, Any]], wipe: float | str | No
                 for e in w.ends:
                     s = st[e["env"]]
                     legs = e["life"]["walked"]
-                    row = {"id": s["night"]["id"], "outcome": e["outcome"], "seconds": e["seconds"], "goals": e["goals"] / max(1, e["goals_total"]), "searched": e["life"]["searched"], "walked": legs, "stillest": e["life"]["stillest"]}
+                    row = {"id": s["night"]["id"], "outcome": e["outcome"], "seconds": e["seconds"], "goals": e["goals"] / max(1, e["goals_total"]), "searched": e["life"]["searched"], "walked": legs, "stillest": e["life"]["stillest"], "night": s["night"], "pads": s["pads"]}
                     m = s["marks"]
                     if "key" in m and m["key"][0] > 0:
                         # how many times the shortest walk it took from the last key to the vault
@@ -111,7 +115,7 @@ def play(net: Runner | str, setups: list[dict[str, Any]], wipe: float | str | No
                     out.append(row)
                     st[e["env"]] = None
                 for env in np.flatnonzero(w.status & bridge.BEGUN):
-                    st[env] = {"night": w.queue.pop(0), "t": 0, "legs": 0.0, "marks": {}, "gate": None}
+                    st[env] = {"night": w.queue.pop(0), "t": 0, "legs": 0.0, "marks": {}, "gate": None, "pads": []}
     finally:
         for w in crew:
             w.close()

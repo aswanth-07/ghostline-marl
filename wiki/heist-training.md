@@ -137,6 +137,8 @@ a fixed number of decisions; how far it gets above the best known opponent is ho
 ```
 python scripts/heist_team_school.py --out runs/school --minutes 60 --tutor explorer --watch 3e6 --tutor-for 5e6 --led 0.25   # the runner learns to find its way
 python scripts/heist_team_finds.py runs/school/state.pt --rungs 3.0       # how well, in buildings it never saw
+python scripts/heist_team_finds.py runs/school/state.pt --rungs 3.0 --players kept --loose 1 --nights 12 --out nights.json
+node web/arcade/src/heist/rl/team/film.mjs out.mp4 nights.json --night 3   # a film: the game beside what it has seen so far
 python scripts/heist_team_teach.py --out runs/taught.npz                  # the guards copy the hand-written rule
 python scripts/heist_team_train.py --pick both --runner-from runs/school/runner.npz --guards-from runs/taught.npz
 python scripts/heist_team_score.py --help                                 # every runner against every team

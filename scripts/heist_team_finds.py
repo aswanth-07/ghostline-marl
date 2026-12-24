@@ -26,7 +26,7 @@ def main() -> None:
     parser.add_argument("--team", default="script")
     parser.add_argument("--players", nargs="+", default=["kept", "wiped at last key", "wiped at vault", "wiped every 20 s", "explorer"])
     parser.add_argument("--loose", type=float, default=0.0, help="0 presses the likeliest buttons, 1 draws them by chance as in training")
-    parser.add_argument("--out")
+    parser.add_argument("--out", help="every night with its buttons, also for web/arcade/src/heist/rl/team/film.mjs")
     args = parser.parse_args()
     one = bridge.workers(1, 1)
     schema = one[0].schema
