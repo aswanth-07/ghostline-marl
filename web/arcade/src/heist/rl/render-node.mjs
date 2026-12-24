@@ -7,7 +7,7 @@ import { OBS_SIZE } from './observe.js';
 
 export function canvasKit() {
   const require = createRequire(import.meta.url);
-  for (const p of ['@napi-rs/canvas', ...(process.env.NODE_PATH || '').split(':').filter(Boolean).map((d) => join(d, '@napi-rs/canvas')), join(process.cwd(), 'node_modules/@napi-rs/canvas'), '/opt/node-tools/node_modules/@napi-rs/canvas']) { try { return require(p); } catch { /* next place */ } }
+  for (const p of ['@napi-rs/canvas', ...(process.env.GHOSTLINE_CANVAS ? [join(process.env.GHOSTLINE_CANVAS, '@napi-rs/canvas')] : []), ...(process.env.NODE_PATH || '').split(':').filter(Boolean).map((d) => join(d, '@napi-rs/canvas')), join(process.cwd(), 'node_modules/@napi-rs/canvas')]) { try { return require(p); } catch { /* next place */ } }
   throw new Error('drawing in Node needs @napi-rs/canvas: npm i @napi-rs/canvas');
 }
 const kept = new WeakMap();

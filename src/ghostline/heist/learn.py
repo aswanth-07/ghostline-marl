@@ -22,7 +22,7 @@ import numpy as np
 
 from ghostline.heist.bridge import HeistBatch
 from ghostline.heist.curriculum import LadderCurriculum
-from ghostline.heist.net import Adam, Policy
+from ghostline.heist.net import Adam, Policy, habits
 
 _SIDE = ThreadPoolExecutor(1, thread_name_prefix="critic")
 
@@ -56,6 +56,7 @@ class Config:
     start: float = 0.0
     top: float = 9.0
     promote: float = 0.75  # share of wins near the frontier that moves it up
+    habits: bool = False  # see net.habits: no camping in a locker, no pushing at a wall
     keep_every: int = 0  # also keep the agent every so many decisions, for a learning curve
     resume: str | None = None
     game: str = "heist"
@@ -78,6 +79,8 @@ def train(config: Config, report: Callable[[dict[str, Any]], None] | None = None
             rng = np.random.default_rng([c.seed, steps])
         else:
             policy = Policy(batch.obs_size, batch.action_sizes, c.hidden, c.seed)
+        if c.habits:
+            policy.habits = habits(batch.fields)
         if out:
             out.mkdir(parents=True, exist_ok=True)
             (out / "config.json").write_text(json.dumps(asdict(c), indent=1))

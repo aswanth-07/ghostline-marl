@@ -4,7 +4,7 @@
 //   who only walks away get caught?
 //   Nights: whole nights with someone who plays like a person. What is tried and
 //   what lands for each minute of being hunted?
-//   node dev/threat.mjs [--d 1,2,3,4,5,6] [--n 60] [--nights 24] [--who person] [--src ../src/heist] [--jobs 4]
+//   node web/arcade/dev/threat.mjs [--d 1,2,3,4,5,6] [--n 60] [--nights 24] [--who person] [--src ../src/heist] [--jobs 4]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 const opt = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
 if (isMainThread) {

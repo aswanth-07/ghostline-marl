@@ -11,17 +11,19 @@ All notable changes to this project are documented here. The format follows
 - Guards with minds of their own in the heist: each guard on alert can be asked what to
   do next, choosing between thirty-two orders from only what they have seen, heard and
   been told. No team has been trained yet; the scripted game is unchanged.
-- A new browser game, the heist: buildings with curved wings and courtyards in six
-  styles, special nights, people with routines of their own, new pixel art, light and
-  weather, sound and music made at run time, and one difficulty slider from 1.0 to 6.0.
-- Gamepad support, sneaking, tools, a floor plan, shared links to one building, and a
-  watch mode that follows anyone and lets you take over.
-- A training environment on the same rules, in `web/arcade/src/heist/rl`.
+- The heist, a new browser game in development beside the released one: seeded
+  buildings in six styles, nights with an event, people with routines, a
+  difficulty slider from 1 to 6, new pixel art, computed sound and music, and a
+  watch mode that opens with a trained agent.
+- Gamepad support, sneaking, tools, a floor plan and shared links to one building
+  in the heist.
+- `ghostline.heist`, a training environment that runs the same JavaScript rules
+  in Node, with a NumPy learner and scripts to train, score and benchmark.
 
 ### Changed
 
-- The site opens the heist. The earlier studio, with the released policy and the
-  benchmark missions, moved to `classic.html`; its links still work.
+- The browser build opens the heist at `/`. The studio moves to `classic.html`, and
+  links made for it still work.
 - Put the game, mission objectives, controls, and six named levels first in the
   README and browser onboarding; refresh the animated gameplay preview.
 - Add `--level`, `--levels`, `--episodes-per-level`, and

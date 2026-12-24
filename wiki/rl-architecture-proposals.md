@@ -7,8 +7,8 @@ status: current
 # RL architecture decision record
 
 This page preserves the outcome of the earlier proposal pass. The detailed
-current contracts are in [implementation.md](implementation.md) and the
-training protocol is in [training.md](training.md).
+contracts and the training protocol are in
+[multi-agent-v2.md](multi-agent-v2.md).
 
 ## Version resolution
 

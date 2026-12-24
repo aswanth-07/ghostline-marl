@@ -3,7 +3,7 @@
 // Pure, deterministic, DOM-free. The map generator, the simulation, the
 // renderer, the audio and the training environment all build against this file
 // and nothing else of each other's. Additions are fine; a change to a name or a
-// meaning goes through the coordinator, because five people read it.
+// meaning needs a look at every part that reads it, because five do.
 //
 // Units: 1 world unit = 1 art pixel. Characters stand about 40 units tall and
 // collide as circles of radius ACTOR_RADIUS. +x right, +y down, angles in

@@ -32,13 +32,11 @@ People in these buildings have an evening of their own: rounds, coffee, gossip, 
 
 | | Status |
 |---|---|
-| Trained runner against scripted guards | Measured on 120 buildings it never trained on, at each difficulty: gets away in 94%, 87%, 57% and 34% of nights at 2, 3, 4 and 5 |
+| Trained runner against scripted guards | Measured on 50 buildings it never trained on, at each difficulty: gets away in 98%, 90%, 62% and 38% of nights at 2, 3, 4 and 5 |
 | Guards choosing by a simple hand-written rule | A first look only, 60 nights at difficulty 3: a scripted runner gets away in 28% of nights instead of 68%. Many of those nights end with the clock, so this team guards well but is not yet fun to play against |
 | Trained guard team | **Not trained yet. No result.** |
 | Runner and guards trained against each other | **Not started.** |
 | How hard or how much fun it is for people | Not studied |
-
-The trained runner can sit in one hiding place for minutes; a fix is on its way.
 
 ## Train an agent
 
@@ -56,7 +54,7 @@ The rules live once, in JavaScript. Python starts Node processes that step many 
 |---|---|---|
 | **The heist** | The game above | [`web/arcade/src/heist`](web/arcade/src/heist), [guide](wiki/heist.md) |
 | **Levels** | The first Ghostline: six levels, a Python game and `GhostlineEnv-v1`. Its released policy escaped 89.6% of 500 held-out missions on level 6 | `ghostline play`, [results and evidence](https://github.com/aswanth-07/ghostline#policy-results) |
-| **Multi-agent v2** | The earlier multi-agent study on tiles: a runner with tools against up to five learned operatives, co-trained against frozen opponents. **No policy from it was ever accepted, and its final-test slices are unopened** | `ghostline co-train-v2`, [plan](wiki/co-training-plan.md) |
+| **Multi-agent v2** | The earlier multi-agent study on tiles: a runner with tools against up to five learned operatives, co-trained against frozen opponents. **No policy from it was ever accepted, and its final-test slices are unopened** | `ghostline co-train-v2`, [notes](wiki/multi-agent-v2.md) |
 
 The lessons of the tile study carry over: opponents stay frozen while the other side learns, only checkpoints that win on held-out seeds join the pool, and a training-only critic never reaches a guard in play.
 

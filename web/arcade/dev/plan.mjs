@@ -1,9 +1,10 @@
 // Draws levels as clean architectural plans. Not shipped with the game.
-// node plan.mjs out.png 'seed:difficulty:theme,...' [cols] [cell width] [labels 0|1]
+// node web/arcade/dev/plan.mjs out.png 'seed:difficulty:theme,...' [cols] [cell width] [labels 0|1]
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
-const { createCanvas, GlobalFonts } = createRequire('/opt/node-tools/')('@napi-rs/canvas');
-const base = process.env.HEIST || '/root/ghostline/web/arcade/src/heist/';
+import { join } from 'node:path';
+const { createCanvas, GlobalFonts } = createRequire(`${process.env.GHOSTLINE_CANVAS || join(process.cwd(), 'node_modules')}/`)('@napi-rs/canvas');
+const base = new URL('../src/heist/', import.meta.url);
 const { generateLevel } = await import(base + 'level/index.js');
 const FLOOR = { terrazzo: '#efece4', marble: '#f3efe6', carpet: '#d9e0e8', planks: '#e6d3b4', parquet: '#ddc6a2', checker: '#e9ece6', tile: '#dfeceb', concrete: '#dcdad5', rubber: '#d3d6de', grate: '#ccd2da', brass: '#ecd9a0', steel: '#d5dbe2', paving: '#dfe3d3', grass: '#cfe0b8', soil: '#d8c7ab', ice: '#dcecf4', sand: '#ecdfbd', deck: '#dccbb0', neon: '#dccfe6', stage: '#cdb79a', brick: '#e2c9ba', plate: '#cfd2d6', glass: '#e0eef0', moss: '#c9d8ae', snow: '#eaf2f6', dark: '#cfd0da', hazard: '#e3d9b8' };
 const FILL = { green: ['plant', 'planter', 'hedge', 'tree', 'palm', 'cactus', 'thicket', 'grow_bed', 'trellis', 'hive', 'fern'], soft: ['sofa', 'armchair', 'chair', 'stool', 'bench', 'booth', 'seats', 'bed', 'bunk', 'piano'], wood: ['desk', 'lead_desk', 'reception', 'meeting_table', 'table', 'long_table', 'low_table', 'counter', 'island', 'bar', 'side_table', 'workbench', 'potting_bench', 'lab_bench', 'till', 'gate_desk', 'mirror_desk', 'pool_table', 'dj_booth', 'mixing_desk'], tech: ['rack', 'cooling', 'battery', 'console', 'monitor_wall', 'panel', 'generator', 'screen_wall', 'arcade', 'jukebox', 'speaker', 'cryo_tank', 'freezer', 'core_rack'], gold: ['pedestal', 'safe', 'deposit_boxes', 'statue', 'plinth', 'display'] };

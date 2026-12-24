@@ -149,18 +149,36 @@ Buildings come from seeds, and three sets never overlap: training from 1,000,000
 500,000. The score is the average success on the full game over eleven settings of the dial, 1.0 to 6.0 in halves,
 50 buildings each. Choose between runs on validation as often as you like. Look at test once.
 
-| Player | 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4 | 5 | 6 |
-|---|---|---|---|---|---|---|---|---|---|
-| walker: takes the route, ignores everyone | 27% | 15% | 10% | 5% | 2% | 1% | 0% | 0% | 0% |
-| careful: sneaks, waits, hides, dodges | 54% | 51% | 38% | 22% | 13% | 8% | 7% | 3% | 0% |
+| Player | 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4 | 4.5 | 5 | 5.5 | 6 | Score |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| the trained agent, as the page plays it | 100% | 100% | 98% | 94% | 90% | 80% | 62% | 44% | 38% | 16% | 18% | 67.3% |
+| `skilled`: the script that taught it | 100% | 100% | 94% | 80% | 64% | 60% | 34% | 28% | 20% | 10% | 8% | 54.4% |
+| `expert`: the game's own scripted player | 86% | 72% | 56% | 40% | 32% | 16% | 4% | 4% | 0% | 2% | 0% | 28.4% |
+| `careful`: sneaks, waits, hides, dodges | 62% | 44% | 42% | 36% | 16% | 14% | 12% | 2% | 4% | 2% | 0% | 21.3% |
+| `walker`: takes the route, ignores everyone | 18% | 24% | 6% | 6% | 4% | 0% | 0% | 0% | 0% | 0% | 0% | 5.3% |
 
-A hundred validation buildings a point, on the guards of 23 December.
+The test set, scored on 24 December with the rules and buildings of that day. With 50 nights a point, one cell can be off by 14
+either way and the score by 4. Change the rules and every row has to be scored again.
 
-## What the first agent learned
+A policy draws its moves at random by its own odds unless you ask for `--greedy`, which always takes the likeliest. The page
+is greedy, so its agent is scored that way (drawn at random it scores 62.4%). Python and the page agree night for night: 240
+validation nights with the file the page loads ended the same way in the same second in both.
 
-Seven and a half minutes of `heist_train.py` on four cores (3.0 million decisions) win 81% at difficulty 2, 66% at 3, 32% at 4,
-8% at 5 and 4% at 6 on 80 validation buildings each. The careful scripted player wins 94, 56, 39, 9 and 1%. It learned from
-nothing, by the ladder alone. The final agent and its learning curve follow with the final rules.
+## What the trained agent learned
+
+It practised for 2 hours and 14 minutes on four cores, 21.1 million decisions, counted from nothing. Its wins on 60 validation
+nights a setting along the way, with moves drawn at random as in practice:
+
+| After | Decisions | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| 11 minutes of lessons | 1.9 million | 93% | 58% | 30% | 13% |
+| 28 minutes, lessons over | 5.8 million | 98% | 68% | 32% | 20% |
+| 43 minutes, alone since | 9.1 million | 92% | 77% | 35% | 23% |
+| 84 minutes | 15.3 million | 93% | 77% | 47% | 23% |
+| 134 minutes, the agent on the page | 21.1 million | 97% | 92% | 48% | 30% |
+
+The practice took it past its teacher: 90 to 64% at 3 and 62 to 34% at 4 on the test set, while it is seen for 34 seconds a night
+at 3 against the teacher's 63. Above 5 it still loses more than four nights in five.
 
 ## Learning from a player first
 
@@ -191,14 +209,33 @@ What made the practice work, after three tries that barely beat the lessons or f
 `--teacher` picks who teaches:
 
 * `skilled` (default) decides from the 752 numbers alone and keeps almost nothing in mind, so what it does can be learned.
-  It wins 99, 94, 70, 29 and 18% of nights at difficulty 1 to 5, and it is the player that watch mode shows. The habit that
-  matters most: it never dashes to run away, because the dash that saves a heart is the one kept for the blow. That took it
-  from 24 to 49% at 3.
-* `expert` is the game's own scripted player, told only about people the agent has seen or heard, with 99, 89, 56, 28 and 14%
-  at 1 to 5. It follows a route it worked out earlier and keeps to itself, so an agent without that plan can copy only 36%
+  The habit that matters most: it never dashes to run away, because the dash that saves a heart is the one kept for the
+  blow. That took it from 24 to 49% at 3, on the rules of that day.
+* `expert` is the game's own scripted player, told only about people the agent has seen or heard. It follows a route it worked out earlier and keeps to itself, so an agent without that plan can copy only 36%
   of its moves when hunted, against 76% of the skilled one's. Use it to study agents with memory.
 
 `HeistBatch(..., teacher="skilled")` gives the same advice, `games.advice`, to a learner of your own.
+
+## Habits: three nudges for a network without a memory
+
+An agent that always takes its likeliest move can get stuck. In a locker with nobody near, nothing it sees changes, so if
+"stay" is the likeliest move now it is the likeliest a second later too. The trained agent once hid for 504 seconds. On 480
+validation nights it sat somewhere for more than a minute on 54 of them and lost 19 to the clock.
+
+So its file carries three small rules that push its odds before it chooses. They read only the 752 numbers:
+
+* **Out of hiding:** after 6 seconds in one place the wish to leave grows by 0.5 a second. The agent still decides: with
+  somebody at the door it stays.
+* **Not straight back in:** going back into the place it has just left loses up to 4.
+* **Not into a wall:** while it stands still, a step into a bare wall right beside it loses 4.
+
+On the same 480 nights the longest stay is now 39 seconds and 7 nights end by the clock. It wins 76% of them against 70% before, but
+on the test set 67.3% against 69.1%, so count its strength as unchanged. Once in the 480 nights it still stood in one spot for 166
+seconds, outside a locker.
+
+`policy.habits = habits(games.fields)` switches them on for any policy, `--habits` does it in `heist_train.py` so that the agent
+practises with them, and `policy.save` and `policy.export` write them into the file. A longer memory or a clock for standing still
+in the observation would be the deeper cure.
 
 ## Speed
 
@@ -206,13 +243,13 @@ Four cores, random actions, everything included: rules, observation, reward, new
 
 | Difficulty | One game | 32 games, one process | 128 games, four processes |
 |---|---|---|---|
-| lesson 0.5 | 1,924 | 4,904 | 5,772 |
-| 1 | 3,499 | 6,047 | 6,951 |
-| 3 | 2,383 | 4,331 | 5,883 |
-| 6 | 1,387 | 3,280 | 4,565 |
+| lesson 0.5 | 2,061 | 4,149 | 4,723 |
+| 1 | 1,556 | 2,662 | 4,202 |
+| 3.5 | 1,344 | 2,354 | 3,294 |
+| 6 | 1,256 | 2,161 | 2,995 |
 
-Decisions a second; one decision is six ticks of the game, a tenth of a second of play. At difficulty 3 a decision costs
-138 microseconds of rules, 89 of observation and 26 of reward and goals.
+Decisions a second; one decision is six ticks of the game, a tenth of a second of play. At difficulty 3.5 a decision costs
+202 microseconds of rules, 150 of observation and 27 of reward and goals.
 
 Drawing a new building takes about 0.15 s, as long as many hundred decisions. So by default 85% of episodes are another
 night in one of the last 40 buildings of similar difficulty: other people, other habits. `fresh=1.0` draws a new one every
@@ -232,11 +269,11 @@ a learner is busy with its update, which is how `heist_train.py` never waits.
   policy, and the policy as it was at each whole lesson.
 * `node web/arcade/src/heist/rl/clip.mjs out.mp4 --players a.json,careful --rung 6 --seed 100002 --look game` films players
   side by side. Players are scripted ones, exported policies or saved runs.
-* In the browser, `rl/pilot.js` lets any of them play the page's own game. `new Pilot("skilled")` is the script to
-  watch: it decides ten times a second from the same numbers as a trained agent. `new Pilot(file)` takes an exported policy
-  or a saved run. A check puts everyone a pilot has neither seen nor heard somewhere else and demands that it never moves
+* In the browser, `rl/pilot.js` lets any of them play the page's own game. Watch mode shows the trained agent, `new Pilot(BRAIN)`
+  with the file in `brain.js`. `new Pilot("skilled")` is the script that taught it, and `new Pilot(file)` takes any exported policy
+  or saved run. A check puts everyone a pilot has neither seen nor heard somewhere else and demands that it never moves
   differently.
-* An exported policy is JSON, one byte a weight, about half a megabyte for a network of 384 and 192. It picks the same action
+* An exported policy is JSON (or a module, if its name ends in `.js`), one byte a weight, about half a megabyte for a network of 384 and 192. It picks the same action
   as the Python one in more than 99 of 100 decisions.
 
 ## Files

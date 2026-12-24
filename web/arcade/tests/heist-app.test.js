@@ -56,6 +56,12 @@ test('the whole game can be steered with arrow keys and with a gamepad', () => {
   const g = make(), pad = (down, x = 0) => [{ connected: true, axes: [x, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, b) => ({ pressed: down.includes(b), value: 0 })) }];
   g.run(0.1, pad([])); g.run(0.02, pad([0])); assert.equal(g.app.screen, 'play'); const x = g.app.run.sim.player.x; g.run(0.05, pad([])); g.run(0.6, pad([], -1)); assert.ok(g.app.run.sim.player.x < x - 10); g.run(0.02, pad([9])); g.run(0.02, pad([])); assert.equal(g.app.screen, 'pause');
 });
+test('a person can throw every tool, by key and by thumb', () => {
+  for (const press of [(app) => { app.key('KeyQ', true); app.key('KeyQ', false); }, (app) => { app.input.touchStart(1, 0, 0, 'tool'); app.input.touchEnd(1); }]) {
+    const { app, run } = make(); run(0.1); app.press('play'); run(0.3); const have = app.run.sim.player.tools;
+    for (const [i, name] of ['coin', 'ringer', 'pulse'].entries()) { app.tool = i; const n = have[name]; assert.ok(n > 0); press(app); run(0.6); assert.equal(have[name], n - 1, `${name} never left the hand`); }
+  }
+});
 test('taking over from the agent hands you the run where it stands', () => {
   const { app, run } = make(); app.press('watch'); run(2); const p = app.run.sim.player, at = [p.x, p.y]; app.press('take'); run(0.02); assert.equal(app.watching, false); assert.ok(Math.hypot(p.x - at[0], p.y - at[1]) < 5); assert.ok(app.run.helped);
 });

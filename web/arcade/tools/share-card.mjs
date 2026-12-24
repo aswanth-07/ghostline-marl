@@ -3,8 +3,9 @@
 // Needs a canvas for Node, like film.mjs.
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 
-const { createCanvas } = createRequire(`${process.env.GHOSTLINE_CANVAS || '/opt/node-tools/node_modules'}/`)('@napi-rs/canvas');
+const { createCanvas } = createRequire(`${process.env.GHOSTLINE_CANVAS || join(process.cwd(), 'node_modules')}/`)('@napi-rs/canvas');
 globalThis.document = { createElement: () => createCanvas(1, 1) };
 await import('../src/heist/shell/mind.js');
 const { App } = await import('../src/heist/shell/app.js'), { Store } = await import('../src/heist/shell/store.js');

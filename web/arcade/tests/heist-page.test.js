@@ -42,7 +42,7 @@ test('the built page never sends a canvas a number that is not one', () => {
 });
 
 // With a real canvas for Node (GHOSTLINE_CANVAS, as for tools/film.mjs) look at the pixels.
-let make = null; try { make = createRequire(`${process.env.GHOSTLINE_CANVAS || '/opt/node-tools/node_modules'}/`)('@napi-rs/canvas').createCanvas; } catch { /* not on this machine */ }
+let make = null; try { make = createRequire(`${process.env.GHOSTLINE_CANVAS || join(process.cwd(), 'node_modules')}/`)('@napi-rs/canvas').createCanvas; } catch { /* not on this machine */ }
 test('the runner and the guards are drawn on the built page', { skip: make ? false : 'no canvas for Node here' }, () => {
   const W = 1280, H = 720, b = browser({ search: '?b=3.0-00005A', w: W, h: H, canvas: make }); script.runInContext(b.g); b.run(0.2); b.control('Play').fire('click'); b.run(0.2); b.settle(); b.run(1);
   const app = b.g.ghostline, r = app.renderer, ctx = b.ids.screen.getContext('2d'), sim = app.run.sim, p = sim.player, far = sim.objectives.find((o) => o.kind === 'vault');
