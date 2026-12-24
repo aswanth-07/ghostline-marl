@@ -15,6 +15,9 @@ All notable changes to this project are documented here. The format follows
 - One next thing to do in the heist, always: the nearest key, the vault or the way out,
   with a marked way there, and a word when the plan changes. For people only: an agent
   is not shown it.
+- Who is about in the heist, for people only: the marked way turns red where somebody is
+  looking, footsteps behind a wall get a badge, and a red figure stands where the guards
+  think you are once they have lost you.
 - Guards with minds of their own in the heist: each guard on alert can be asked what to
   do next, choosing between thirty-four orders from only what they have seen, heard and
   been told. No team has been trained yet, and on the page the guards still follow

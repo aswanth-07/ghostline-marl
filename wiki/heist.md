@@ -60,6 +60,7 @@ Weapons come from the building. With empty hands a strike is a shove: it floors 
 A few things worth knowing:
 
 - Light matters more than distance. In a dark room a guard can walk right past you.
+- The marked way turns red where somebody is looking, so wait or go round. A round badge with feet is somebody you hear through a wall. A red figure marked "Last seen" is where the guards think you are.
 - Sneaking while you work on a vault takes 1.7 times as long and is nearly silent. Once they know you are there it takes twice as long.
 - The vault has nerves. Working fast shakes it, and the dial over it climbs to red in 2.4 to 5.4 seconds, sooner at a higher difficulty. Then it calls for help. Quiet work lets it settle, so mix the two.
 - From behind you can pick a pocket: hold use for a coin or a phone, or for a guard's radio once you have no patch left to put them to sleep. Most guards then have to walk over and tell a colleague.

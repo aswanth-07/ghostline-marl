@@ -50,6 +50,9 @@ export class News {
 const LESSONS = [
   { id: 'move', when: () => true, done: (c) => c.dist > 90, say: [{ key: 'move' }, ' to move'] },
   { id: 'way', when: (c) => c.trail, done: (c) => c.h.keys > 0, say: ['Follow the marks on the floor to the next thing to do'] },
+  { id: 'red', when: (c) => c.red, done: () => false, say: ['Red marks: somebody is looking there. Wait, or go round.'] },
+  { id: 'feet', calm: true, when: (c) => c.feet, done: () => false, say: ['A sign with feet: you hear somebody through the wall'] },
+  { id: 'ghost', when: (c) => c.ghost, done: () => false, say: ['They think you are where the red ghost is. Keep away from it.'] },
   { id: 'use', when: (c) => c.h.prompt && ['key', 'loot'].includes(c.h.prompt.kind), done: (c) => c.h.hold > 0.3, say: ['Hold ', { key: 'interact' }, ' to take things'] },
   { id: 'sneak', calm: true, when: (c) => c.near < 230, done: (c) => c.sneaked > 0.8, say: ['Hold ', { key: 'sneak' }, ' to sneak past. Steps carry.'] },
   { id: 'hide', when: (c) => c.hide && c.near < 320, done: (c) => c.h.hidden, say: ['Green outline means you can hide there'] },
@@ -71,13 +74,13 @@ export class Coach {
   reset() { this.now = null; this.t = 0; this.rest = 0.6; this.c = { patched: false, sneaked: 0, threw: false, dashed: false, mapped: false, struck: false, smoked: false }; }
   update(dt, run, h, input) {
     const { sim } = run, p = sim.player, c = this.c;
-    c.h = h; c.dist = run.stats.dist; c.trail = this.store.get?.('trail'); if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true; if (input.strike) c.struck = true; if (input.tool === 'smoke' || input.tool === 'glue') c.smoked = true;
+    c.h = h; c.dist = run.stats.dist; c.trail = this.store.get?.('trail'); c.red = c.trail && run.guide?.red; c.feet = run.guide?.prints.length > 2; c.ghost = run.guide?.ghost; if (input.sneak && (input.moveX || input.moveY)) c.sneaked += dt; if (input.tool) c.threw = true; if (input.dash) c.dashed = true; if (input.strike) c.struck = true; if (input.tool === 'smoke' || input.tool === 'glue') c.smoked = true;
     c.open = sim.actors.some((a) => a.open > sim.tick + 12 && !(a.floor > sim.tick) && !a.down && Math.hypot(a.x - p.x, a.y - p.y) < 90);
     c.near = Infinity; c.swing = sim.actors.some((a) => a.attack && a.attackIn > 0 && Math.hypot(a.x - p.x, a.y - p.y) < a.attackReach); for (const a of sim.actors) if (!a.gone && !a.down) c.near = Math.min(c.near, Math.hypot(a.x - p.x, a.y - p.y)); if (sim.stats.takedowns) c.patched = true; c.load = (p.carrying ?? null) !== null; c.tucked = sim.stats.tucked > 0;
     c.hide = run.sim.hides.some((q) => !(q.blown > run.sim.tick) && Math.hypot(q.x - p.x, q.y - p.y) < 110);
     c.busy = c.swing || h.watched || sim.actors.some((a) => !a.down && !a.gone && HUNTING.has(a.mode));
     if (c.busy && this.now?.calm) { if (this.now.done(c) || this.t > 4) this.store.remember(this.now.id); this.now = null; this.rest = 1.4; }
-    if (c.swing && this.now?.id !== 'dash' && !this.store.seen('dash')) { this.now = LESSONS.find((l) => l.id === 'dash'); this.t = 0; } // this one cannot wait
+    const now = c.swing ? 'dash' : c.red ? 'red' : ''; if (now && this.now?.id !== now && !this.store.seen(now)) { this.now = LESSONS.find((l) => l.id === now); this.t = 0; } // these cannot wait
     if (this.now) {
       this.t += dt;
       if (this.now.done(c) || this.t > 9) { this.store.remember(this.now.id); this.now = null; this.rest = 1.4; }

@@ -41,3 +41,22 @@ test('it only watches: a night goes the same with it and without, and an agent h
   assert.equal(night(true), night(false));
   const bot = makeBot('average', 1), r = new Run({ seed: 11, difficulty: 3 }, { driver: { reset: (s) => bot.reset(s), act: (s) => bot.act(s), after() {} } }); for (let i = 0; i < 60; i++) r.tick(null); assert.equal(r.guide, null); r.takeOver(); r.tick({ moveX: 0, moveY: 0 }); assert.ok(r.guide.next, 'a person who takes over is shown the way');
 });
+test('marks somebody is looking at turn red, and those behind a wall are heard instead', () => {
+  const { sim, guide } = start(3, 3), p = sim.player, a = sim.actors.find((q) => q.kind === 'guard'), r = sim.world; for (const o of sim.actors) if (o !== a) o.gone = true; for (const c of sim.cameras) c.off = Infinity;
+  let spot = null; for (let i = 0; i < 24 && !spot; i++) { const x = p.x + Math.cos(i * 0.2618) * 70, y = p.y + Math.sin(i * 0.2618) * 70; if (r.clear(p.x, p.y, x, y, sim.shut)) spot = { x, y }; } assert.ok(spot, 'no room to stand');
+  const look = () => { sim.tick += 6 - (sim.tick % 6); guide.listen([]); }, mid = [(p.x + spot.x) / 2, (p.y + spot.y) / 2];
+  Object.assign(a, spot, { facing: Math.atan2(p.y - spot.y, p.x - spot.x), glance: 0, mode: 'post' }); look(); assert.ok(guide.watched(...mid)); assert.equal(guide.red, true);
+  a.facing += Math.PI; look(); assert.equal(guide.watched(...mid), false, 'behind their back'); assert.equal(guide.red, false); assert.equal(guide.prints.length, 0, 'in plain sight needs no footprints');
+  let wall = null; for (let i = 0; i < 48 && !wall; i++) for (const d of [120, 180, 240]) { const x = p.x + Math.cos(i * 0.131) * d, y = p.y + Math.sin(i * 0.131) * d; if (!r.clear(p.x, p.y, x, y, sim.shut)) wall = { x, y }; } Object.assign(a, wall);
+  look(); assert.equal(guide.watched(...mid), false, 'through a wall'); guide.listen([{ type: 'step', id: a.id }]); assert.equal(guide.prints.at(-1).id, a.id); const n = guide.prints.length; assert.ok(n > 0);
+  a.x += 4000; for (let i = 0; i < 40; i++) look(); assert.equal(guide.prints.length, 0, 'they fade'); guide.listen([{ type: 'step', id: a.id }]); assert.equal(guide.prints.length, 0, 'out of earshot');
+});
+test('once they lose you it shows where they think you are, and only then', () => {
+  let shown = 0, wrong = 0; for (const seed of [5, 7, 9]) {
+    const r = new Run({ seed, difficulty: 2 }), b = makeBot('person', seed); b.reset(r.sim); for (let i = 0; i < 2400 && !r.over; i++) {
+      r.tick(b.act(r.sim)); const q = r.guide.ghost, { sim } = r; if (!q || sim.tick % 6) continue; shown++; if (sim.actors.some((a) => !a.gone && !a.down && a.floor <= sim.tick && a.mode !== 'sleep' && a.sees && a.awareness >= 1)) wrong++;
+      assert.ok(sim.actors.some((a) => a.fx === q.x && a.fy === q.y), 'a place somebody has in mind');
+    }
+  }
+  assert.ok(shown > 20, `shown ${shown}`); assert.equal(wrong, 0);
+});

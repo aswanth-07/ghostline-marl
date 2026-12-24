@@ -8,11 +8,12 @@ const EVERY = 6, METRE = 32, SOON = 5; // ticks between looks, floor to a metre,
 export const INKS = { key: '#ffd66b', vault: '#4ff0b8', exit: '#4ff0b8', tuck: '#ff9ee8' };
 export const PLACES = { chute: 'Chute', skip: 'Skip', hamper: 'Laundry cart', trunk: 'Trunk', soil_bin: 'Soil box', locker: 'Locker', seat: 'Seat', cabinet: 'Cabinet', cubicle: 'Cubicle', drape: 'Curtain', curtain: 'Curtain', clothes_rail: 'Coats', suit_rack: 'Suits', dust_sheet: 'Dust sheet', cart: 'Cart' }; // where a sleeper goes
 const EXTRA = { chute: 70, seat: 110 }; // a chute is loud and a seat fools nobody close by: worth a longer walk to a lid that shuts
+const LOOKED = '#ff6a5c', TREAD = { guard: '#ffb14a', staff: '#b9c8ff' }, LASTS = 110, STAFF = /^(worker|cleaner)$/, AFTER = /^(pursue|search|respond)$/; // a mark somebody is looking at; footsteps through a wall, and how many ticks they stay
 const metres = (n) => Math.max(1, Math.round(n / METRE));
 
 export class Guide {
   constructor() { this.reset(null); }
-  reset(sim) { this.sim = sim; this.next = null; this.at = -99; this.lock = null; this.fresh = 0; this.idle = 0; this.load = false; this.job = null; this.best = Infinity; this.lost = false; this.path = []; this.news = []; this.map = sim && Object.create(sim.world, { fields: { value: new Map() } }); }
+  reset(sim) { this.sim = sim; this.next = null; this.at = -99; this.lock = null; this.fresh = 0; this.idle = 0; this.load = false; this.job = null; this.best = Infinity; this.lost = false; this.path = []; this.news = []; this.prints = []; this.eyes = []; this.red = false; this.ghost = null; this.map = sim && Object.create(sim.world, { fields: { value: new Map() } }); }
 
   // The floor as the runner may walk it: the vault's door opens to all the keys, and a door the alarm sealed is a wall, unless there is no other way.
   floors() {
@@ -38,7 +39,7 @@ export class Guide {
 
   // Once a tick. What there is to say about it lands in `news`.
   tick(events = []) {
-    const { sim } = this; if (!sim || sim.done) return; const load = sim.player.carrying !== null, turn = load !== this.load || events.some((e) => e.type === 'key' || e.type === 'vault_open' || e.type === 'exit_open'); this.load = load; if (!turn && sim.tick - this.at < EVERY) return; this.at = sim.tick; if (sim.player.duct) return;
+    const { sim } = this; if (!sim || sim.done) return; this.listen(events); const load = sim.player.carrying !== null, turn = load !== this.load || events.some((e) => e.type === 'key' || e.type === 'vault_open' || e.type === 'exit_open'); this.load = load; if (!turn && sim.tick - this.at < EVERY) return; this.at = sim.tick; if (sim.player.duct) return;
     const sealed = this.floors(); if (load) { if (this.next?.kind !== 'tuck') this.job = this.next; if (this.nook()) return; } const was = this.next?.kind === 'tuck' ? this.job : this.next; if (was !== this.next) this.fresh = 2; let ways = this.goals().map((q) => this.walk(this.open, 0, q)).filter(Boolean), forced = false;
     if (!ways.length) { ways = this.goals().map((q) => this.walk(this.any, 1, q)).filter(Boolean); forced = ways.length > 0; } if (!ways.length) return;
     ways.sort((a, b) => a.far - b.far || a.id - b.id); let to = ways[0]; const same = was && ways.find((q) => q.id === was.id && q.kind === was.kind); if (same && same.far < to.far * 1.4 + 90) to = same; // it does not change its mind over a few steps
@@ -48,8 +49,28 @@ export class Guide {
     if (to.kind === 'exit' && was?.kind !== 'exit' && sim.exits.some((e) => !e.open)) this.news.push('The way out by the vault has shut. Follow the marks.');
     this.best = Math.min(this.best, to.far); this.lost = to.far > this.best + 260; if (this.lost && to.far > this.best + 900) this.best = to.far - 260;
   }
+  // Who is about. Those in plain sight have eyes, and a mark they are looking at turns red: not now. Those behind a wall leave the
+  // footsteps you hear, and somebody standing still shifts their feet.
+  listen(events) {
+    const { sim } = this, p = sim.player, now = sim.tick, plain = (a) => sim.world.clear(p.x, p.y, a.x, a.y, sim.shut), step = (a, side) => this.prints.push({ id: a.id, x: a.x, y: a.y, a: a.facing, side, t: now, ink: a.mood === 'hunting' ? LOOKED : STAFF.test(a.kind) ? TREAD.staff : TREAD.guard });
+    if (this.prints.length && now - this.prints[0].t > LASTS) this.prints.shift();
+    for (const e of events) if (e.type === 'step' && e.id >= 0) { const a = sim.actors[e.id]; if (a && !a.down && Math.hypot(a.x - p.x, a.y - p.y) < 300 && !plain(a)) step(a, (this.foot = -this.foot || 1)); }
+    if (now % EVERY) return; this.eyes = []; let after = null, seen = false;
+    for (const a of sim.actors) {
+      if (a.gone || a.down || a.mode === 'sleep' || a.floor > now) continue; seen ||= a.sees && a.awareness >= 1; if (AFTER.test(a.mode) && (!after || a.seenT > after.seenT)) after = a; const d = Math.hypot(a.x - p.x, a.y - p.y); if (d > 470) continue;
+      if (plain(a)) this.eyes.push({ x: a.x, y: a.y, a: a.facing + (a.glance || 0), half: sim.T.cone + 0.15, far: sim.T.range * a.sharp * 0.85 }); else if (!STAFF.test(a.kind) && d < 250 && now % 96 === 0 && a.vx * a.vx + a.vy * a.vy < 100) { step(a, 1); step(a, -1); }
+    }
+    // Lost you: where they think you are, until they give up or see you again.
+    this.ghost = after && !seen && now - sim.seenAt > 40 && now - sim.seenAt < 1500 && Math.hypot(after.fx - p.x, after.fy - p.y) > 60 ? { x: after.fx, y: after.fy } : null;
+    this.red = false; for (const c of sim.cameras) if (!(c.off > now) && Math.hypot(c.x - p.x, c.y - p.y) < 470 && plain(c)) this.eyes.push({ x: c.x, y: c.y, a: c.look, half: c.cone, far: c.range });
+  }
+  watched(x, y) {
+    for (const e of this.eyes) { const dx = x - e.x, dy = y - e.y, d = Math.hypot(dx, dy); if (d < e.far && Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - e.a), Math.cos(Math.atan2(dy, dx) - e.a))) < e.half && this.sim.world.clear(e.x, e.y, x, y, this.sim.shut)) return (this.red = true); }
+    return false;
+  }
+
   // Bright when it is new, when you stand still or when you stray; otherwise a hint on the floor.
   update(dt) { const p = this.sim?.player; if (!p) return; this.fresh = Math.max(0, this.fresh - dt); this.idle = p.vx * p.vx + p.vy * p.vy < 200 ? this.idle + dt : 0; }
-  get marks() { return { floor: floorWay, over: overWay }; }
+  get marks() { return { floor: floorWay, over: overWay, looked: LOOKED, watched: (x, y) => this.watched(x, y), prints: this.prints, ghost: this.ghost, now: this.sim.tick, lasts: LASTS }; }
   get glow() { return Math.max(0.45, Math.min(1, this.fresh), Math.min(1, (this.idle - 0.9) * 2), this.lost ? 0.8 : 0); }
 }
