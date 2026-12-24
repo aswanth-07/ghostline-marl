@@ -233,6 +233,8 @@ class School:
             for g, part in zip(grads, flat.split([g.numel() for g in grads])):
                 g.copy_(part.view_as(g))
         norm = nn.utils.clip_grad_norm_(net.parameters(), most)
+        if not bool(torch.isfinite(norm)):  # one such step would wipe out the whole network; the last saved state is still good
+            raise FloatingPointError(f"the step after {self.played:,} decisions is not a number, so it was not taken")
         opt.step()
         return norm
 

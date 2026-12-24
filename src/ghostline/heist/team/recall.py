@@ -160,7 +160,8 @@ class Runner(nn.Module):
     def ties(away: Tensor, age: Tensor, visits: Tensor) -> Tensor:
         """Where a page lies: ``away`` (..., 2) in units from here, how long ago, how often stood on."""
 
-        x, y = away[..., 0], away[..., 1]
+        # a page torn out after a long night looks as if it came from the future, and e to the power of that is no number
+        x, y, age = away[..., 0], away[..., 1], age.clamp(min=0)
         d = torch.sqrt(x * x + y * y + 1.0)
         near = torch.exp(-d / 90.0)
         return torch.stack((x / 440, y / 440, x / d, y / d, near, torch.exp(-d / 250.0), d / 1000, near * x / 64, near * y / 64, torch.exp(-age / 60.0), torch.exp(-age / 600.0), visits / 4), -1)
@@ -239,7 +240,7 @@ class Runner(nn.Module):
         away = page_at[:, None] - at[:, :, None]
         moment = torch.arange(x.shape[1], device=x.device)[None, :, None]
         there = (begin[:, None] <= moment) & (moment < end[:, None])
-        ties = self.ties(away, (clock[:, :, None] - page_time[:, None]).to(away.dtype).clamp(min=0), visits[:, None].expand_as(there))
+        ties = self.ties(away, (clock[:, :, None] - page_time[:, None]).to(away.dtype), visits[:, None].expand_as(there))
         z, where = self.think(x, h, self.shelve(self.write(raw)), ties, there)
         return self.choose(z, self.eight(obs, before, z, where, ties, there), can, before, pads)[0], z
 
