@@ -4,7 +4,7 @@
 import { clampDifficulty, dial } from '../contract.js';
 
 export const PACE = Object.freeze({
-  sneak: 58, walk: 112, dash: 322, dashTicks: 15, dashRecover: 9, drag: 58,
+  sneak: 58, walk: 112, dashTicks: 15, drag: 58,
   stroll: 48, brisk: 78, hurry: 104, flee: 120,
 });
 // How far each thing carries, in units, to a rested pair of ears in the open.
@@ -26,14 +26,15 @@ const TABLE = {
   diligence:  [0.38, 0.52, 0.62, 0.7, 0.73, 0.85], // chance to notice and act on something wrong
   // the chase
   challenge:  [0.55, 0.46, 0.38, 0.31, 0.26, 0.21], // the "hey, you!" beat before anyone moves
-  run:        [1.08, 1.11, 1.135, 1.155, 1.175, 1.195], // of your walking pace
+  run:        [1.1, 1.13, 1.148, 1.162, 1.178, 1.195], // of your walking pace
+  legs:       [17, 18.2, 19.1, 19.6, 19.9, 21],  // how fast a running guard can change direction, units a second each tick
   stamina:    [5, 5.4, 5.8, 6.2, 6.35, 7],   // seconds of running before they flag
   chasers:    [1.3, 1.55, 1.75, 1.9, 1.94, 2.2],
   windup:     [0.52, 0.48, 0.45, 0.43, 0.41, 0.39],  // the tell before a blow: long enough to read, too short to stroll away from
-  recover:    [1.35, 1.24, 1.15, 1.08, 1.03, 0.98],  // off balance after a miss
-  lunge:      [0.06, 0.08, 0.095, 0.11, 0.117, 0.14], // chance, each thought, to throw themselves at you across a gap
-  combo:      [0, 0.07, 0.14, 0.2, 0.22, 0.32],   // chance a miss is followed straight away by another
-  gang:       [0, 0, 0.02, 0.045, 0.055, 0.17], // chance, each thought, to strike while somebody else already is
+  recover:    [1.32, 1.16, 1.03, 0.97, 0.94, 0.9],  // off balance after a miss
+  lunge:      [0.07, 0.105, 0.135, 0.145, 0.15, 0.17], // chance, each thought, to throw themselves at you across a gap
+  combo:      [0.03, 0.12, 0.2, 0.25, 0.28, 0.36],   // chance a miss is followed straight away by another
+  gang:       [0, 0.03, 0.07, 0.09, 0.1, 0.2], // chance, each thought, to strike while somebody else already is
   armed:      [0.15, 0.25, 0.35, 0.45, 0.48, 0.65], // share of guards who carry a stun gun
   aim:        [0.95, 0.86, 0.77, 0.69, 0.62, 0.56], // seconds of taking aim
   reload:     [11, 10, 9, 8, 7, 6],

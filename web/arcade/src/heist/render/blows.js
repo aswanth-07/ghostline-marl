@@ -9,8 +9,8 @@ const wrap = (a) => a - TAU * floor((a + PI) / TAU);
 // The game says which blow is coming, how soon, how far and how wide an arc. What
 // it does not say: how wide the body strikes to either side, and how fast it comes.
 export const KINDS = {
-  swing: { shape: 'wedge', half: 1.2, wide: 30, speed: 312, reach: 72, total: 0.45 }, lunge: { shape: 'lane', half: PI, wide: 22, speed: 350, reach: 116, total: 0.53 },
-  leap: { shape: 'lane', half: PI, wide: 20, speed: 350, reach: 109, total: 0.38 }, aim: { shape: 'line', half: PI, wide: 11, speed: 430, reach: 300, total: 0.7 },
+  swing: { shape: 'wedge', half: 1.2, wide: 30, speed: 320, reach: 73, total: 0.45 }, lunge: { shape: 'lane', half: PI, wide: 22, speed: 375, reach: 124, total: 0.53 },
+  leap: { shape: 'lane', half: PI, wide: 20, speed: 368, reach: 114, total: 0.38 }, aim: { shape: 'line', half: PI, wide: 11, speed: 430, reach: 300, total: 0.7 },
 };
 export const SHOTS = /dart/; // what flies; things thrown by hand are drawn elsewhere
 const kindOf = (a) => (KINDS[a.attack] ? a.attack : KINDS[a.blow] ? a.blow : a.kind === 'hound' ? 'leap' : 'swing');

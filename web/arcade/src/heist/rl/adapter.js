@@ -1,6 +1,7 @@
 // The one place that knows how the sim spells its live state. Everything else
 // in heist/rl reads the game through these few functions, so a renamed field in
 // heist/sim is a one-line change here and nowhere else.
+import { canRoll } from '../sim/runner.js';
 export const TOOLS = Object.freeze(['coin', 'ringer', 'pulse']);
 export const KINDS = Object.freeze(['guard', 'sentry', 'hound', 'drone', 'staff']);
 const KIND_OF = { guard: 0, captain: 0, sentry: 1, hound: 2, drone: 3, worker: 4, cleaner: 4 };
@@ -11,7 +12,6 @@ export const PROMPTS = Object.freeze(['take', 'vault', 'hide', 'leave hiding', '
 const PROMPT_OF = { key: 0, loot: 0, vault: 1, hide: 2, unhide: 3, door: 4, pick: 5, switch: 6, console: 7, vent: 8, takedown: 9, drag: 10, drop: 10, stash: 10 };
 export const ACCESS = Object.freeze(['public', 'staff', 'secure']);
 export const PLAYER = -1; // the runner's id on events
-const DASH_COST = 0.34;
 
 export const kindOf = (a) => KIND_OF[a.kind] ?? 0;
 export const moodOf = (a) => (a.down ? 3 : (MOOD_OF[a.mood] ?? 0));
@@ -57,7 +57,7 @@ export const inDuct = (sim) => !!sim.player.duct;
 // In a hiding place the runner looks out through the slats, from where they stepped in.
 export const eyeX = (sim) => (sim.player.hide >= 0 ? sim.player.outX : sim.player.x);
 export const eyeY = (sim) => (sim.player.hide >= 0 ? sim.player.outY : sim.player.y);
-export const canDash = (sim) => { const p = sim.player; return p.hide >= 0 ? p.hidden : p.dash === 0 && p.recover === 0 && p.stagger === 0 && p.energy >= DASH_COST && p.carrying === null; };
+export const canDash = (sim) => { const p = sim.player; return p.hide >= 0 ? p.hidden : canRoll(p) && p.carrying === null; };
 export const canThrow = (sim) => { const p = sim.player; return p.hide < 0 && p.stagger === 0 && p.dash === 0; };
 // Seconds a hiding place stays no use, after they found the runner in it or just looked inside.
 export const spoilt = (sim, id) => Math.max(0, (sim.hides[id].blown || 0) - sim.tick) / 60;

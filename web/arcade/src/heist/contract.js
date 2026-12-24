@@ -96,7 +96,7 @@ export const NO_INPUT = Object.freeze({ moveX: 0, moveY: 0, sneak: false, dash: 
 
 export const ACTOR_KINDS = Object.freeze(['guard', 'worker', 'sentry', 'hound', 'drone', 'captain', 'cleaner']);
 export const POSES = Object.freeze(['idle', 'walk', 'run', 'sneak', 'dash', 'hide', 'peek', 'interact', 'hack', 'carry', 'throw',
-  'sit', 'type', 'drink', 'smoke', 'chat', 'yawn', 'phone', 'inspect', 'look', 'startle', 'point', 'radio', 'windup', 'strike', 'stunned', 'down', 'caught', 'cheer']);
+  'sit', 'type', 'drink', 'smoke', 'chat', 'yawn', 'phone', 'inspect', 'look', 'startle', 'point', 'radio', 'windup', 'strike', 'stunned', 'down', 'caught', 'cheer', 'stumble', 'brace', 'rise']);
 export const MOODS = Object.freeze(['calm', 'curious', 'wary', 'alarmed', 'hunting', 'tired', 'scared']);
 
 // Every event is { type, x, y, ... }. Sound and effects are driven by these

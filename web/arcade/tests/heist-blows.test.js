@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { sampleLevel } from '../src/heist/sample-level.js';
 import { HeistSim } from '../src/heist/sim/index.js';
 import { generateLevel } from '../src/heist/level/index.js';
-import { blow, reflex, tell } from '../src/heist/sim/mind.js';
+import { blow, land, reflex, tell } from '../src/heist/sim/mind.js';
+import { move } from '../src/heist/sim/body.js';
 import { blowOf, inside } from '../src/heist/render/blows.js';
 import { BlendedView } from '../src/heist/shell/loop.js';
 
@@ -16,7 +17,7 @@ test('the red ground is where a swing lands', () => {
   assert.ok(spot.free > 18); let hits = 0, misses = 0;
   for (let u = -30; u <= 96; u += 7) for (let v = -56; v <= 56; v += 7) {
     sim.restore(start); const p = sim.player, a = sim.actors.find((q) => q.kind === 'guard'); for (const q of sim.actors) if (q !== a) q.gone = true; a.x = spot.x; a.y = spot.y; a.facing = 0; p.x = a.x + u; p.y = a.y + v; p.vx = p.vy = p.safe = p.ghost = 0; if (!w.strideClear(sim.nav, a.x, a.y, p.x, p.y)) continue;
-    blow(sim, a, 'swing', ''); a.until = sim.tick + 1; tell(sim, a); a.facing = 0; const q = blowOf(a), red = inside(q, u, v, 3), deep = inside(q, u, v, -6), h = p.health; for (let i = 0; i < 20 && a.step !== 3; i++) { sim.tick++; reflex(sim, a); }
+    blow(sim, a, 'swing', ''); a.until = sim.tick + 1; tell(sim, a); a.facing = 0; const q = blowOf(a), red = inside(q, u, v, 3), deep = inside(q, u, v, -6), h = p.health; for (let i = 0; i < 20 && a.step !== 3; i++) { sim.tick++; reflex(sim, a); move(sim, a); land(sim, a); }
     const hit = p.health < h; if (hit) { hits++; assert.ok(red, `hit at ${u}, ${v}, where nothing was red`); } else { misses++; assert.ok(!deep || Math.hypot(u, v) < 14, `red at ${u}, ${v}, but it missed`); }
   }
   assert.ok(hits > 20 && misses > 60, `${hits} hits, ${misses} misses`);

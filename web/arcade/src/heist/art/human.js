@@ -17,7 +17,7 @@ export const REST = {
 
 export function human(st, d, pose) {
   const p = { ...REST, ...pose }, hz = d.legs + p.hip[2], top = d.torso;
-  st.lift = p.lift; st.topple(p.tip || 0, (d.legs + top + d.head * 1.6) / 2, 3.6);
+  st.lift = p.lift; st.topple(p.tip || 0, (d.legs + top + d.head * 1.6) / 2, 3.6); if (p.roll) st.tumble(p.roll, 8.6);
   // torso space -> local space: lean, side bend, twist about the spine
   const cs = Math.cos(p.twist), sn = Math.sin(p.twist);
   const T = (s, f, z, tw = 1) => { const c = tw ? cs : 1, n = tw ? sn : 0, u = z - hz; return [p.hip[0] + s * c - f * n + p.side * u, p.hip[1] + f * c + s * n + p.lean * u, z + (u > 0 ? (p.stretch * u) / top : 0)]; };
