@@ -20,3 +20,7 @@ emp_output.txt
 evaluation_output.txt
 shield_output.txt
 progression.json
+models/*.zip
+models/*.pkl
+models/*.pt
+models/ghostline-policy.fp32*

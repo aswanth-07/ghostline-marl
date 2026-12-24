@@ -1,3 +1,4 @@
+<!doctype html>
 <html lang="en"><script src="./runtime/pygbag-0.9.3/pythons.js" type="module" id="site" data-python="python{{cookiecutter.PYBUILD}}" data-LINES="{{cookiecutter.LINES}}" data-COLUMNS="{{cookiecutter.COLUMNS}}" data-os="snd,gui" async defer>#<!--
 
 import asyncio
@@ -20,7 +21,7 @@ async def custom_site():
         await asyncio.sleep(0.01)
     platform.document.body.style.background = "#000000"
     platform.window.canvas.style.visibility = "visible"
-    platform.window.ghostlineShell.setBootState("booting", "Mounting the deterministic simulation...")
+    platform.window.ghostlineShell.setBootState("booting", "Preparing the facility...")
 
     bundle = "{{cookiecutter.archive}}"
     appdir = Path(f"/data/data/{bundle}")
@@ -46,7 +47,7 @@ async def custom_site():
     autoplay = str(platform.window.location.search).find("autoplay=1") >= 0
     if not platform.window.MM.UME and not autoplay:
         __import__(__name__).__file__ = main
-        platform.window.ghostlineShell.setBootState("engage", "One click unlocks audio and keyboard control.")
+        platform.window.ghostlineShell.setBootState("engage", "Enter the facility to enable sound and keyboard controls.")
         while not platform.window.MM.UME:
             await asyncio.sleep(0.1)
 
@@ -72,7 +73,7 @@ asyncio.run(custom_site())
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="Play Ghostline, a procedural stealth-infiltration game, or watch a recurrent RL policy take control.">
+  <meta name="description" content="Steal the data. Outsmart security. Escape. Play Ghostline, a procedural pixel-art stealth game with six levels and a trained AI runner.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>{{cookiecutter.title}}</title>
@@ -83,7 +84,7 @@ asyncio.run(custom_site())
       document.documentElement.dataset.embed = embedded ? "true" : "false";
     })();
   </script>
-  <link rel="stylesheet" href="./ghostline.css">
+  <link rel="stylesheet" href="./ghostline.css?v=research-index-1">
   <script type="application/javascript">
     config = {
       xtermjs: "{{cookiecutter.xtermjs}}",
@@ -106,46 +107,74 @@ asyncio.run(custom_site())
   <script src="./vendor/browserfs-1.4.3.min.js"></script>
 </head>
 <body data-control="human" data-boot="booting" data-embed="false">
+  <a class="skip-link" href="#game-frame">Skip to game</a>
   <div id="orientation-gate" class="orientation-gate" role="status" aria-live="polite">
     <div class="orientation-card">
       <span class="phone-rotate" aria-hidden="true"></span>
-      <strong>ROTATE TO LANDSCAPE</strong>
-      <p>Ghostline keeps its full tactical field of view instead of shrinking text and controls into portrait mode.</p>
+      <span class="orientation-index">DISPLAY / 01</span>
+      <strong>Rotate to landscape.</strong>
+      <p>Turn your device sideways to see the facility and reach every control.</p>
     </div>
   </div>
-  <header class="site-header">
+  <header class="site-header" aria-label="Ghostline project index">
     <a class="brand" href="https://aaswanthraj.vercel.app/projects/ghostline" target="_blank" rel="noopener" aria-label="Open the Ghostline engineering case study">
-      <div class="brand-mark" aria-hidden="true">GL</div>
-      <div class="brand-copy"><strong>GHOSTLINE</strong><span>A ASWANTH RAJ / INTERACTIVE ML PROJECT</span></div>
+      <span class="brand-mark" aria-hidden="true">PROJECT / 01</span>
+      <span class="brand-copy"><strong>Ghostline</strong><span>Pixel-art stealth game</span></span>
     </a>
+    <nav class="site-index" aria-label="Page sections">
+      <a href="#playfield"><span>01</span><strong>Playfield</strong></a>
+      <a href="#agent-lab-panel"><span>02</span><strong>Run setup</strong></a>
+      <a class="portfolio-link" href="https://aaswanthraj.vercel.app/projects/ghostline" target="_blank" rel="noopener"><span>03</span><strong>Case study ↗</strong></a>
+    </nav>
     <div class="header-status" aria-live="polite">
+      <small>LIVE STATUS</small>
       <span id="control-chip" class="chip">HUMAN CONTROL</span>
       <span id="policy-chip" class="chip" data-state="idle">CHECKING AGENT</span>
-      <a class="portfolio-link" href="https://aaswanthraj.vercel.app/projects/ghostline" target="_blank" rel="noopener">CASE STUDY <span aria-hidden="true">↗</span></a>
+    </div>
+    <div class="header-context" aria-label="Release summary">
+      <p>SIX LEVELS. ONE CLEAN ESCAPE.</p>
+      <span>PLAY SOLO / WATCH THE AI</span>
+      <span>PROCEDURAL FACILITIES</span>
     </div>
   </header>
 
-  <main class="workspace">
-    <section class="game-column" aria-label="Ghostline game">
-      <div id="game-frame" class="game-frame frame-corners">
+  <main id="main-content" class="workspace" tabindex="-1">
+    <section id="playfield" class="game-column" aria-labelledby="playfield-title">
+      <header class="workspace-intro">
+        <div>
+          <p>01 / Infiltrate the facility</p>
+          <h1 id="playfield-title">Get in. Get the data. Get out.</h1>
+        </div>
+        <p>Steal enough data to open the exit. Dodge cameras, outsmart patrols, and escape before the clock runs out.</p>
+      </header>
+      <div id="game-frame" class="game-frame" tabindex="-1">
         <canvas class="emscripten" id="canvas" width="1" height="1" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
         <canvas class="emscripten" id="canvas3d" width="{{cookiecutter.width}}" height="{{cookiecutter.height}}" tabindex="-1" oncontextmenu="event.preventDefault()" hidden></canvas>
 
         <div id="launch-gate" class="launch-gate" role="dialog" aria-modal="true" aria-labelledby="launch-title">
-          <div class="launch-card">
-            <span class="launch-kicker">LIVE CONTRACT / PLAYER-EQUIVALENT POLICY</span>
-            <h1 id="launch-title">PLAY THE CONTRACT.<br><em>OR WATCH THE POLICY.</em></h1>
-            <p id="launch-copy">A deterministic procedural stealth game and recurrent agent running together in your browser.</p>
-            <div id="transfer">
-              <div id="status">Downloading browser runtime...</div>
-              <progress value="0" max="100" id="progress"></progress>
+          <div class="launch-layout">
+            <div class="launch-card">
+              <span class="launch-kicker">GHOSTLINE / A PROCEDURAL STEALTH GAME</span>
+              <h2 id="launch-title">Steal the signal.<br><em>Make your escape.</em></h2>
+              <p id="launch-copy">Six levels of escalating security. Play your own route or watch the trained AI runner attempt the same mission.</p>
+              <div id="transfer">
+                <div id="status">Loading Ghostline...</div>
+                <progress value="0" max="100" id="progress"></progress>
+              </div>
+              <button id="focus-game" class="primary" type="button" hidden>ENTER FACILITY</button>
             </div>
-            <button id="focus-game" class="primary" type="button" hidden>ENTER FACILITY</button>
+            <dl class="launch-index" aria-label="Mission briefing">
+              <div><dt>01 / Infiltrate</dt><dd>Find the amber data terminals</dd></div>
+              <div><dt>02 / Steal</dt><dd>Stand nearby to download data</dd></div>
+              <div><dt>03 / Survive</dt><dd>Break sight. Dash. Disrupt.</dd></div>
+              <div><dt>04 / Escape</dt><dd>Reach the green extraction relay</dd></div>
+            </dl>
           </div>
         </div>
       </div>
 
       <div class="toolbar" aria-label="Game controls">
+        <span class="toolbar-label">GAME CONTROLS</span>
         <button id="focus-control" type="button">FOCUS GAME</button>
         <button id="fullscreen-control" type="button">FULLSCREEN</button>
         <button id="intel-panel-control" type="button" aria-controls="agent-lab-panel" aria-expanded="true">HIDE INTEL</button>
@@ -153,16 +182,16 @@ asyncio.run(custom_site())
         <button id="human-control" class="primary" type="button" hidden>TAKE CONTROL</button>
         <button id="agent-control" class="agent" type="button">AGENT TAKEOVER</button>
       </div>
-      <p class="web-help"><kbd>WASD</kbd> move <span>/</span> <kbd>SHIFT</kbd> dash <span>/</span> <kbd>SPACE</kbd> pulse <span>/</span> <kbd>Q</kbd> decoy <span>/</span> <kbd>CTRL</kbd> crouch <span>/</span> <kbd>E</kbd> use <span>/</span> <kbd>ESC</kbd> pause. Touch devices get an on-screen stick plus the same dash, pulse, decoy, sneak, use, and pause controls.</p>
+      <p class="web-help"><span>INPUT /</span> <kbd>WASD</kbd> move <i aria-hidden="true">|</i> <kbd>SHIFT</kbd> dash <i aria-hidden="true">|</i> <kbd>SPACE</kbd> pulse <i aria-hidden="true">|</i> <kbd>Q</kbd> decoy <i aria-hidden="true">|</i> <kbd>CTRL</kbd> crouch <i aria-hidden="true">|</i> <kbd>E</kbd> use <i aria-hidden="true">|</i> <kbd>ESC</kbd> pause. Touch devices get an on-screen stick plus the same dash, pulse, decoy, sneak, use, and pause controls.</p>
     </section>
 
     <aside id="agent-lab-panel" class="side-panel" aria-label="Live Agent Lab controls">
       <div class="mobile-lab-header">
-        <strong>RUN CONTROL</strong>
+        <strong>02 / RUN SETUP</strong>
         <button id="mobile-lab-close" type="button" aria-label="Close run controls">CLOSE</button>
       </div>
       <section class="panel">
-        <h2>CONTRACT LAUNCHER</h2>
+        <header class="panel-heading"><span>02</span><div><small>RUN SETUP</small><h2>Choose your mission</h2></div></header>
         <div class="contract-grid">
           <label class="field">MODE
             <select id="mode-select">
@@ -178,7 +207,7 @@ asyncio.run(custom_site())
               <option value="greed">GREED</option>
             </select>
           </label>
-          <label class="field">TIER
+          <label class="field">LEVEL
             <select id="tier-select">
               <option value="1">01 // ORIENTATION</option>
               <option value="2">02 // SURVEILLANCE</option>
@@ -188,18 +217,18 @@ asyncio.run(custom_site())
               <option value="6">06 // GHOSTLINE</option>
             </select>
           </label>
-          <label class="field">SEED
+          <label class="field">MAP SEED (OPTIONAL)
             <input id="seed-input" inputmode="numeric" min="0" max="2147483647" placeholder="RANDOM" type="number">
           </label>
-          <button id="play-selected" class="primary wide" type="button">PLAY SELECTED CONTRACT</button>
-          <button id="portfolio-agent-control" class="agent wide" type="button">REPLAY PORTFOLIO AGENT RUN</button>
+          <button id="play-selected" class="primary wide" type="button">PLAY THIS LEVEL</button>
+          <button id="portfolio-agent-control" class="agent wide" type="button">WATCH THE GAMEPLAY DEMO</button>
         </div>
       </section>
 
       <details class="panel panel-disclosure telemetry-panel" open>
-        <summary><span>LIVE TELEMETRY</span><small>RUN SIGNAL</small></summary>
+        <summary><span><b>03</b> LIVE TELEMETRY</span><small>RUN SIGNAL</small></summary>
         <div class="live-grid">
-          <div><small>TIER</small><strong id="live-tier">T1</strong></div>
+          <div><small>LEVEL</small><strong id="live-tier">L1</strong></div>
           <div><small>SEED</small><strong id="live-seed">—</strong></div>
           <div><small>DATA</small><strong id="live-data">0/0</strong></div>
           <div><small>TIME</small><strong id="live-time">0.0s</strong></div>
@@ -212,8 +241,8 @@ asyncio.run(custom_site())
       </details>
 
       <details class="panel panel-disclosure matched-panel">
-        <summary><span>MATCHED RUNS</span><small>OPTIONAL ANALYSIS</small></summary>
-        <p id="match-status" class="match-status" data-state="empty">Complete human and agent runs on the same tier and seed.</p>
+        <summary><span><b>04</b> MATCHED RUNS</span><small>OPTIONAL ANALYSIS</small></summary>
+        <p id="match-status" class="match-status" data-state="empty">Complete human and agent runs on the same level and seed.</p>
         <div class="comparison">
           <article class="metric-card"><h3>HUMAN</h3><div id="human-metrics" class="metric-values"></div></article>
           <article class="metric-card"><h3>AGENT</h3><div id="agent-metrics" class="metric-values"></div></article>
@@ -223,7 +252,8 @@ asyncio.run(custom_site())
   </main>
 
   <footer class="site-legal">
-    <span>GHOSTLINE 1.0 // STATIC PLAYER</span>
+    <span>GHOSTLINE 1.0 / STEALTH GAME</span>
+    <span class="legal-status">SINGLE-PLAYER</span>
     <a href="./LICENSE" target="_blank" rel="license noopener">MIT LICENSE</a>
     <a href="./THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">THIRD-PARTY NOTICES</a>
   </footer>
@@ -245,11 +275,11 @@ asyncio.run(custom_site())
       info.hidden = true;
       box.hidden = true;
       transfer.hidden = false;
-      globalThis.ghostlineShell?.setBootState("booting", "Loading the WebAssembly runtime...");
+      globalThis.ghostlineShell?.setBootState("booting", "Loading the game engine...");
     }
 
     function custom_prerun() {
-      globalThis.ghostlineShell?.setBootState("booting", "Preparing the Python filesystem...");
+      globalThis.ghostlineShell?.setBootState("booting", "Preparing game files...");
     }
 
     function custom_postrun() {}

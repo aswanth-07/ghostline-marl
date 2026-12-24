@@ -220,6 +220,7 @@ def test_windows_command_bundles_policy_and_excludes_training_stack(tmp_path: Pa
     joined = " ".join(command)
     assert str(root / "src" / "ghostline" / "player_entry.py") == command[-1]
     assert "ghostline/__main__.py" not in joined.replace("\\", "/")
+    assert "ghostline.env_v1" in command
     assert "ghostline.inference" in command
     assert "--collect-all onnxruntime" not in joined
     assert f"{policy}{os.pathsep}models" in command
@@ -427,6 +428,7 @@ def test_public_cli_and_extras_match_release_contract() -> None:
     assert project["tool"]["setuptools"]["packages"]["find"]["include"] == ["ghostline*"]
     assert project["tool"]["pytest"]["ini_options"]["pythonpath"] == ["src"]
     assert project["project"]["optional-dependencies"]["agent"] == ["onnxruntime==1.27.0"]
+    assert "pettingzoo==1.26.1" in project["project"]["optional-dependencies"]["marl"]
     assert "onnx==1.22.0" in project["project"]["optional-dependencies"]["dev"]
     assert "onnxruntime==1.27.0" in project["project"]["optional-dependencies"]["dev"]
     assert "torch==2.13.0" not in project["project"]["optional-dependencies"]["build"]
@@ -452,9 +454,6 @@ def test_public_cli_and_extras_match_release_contract() -> None:
     for page in sorted(audit.DOCUMENTATION_ALLOWED):
         assert f"include {page}" in source_manifest
         assert (ROOT / page).is_file()
-    assert "exclude tests/test_cli.py" in source_manifest
-    assert "exclude tests/test_env.py" in source_manifest
-    assert "exclude tests/test_training.py" in source_manifest
 
 
 def test_workflows_use_locked_installs_and_release_smoke() -> None:

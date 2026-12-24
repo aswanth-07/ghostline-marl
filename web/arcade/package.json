@@ -1,0 +1,10 @@
+{
+  "name": "ghostline-arcade",
+  "private": true,
+  "type": "module",
+  "description": "Static pixel-art browser build of Ghostline with a JavaScript port of the released rules and policy.",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.js"
+  }
+}

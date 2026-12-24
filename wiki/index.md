@@ -1,45 +1,65 @@
 ---
 title: Ghostline Wiki
-updated: 2026-07-28
+updated: 2026-07-29
 status: active
 ---
 
 # Ghostline
 
-Ghostline is a procedural stealth-infiltration game and adversarial RL
-benchmark with a deterministic 60 Hz simulation, validated furnished
-facilities, a scrolling pixel-art presentation, six contract tiers, and
-player-equivalent recurrent policies.
+Ghostline is a procedural stealth-infiltration game and reinforcement-learning
+benchmark with a deterministic 60 Hz simulation, validated furnished facilities,
+a scrolling pixel-art presentation, six contract levels, and a player-equivalent
+recurrent policy.
 
-Public versioning is intentionally simple: v1 is the published single-agent
-game and champion; v2 is the current multi-agent/new-map development contract.
-There is no public v3. Published evidence retains a historical internal
-`GhostlineEnv-v2` label because its exact bytes and source fingerprint are
-immutable.
+Human play and policy control run the same simulation, read the same structured
+observation, and choose from the same 36 semantic actions. Nothing the policy
+sees is hidden from a player.
 
 ## Frozen product decisions
 
 - Quota-based data theft followed by extraction.
-- Three integrity points, tier-scaled mission clock, escalating recoverable trace, dash, and disruption pulse.
-- Cameras, human guards, and late-tier response drones; no player weapon combat.
-- Keyboard play plus Agent Lab and a static Chrome-first web showcase; no gamepad or multiplayer scope.
+- Three integrity points, level-scaled mission clock, escalating recoverable
+  trace, dash, and disruption pulse.
+- Cameras, human guards, and late-level response drones; no player weapon combat.
+- Keyboard, cursor and touch play, plus Agent Lab and a static Chrome-first web
+  showcase; no gamepad and no multiplayer scope.
 - Player-equivalent structured observations; no renderer-only or hidden live
   enemy state.
-- Published-v1 recurrent policy trained through fair-teacher imitation, DAgger
-  recovery data, and PPO fine-tuning.
-- Developmental-v2 parameter-shared recurrent MAPPO security team with
-  decentralized actors and an agent-specific centralized critic.
+- The published policy is trained by fair-teacher behavior cloning, four DAgger
+  recovery rounds, and low-rate consolidation. PPO, GAE and RND are implemented
+  and tested, but the released checkpoint claims no PPO improvement: the pilot
+  was measured, rejected, and is published as
+  `benchmarks/neural/ppo-pilot-rejected.json`.
+
+## A note on the contract name
+
+Every immutable artifact — the checkpoint, the ONNX graph, the 3,000-episode
+audit — records its observation contract as `GhostlineEnv-v2`. The public
+environment id is `GhostlineEnv-v1`. Both refer to the same released game.
+
+The label is historical. Those artifacts are bound to content hashes, so
+rewriting the string inside them would invalidate the evidence it is meant to
+authenticate. `env_v1.py` gives the exact released environment its stable public
+name without touching the fingerprinted bytes, and reports the old label as
+`historical_internal_contract`.
 
 ## Pages
 
-- `implementation.md`: simulation, generator, presentation, and public contracts.
-- `training.md`: policy, curriculum, rewards, seed namespaces, and evaluation.
+- `implementation.md`: simulation, generator, presentation, and the public
+  contract.
+- `heist.md`: the browser game on the site's front page, its rules, code and
+  training environment.
+- `heist-art.md`: how the browser game is drawn: the rules of the look, the six
+  styles, and how to add a prop, a floor, a person or a pose.
+- `training.md`: teacher, imitation lineage, seed namespaces, and evaluation.
 - `setup.md`: install, play, verify, train, record, and package.
-- `assets.md`: visual/audio workflow and disclosure.
-- `web-deployment.md`: static Pygbag/ONNX Runtime Web architecture, build, Chrome QA, and Vercel release.
-- `rl-architecture-proposals.md`: decision record for MAPPO, public-target
-  coordination, credit assignment, and rejected first-campaign alternatives.
-- `improvement-proposals.md`: resolved readiness audit and remaining empirical
-  gates.
-- `co-training-plan.md`: proposed simultaneous runner/security campaign,
-  credit-assignment horizons, and measured host throughput.
+- `assets.md`: visual and audio workflow, with authorship disclosure.
+- `web-deployment.md`: static Pygbag/ONNX Runtime Web architecture, build,
+  Chrome QA, and Vercel release.
+
+## Related research
+
+This repository is the finished single-agent v1 release. The separate
+[`ghostline-marl`](https://github.com/aswanth-07/ghostline-marl) repository
+contains the active multi-agent adversarial research track. It is intentionally
+kept separate and does not claim a validated result yet.

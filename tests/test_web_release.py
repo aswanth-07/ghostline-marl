@@ -779,7 +779,7 @@ def test_web_shell_and_policy_bridge_include_release_behaviors() -> None:
     assert "Touch devices get an on-screen stick" in template
     assert 'setControlMode("handoff")' in shell
     assert 'document.body.dataset.control === "handoff"' in shell
-    assert "CANCEL HANDOFF" in shell
+    assert "CANCEL TAKEOVER" in shell
     assert 'if (agentActivationPending) setBootState("running")' in shell
     assert 'button.textContent = "ENTER FACILITY"' in shell
     assert "await ghostlinePolicy.load()" in shell
@@ -874,22 +874,29 @@ def test_bundle_rejects_external_or_modified_pygbag_runtime(
         build_web.bundle_report(tmp_path)
 
 
-def test_vercel_headers_enable_threaded_wasm_and_immutable_models() -> None:
+def test_vercel_deploys_the_static_arcade_with_immutable_hashed_assets() -> None:
     config = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
-    assert config["outputDirectory"] == ".web-build/ghostline/build/web"
-    assert "--model models/ghostline-policy.onnx" in config["buildCommand"]
-    assert ".[web]" in config["buildCommand"]
+    # The deployed site is the dependency-free JavaScript arcade; its build
+    # needs only Node and repacks the released ONNX policy.
+    assert config["outputDirectory"] == ".web-build/arcade"
+    assert config["buildCommand"] == "node web/arcade/build.mjs"
+    assert config["framework"] is None
+    assert config["installCommand"] == ""
     headers = config["headers"]
     global_headers = {item["key"]: item["value"] for item in headers[0]["headers"]}
-    assert global_headers["Cross-Origin-Opener-Policy"] == "same-origin"
-    # The CPython bootstrap is self-hosted; credentialless remains the tested
-    # isolation mode for the standalone threaded-WASM path.
-    assert global_headers["Cross-Origin-Embedder-Policy"] == "credentialless"
+    policy = global_headers["Content-Security-Policy"]
+    assert "script-src 'self'" in policy
+    assert "worker-src 'self'" in policy
+    assert "unsafe-eval" not in policy
     immutable_sources = {
         entry["source"]
         for entry in headers
         if any(header.get("value", "").endswith("immutable") for header in entry["headers"])
     }
-    assert "/vendor/(.*)" in immutable_sources
-    assert "/runtime/(.*)" in immutable_sources
-    assert "/models/(.*)" in immutable_sources
+    assert {"/app.(.*)", "/style.(.*)", "/worker.(.*)", "/policy.(.*)"} <= immutable_sources
+    revalidated = {
+        entry["source"]
+        for entry in headers
+        if any("must-revalidate" in header.get("value", "") for header in entry["headers"])
+    }
+    assert {"/", "/index.html"} <= revalidated
