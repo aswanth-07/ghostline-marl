@@ -51,6 +51,7 @@ test('everything out of sight can be moved, opened, locked or taken and not one 
       const wasOld = env.observe(new Float32Array(OBS_SIZE)), keep = [], walls = blockers(sim), set = (o, k, v) => { keep.push([o, k, o[k]]); o[k] = v; }, shift = (o, kind, x = 'x', y = 'y') => { const [u, v] = elsewhere(sim, walls, R); set(o, x, u); set(o, y, v); count(kind); };
       let vaultSeen = false;
       for (const o of sim.objectives) { if (o.taken) continue; if (!unseen(sim, walls, o.x, o.y)) { shown++; if (o.kind === 'vault') vaultSeen = true; continue; } shift(o, o.kind); if (o.kind !== 'vault' && R() < 0.3) set(o, 'taken', true); }
+      for (const d of sim.doors) if (d.lock === 'key' && !unseen(sim, walls, d.x, d.y, 14)) vaultSeen = true;
       if (!vaultSeen) { set(sim.goal, 'need', sim.goal.need + 1 + (t % 3)); count('number of keys'); }
       for (const e of sim.exits) if (unseen(sim, walls, e.x, e.y)) { shift(e, 'exit'); set(e, 'open', !e.open); } else shown++;
       for (const h of sim.hides) if (unseen(sim, walls, h.sx, h.sy, 2)) { shift(h, 'hiding place', 'sx', 'sy'); set(h, 'blown', sim.tick + 900); } else shown++;

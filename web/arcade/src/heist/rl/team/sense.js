@@ -3,9 +3,9 @@
 //
 // Nobody tells it where a key, the vault or a way out is, how to walk there, how
 // many keys there are or what the building looks like. A thing counts only while
-// it stands in clear sight. How many keys the vault still wants is read off the
-// vault itself. There is no memory in here either: whoever plays has to remember
-// for themselves, and people who step out of sight are gone from these numbers.
+// it stands in clear sight. How many keys the vault still wants is read off its
+// door, or off the vault itself. There is no memory in here either: whoever plays
+// has to remember for themselves, and people who step out of sight are gone.
 //
 // The marks on a person's screen and the released single agent (observe.js) are
 // another matter and stay as they are.
@@ -32,7 +32,7 @@ export const FIELDS = [
   ['people', PEOPLE, ['present', 'dx', 'dy', 'closeness', 'velocity x', 'velocity y', 'looking cos', 'looking sin', 'awareness of me', 'sees me', 'about to strike', 'seconds until the blow', 'how far it reaches', ...P(V.BLOWS, 'blow is a'), ...P(V.KINDS, 'is'), ...P(V.MOOD_GROUPS, 'mood'), 'lost their radio to me']],
   ['cameras', CAMERAS, ['present', 'dx', 'dy', 'closeness', 'looking cos', 'looking sin', 'awareness of me', 'sees me', 'switched off']],
   ['sounds', SOUNDS, ['present', 'direction cos', 'direction sin', 'loudness here', ...P(SOUND_KINDS, 'is')]],
-  ['doors', DOORS, ['present', 'dx', 'dy', 'closeness', 'shut', 'locked', 'has a keyhole']],
+  ['doors', DOORS, ['present', 'dx', 'dy', 'closeness', 'shut', 'locked', 'has a keyhole', 'locks still shut /4']],
   ['hides', HIDES, ['present', 'dx', 'dy', 'closeness', 'no use for now: seconds left / 60']],
   ['gadgets', GADGETS, ['present', 'dx', 'dy', 'closeness', 'on or ready', ...P(V.GADGETS, 'is')]],
   ['darts', DARTS, ['present', 'dx', 'dy', 'flying cos', 'flying sin', 'seconds until it passes me']],
@@ -120,7 +120,7 @@ export class Senses extends Perception {
     const { sim, list } = this, p = sim.player; list.length = 0;
     for (const d of sim.doors) { const x = (d.a[0] + d.b[0]) / 2, y = (d.a[1] + d.b[1]) / 2, r = Exact.hypot(x - ex, y - ey); if (r < VIEW && (r < 1 || this.geo.ray(ex, ey, (x - ex) / r, (y - ey) / r, r, false) >= r - 10)) list.push([r, x - p.x, y - p.y, d]); }
     list.sort(byDistance);
-    for (let i = 0; i < Math.min(DOORS, list.length); i++, k += COLS.doors) { const [r, x, y, d] = list[i]; out[k] = 1; out[k + 1] = x / VIEW; out[k + 2] = y / VIEW; out[k + 3] = exp(-r / 120); out[k + 4] = V.doorShut(sim, d.id) ? 1 : 0; out[k + 5] = d.locked ? 1 : 0; out[k + 6] = d.lock === 'key' ? 1 : 0; }
+    for (let i = 0; i < Math.min(DOORS, list.length); i++, k += COLS.doors) { const [r, x, y, d] = list[i]; out[k] = 1; out[k + 1] = x / VIEW; out[k + 2] = y / VIEW; out[k + 3] = exp(-r / 120); out[k + 4] = V.doorShut(sim, d.id) ? 1 : 0; out[k + 5] = d.locked ? 1 : 0; if (d.lock === 'key') { out[k + 6] = 1; out[k + 7] = Math.max(0, sim.goal.need - sim.goal.keys) / 4; } }
   }
   _hides(out, k, ex, ey) {
     const { sim, list } = this, p = sim.player; list.length = 0; for (const h of sim.hides) if (h.actor < 0 && this.sees(ex, ey, h.sx, h.sy)) list.push([Exact.hypot(h.sx - p.x, h.sy - p.y), h]); list.sort(byDistance);

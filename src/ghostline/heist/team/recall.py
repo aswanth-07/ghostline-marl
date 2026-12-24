@@ -58,7 +58,7 @@ class Senses:
         page += [at("night", c) for c in night if c.startswith("standing in a room") or c.startswith("keys in my pocket")]
         self.page = page
         rows, kinds = range(self.parts["things"]["rows"]), ("is key", "is vault", "is exit")
-        self.telling = [at("things", k, r) for r in rows for k in kinds]  # a page shows the moment that had most of these in view
+        self.telling = [at("things", k, r) for r in rows for k in kinds] + [at("doors", "has a keyhole", r) for r in range(self.parts["doors"]["rows"])]  # a page shows the moment that had most of these in view
 
 
 class Runner(nn.Module):
