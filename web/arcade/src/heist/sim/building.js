@@ -3,6 +3,9 @@
 import { HZ } from '../contract.js';
 import { LIGHT, NAV } from './world.js';
 import { NOISE } from './tuning.js';
+import { Exact } from '../level/exact.js';
+
+const { atan2, hypot } = Exact;
 
 const TAU = Math.PI * 2;
 export const wrap = (a) => { a = (a + Math.PI) % TAU; return a < 0 ? a + Math.PI : a - Math.PI; };
@@ -85,7 +88,7 @@ function switchPlace(sim, room) {
   const { world, level } = sim, d = level.doors.find((q) => q.rooms.includes(room)), h = world.heart[room]; if (!h) return null;
   const from = d ? world.door[d.id] : h; let best = -1, bd = Infinity;
   for (let c = 0; c < world.open.length; c++) if (world.roomGrid[c] === room && world.open[c] && world.hug[c] === 14) {
-    const x = (c % world.nw + 0.5) * NAV, y = (((c / world.nw) | 0) + 0.5) * NAV, q = Math.abs(Math.hypot(x - from.x, y - from.y) - 40); if (q < bd) { bd = q; best = c; }
+    const x = (c % world.nw + 0.5) * NAV, y = (((c / world.nw) | 0) + 0.5) * NAV, q = Math.abs(hypot(x - from.x, y - from.y) - 40); if (q < bd) { bd = q; best = c; }
   }
   return best < 0 ? null : { x: (best % world.nw + 0.5) * NAV, y: (((best / world.nw) | 0) + 0.5) * NAV };
 }
@@ -99,11 +102,13 @@ export function setRoomLight(sim, room, on, x, y, mine) {
   sim.emit(on ? 'light_on' : 'light_off', x, y, room, 0.2);
   if (on) sim.clearEvidence('light', room); else if (mine) { const h = sim.world.heart[room]; sim.addEvidence('light', room, h.x, h.y, 0.4); }
 }
+// e to the power of -x, for x from 0 to about 10.
+export function fade(x) { const y = -x / 64; let v = 1 + y * (1 + y / 2 * (1 + y / 3 * (1 + y / 4 * (1 + y / 5 * (1 + y / 6 * (1 + y / 7)))))); for (let i = 0; i < 6; i++) v *= v; return v; }
 export function lightAt(sim, x, y) {
   const w = sim.world, cx = (x / LIGHT) | 0, cy = (y / LIGHT) | 0; if (cx < 0 || cy < 0 || cx >= w.lw || cy >= w.lh) return 0;
   const c = cy * w.lw + cx, r = w.lightRoom[c];
   const base = r < 0 ? 0.24 : sim.roomLit[r] ? 0.12 + 0.3 * (sim.level.rooms[r].light ?? 0.6) : 0.05, g = sim.glow[c];
-  return g > 0.001 ? 1 - (1 - base) * Math.exp(-0.8 * g) : base; // pools with soft edges, never a flat white floor
+  return g > 0.001 ? 1 - (1 - base) * fade(0.8 * g) : base; // pools with soft edges, never a flat white floor
 }
 // It is the middle of the night: rooms with somebody working in them are lit,
 // halls keep every other lamp on, and most of the rest is dark.
@@ -132,14 +137,14 @@ export function stepCameras(sim) {
     const c = sim.cameras[i];
     if (c.off > sim.tick) { c.sees = false; c.lock = false; c.awareness = 0; c.call = 0; continue; }
     const speed = sim.alarm.phase >= 2 ? 1.5 : 1;
-    if (c.sees) c.look = turnTo(c.look, Math.atan2(p.y - c.y, p.x - c.x), 0.012 + 0.004 * T.d);
+    if (c.sees) c.look = turnTo(c.look, atan2(p.y - c.y, p.x - c.x), 0.012 + 0.004 * T.d);
     else if (c.hold > 0) c.hold--;
     else { c.t += speed / HZ; const u = (c.t / 5.5) % 2, tri = u < 1 ? u : 2 - u, e = tri * tri * (3 - 2 * tri); c.look = turnTo(c.look, c.facing + c.sweep * (2 * Math.min(1, Math.max(0, e * 1.25 - 0.125)) - 1), 0.02); }
     if ((sim.tick + i) % 4) continue;
     let sees = false;
     if (!p.hidden) {
-      const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
-      if (d < c.range && Math.abs(wrap(Math.atan2(dy, dx) - c.look)) < c.cone && sim.world.clear(c.x, c.y, p.x, p.y, sim.shut)) sees = true;
+      const dx = p.x - c.x, dy = p.y - c.y, d = hypot(dx, dy);
+      if (d < c.range && Math.abs(wrap(atan2(dy, dx) - c.look)) < c.cone && sim.world.clear(c.x, c.y, p.x, p.y, sim.shut)) sees = true;
     }
     if (sees && !c.sees && c.awareness < 0.05) sim.emit('camera_notice', c.x, c.y, i, 0.4);
     c.sees = sees;

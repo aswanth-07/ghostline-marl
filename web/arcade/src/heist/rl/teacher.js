@@ -6,6 +6,7 @@
 // It can play, and it can also sit beside an agent that plays and say, at every
 // decision, what it would have pressed there. That is what learning by watching
 // needs (see imitate.py).
+import { Exact } from '../level/exact.js';
 import { makeBot, SKILLS } from '../sim/bots.js';
 import { MOVES } from './observe.js';
 import { ACTS } from './env.js';
@@ -57,11 +58,11 @@ export class Teacher {
     if (tick < this.calm && p.heat <= this.bot.skill.leave && p.hide < 0) M.duck ||= CALM; else if (M.duck === CALM) M.duck = null;
   }
   // Somebody after it close by, as far as it knows?
-  heels() { const { eyes, sim } = this.env, p = sim.player; for (const m of eyes.seen.values()) if (m.m === 2 && V.isThreat(m.a) && eyes.time - m.t < 1.5 && Math.hypot(m.x - p.x, m.y - p.y) < HEELS) return true; return false; }
+  heels() { const { eyes, sim } = this.env, p = sim.player; for (const m of eyes.seen.values()) if (m.m === 2 && V.isThreat(m.a) && eyes.time - m.t < 1.5 && Exact.hypot(m.x - p.x, m.y - p.y) < HEELS) return true; return false; }
   // Left to itself the scripted player leaves a locker while the one who chased it there is still about. This one waits, though not for ever.
   sense(i) {
     const { sim, eyes } = this.env, p = sim.player; if (p.hide < 0) { this.inside = 0; return; }
-    if (++this.inside < 60 * WAIT && i.interact && p.burst <= 0) for (const m of eyes.seen.values()) if (m.m && V.isThreat(m.a) && eyes.time - m.t < 6 && Math.hypot(m.x - p.x, m.y - p.y) < 420) { i.interact = false; break; }
+    if (++this.inside < 60 * WAIT && i.interact && p.burst <= 0) for (const m of eyes.seen.values()) if (m.m && V.isThreat(m.a) && eyes.time - m.t < 6 && Exact.hypot(m.x - p.x, m.y - p.y) < 420) { i.interact = false; break; }
   }
   // Every tick: it watches all the time, and remembers a button it wanted in between.
   look() {

@@ -1,6 +1,9 @@
 // What people can see and hear. Nobody is told anything: every fact in a head
 // came in through here, or through somebody else's mouth.
 import { wrap } from './building.js';
+import { Exact } from '../level/exact.js';
+
+const { atan2, hypot } = Exact;
 
 export const SECURITY = { guard: true, sentry: true, captain: true, hound: true, drone: true, worker: false, cleaner: false };
 export const RADIO = { guard: true, sentry: true, captain: true, drone: true, hound: false, worker: false, cleaner: false };
@@ -20,7 +23,7 @@ export function sight(sim, a) {
   const p = sim.player, T = sim.T; if (p.hidden) return 0;
   const dx = p.x - a.x, dy = p.y - a.y, d2 = dx * dx + dy * dy, reach = T.range * a.sharp;
   if (d2 > reach * reach * 1.45) return 0;
-  const d = Math.sqrt(d2), off = Math.abs(wrap(Math.atan2(dy, dx) - a.facing - a.glance));
+  const d = Math.sqrt(d2), off = Math.abs(wrap(atan2(dy, dx) - a.facing - a.glance));
   // Clear in the middle, a feeling of movement at the edge, nothing behind.
   let side = off < T.cone ? 1 : off < T.cone + 0.45 ? 1 - (off - T.cone) / 0.45 * 0.72 : off < 1.75 ? 0.18 : 0;
   if (a.awareness > 0.5) side = Math.max(side, off < 1.9 ? 0.6 : 0); // already looking for it
@@ -41,7 +44,7 @@ export function carry(sim, x, y, radius, kind, by = -1) {
   const T = sim.T;
   for (let i = 0; i < sim.actors.length; i++) {
     const a = sim.actors[i]; if (a.down || a.gone || a.kind === 'drone' || i === by) continue;
-    const dx = x - a.x, dy = y - a.y, d = Math.hypot(dx, dy); let R = radius * T.hearing * a.ears * (a.mode === 'chat' ? 0.75 : a.mode === 'sleep' ? 0.6 : 1); if (d > R) continue;
+    const dx = x - a.x, dy = y - a.y, d = hypot(dx, dy); let R = radius * T.hearing * a.ears * (a.mode === 'chat' ? 0.75 : a.mode === 'sleep' ? 0.6 : 1); if (d > R) continue;
     const thick = !sim.world.clear(a.x, a.y, x, y, sim.shut); if (thick) R *= 0.62; if (d > R) continue;
     sim.hear(a, x, y, 1 - d / R, kind, thick);
   }

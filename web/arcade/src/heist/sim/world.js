@@ -2,6 +2,9 @@
 // of sight, a routing grid, which room a point is in, and how light falls.
 // One World is shared by every simulation of the same level.
 import { ACTOR_RADIUS, inLoop } from '../contract.js';
+import { Exact } from '../level/exact.js';
+
+const { cos, hypot, sin } = Exact;
 
 export const CELL = 32;      // spatial index
 export const NAV = 8;        // routing grid; nobody is ever snapped to it
@@ -49,11 +52,11 @@ function segCellDistance(ax, ay, bx, by, x0, y0, x1, y1) {
     if (p === 0) { if (q < 0) { hit = false; break; } } else { const r = q / p; if (p < 0) { if (r > t1) { hit = false; break; } if (r > t0) t0 = r; } else { if (r < t0) { hit = false; break; } if (r < t1) t1 = r; } }
   }
   if (hit) return 0;
-  const box = (x, y) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+  const box = (x, y) => hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
   let best = Math.min(box(ax, ay), box(bx, by)); const l = dx * dx + dy * dy || 1;
   for (const [cx, cy] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) {
     const t = Math.min(1, Math.max(0, ((cx - ax) * dx + (cy - ay) * dy) / l));
-    best = Math.min(best, Math.hypot(cx - ax - dx * t, cy - ay - dy * t));
+    best = Math.min(best, hypot(cx - ax - dx * t, cy - ay - dy * t));
   }
   return best;
 }
@@ -91,10 +94,10 @@ export class World {
     const props = this.level.props, solid = props.filter((p) => p.solid);
     this.boxId = Int32Array.from(solid, (p) => p.id);
     this.box = new Float64Array(solid.length * 6); // x y cos sin halfW halfH
-    solid.forEach((p, i) => this.box.set([p.x, p.y, Math.cos(p.angle), Math.sin(p.angle), p.w / 2, p.h / 2], i * 6));
+    solid.forEach((p, i) => this.box.set([p.x, p.y, cos(p.angle), sin(p.angle), p.w / 2, p.h / 2], i * 6));
     const near = new CellIndex(this.cols, this.rows);
     solid.forEach((p, i) => {
-      const c = Math.abs(Math.cos(p.angle)), s = Math.abs(Math.sin(p.angle)), ex = (p.w * c + p.h * s) / 2 + REACH, ey = (p.w * s + p.h * c) / 2 + REACH;
+      const c = Math.abs(cos(p.angle)), s = Math.abs(sin(p.angle)), ex = (p.w * c + p.h * s) / 2 + REACH, ey = (p.w * s + p.h * c) / 2 + REACH;
       for (let y = Math.floor((p.y - ey) / CELL); y <= Math.floor((p.y + ey) / CELL); y++) for (let x = Math.floor((p.x - ex) / CELL); x <= Math.floor((p.x + ex) / CELL); x++) near.put(x, y, i);
     });
     this.boxes = near.pack();
@@ -102,7 +105,7 @@ export class World {
     const s = [], kind = [], ref = [], low = [];
     for (let i = 0; i < this.segKind.length; i++) if (this.segKind[i] !== GLASS) { s.push(this.seg[i * 4], this.seg[i * 4 + 1], this.seg[i * 4 + 2], this.seg[i * 4 + 3]); kind.push(this.segKind[i]); ref.push(this.segRef[i]); }
     const edges = (p, out, inset) => {
-      const c = Math.cos(p.angle), q = Math.sin(p.angle), w = Math.max(1, p.w / 2 - inset), h = Math.max(1, p.h / 2 - inset);
+      const c = cos(p.angle), q = sin(p.angle), w = Math.max(1, p.w / 2 - inset), h = Math.max(1, p.h / 2 - inset);
       const at = (u, v) => [p.x + u * c - v * q, p.y + u * q + v * c], k = [at(-w, -h), at(w, -h), at(w, h), at(-w, h)];
       for (let i = 0; i < 4; i++) out.push(k[i][0], k[i][1], k[(i + 1) % 4][0], k[(i + 1) % 4][1]);
     };
@@ -133,7 +136,7 @@ export class World {
         const ux = x - ax - dx * t, uy = y - ay - dy * t, d2 = ux * ux + uy * uy;
         if (d2 >= r * r) continue;
         const d = Math.sqrt(d2);
-        if (r - d > depth) { depth = r - d; if (d > 1e-6) { nx = ux / d; ny = uy / d; } else { const l = Math.hypot(dx, dy); nx = -dy / l; ny = dx / l; } door = kind === DOOR ? segRef[i] : -1; }
+        if (r - d > depth) { depth = r - d; if (d > 1e-6) { nx = ux / d; ny = uy / d; } else { const l = hypot(dx, dy); nx = -dy / l; ny = dx / l; } door = kind === DOOR ? segRef[i] : -1; }
       }
       for (let k = boxes.off[cell], end = boxes.off[cell + 1]; k < end; k++) {
         const j = boxes.items[k] * 6, c = box[j + 2], s = box[j + 3], hw = box[j + 4], hh = box[j + 5], ox = x - box[j], oy = y - box[j + 1];
@@ -181,7 +184,7 @@ export class World {
   clear(x0, y0, x1, y1, shut) { return !this.crosses(x0, y0, x1, y1, this.sight, this.sightSeg, this.sightKind, this.sightRef, shut); }
   // Something waist-high between them: hides a crouched runner who is close to it.
   covered(x0, y0, x1, y1) {
-    const dx = x0 - x1, dy = y0 - y1, d = Math.hypot(dx, dy); if (d < 30) return false;
+    const dx = x0 - x1, dy = y0 - y1, d = hypot(dx, dy); if (d < 30) return false;
     const k = Math.min(1, 46 / d);
     return this.crosses(x1, y1, x1 + dx * k, y1 + dy * k, this.lows, this.lowSeg, null, null, null);
   }
@@ -214,7 +217,7 @@ export class World {
     };
     for (let i = 0; i < this.segKind.length; i++) if (this.segKind[i] !== DOOR) block(this.seg[i * 4], this.seg[i * 4 + 1], this.seg[i * 4 + 2], this.seg[i * 4 + 3]);
     for (let i = 0; i < this.boxId.length; i++) {
-      const j = i * 6, bx = this.box[j], by = this.box[j + 1], c = this.box[j + 2], s = this.box[j + 3], hw = this.box[j + 4] + R, hh = this.box[j + 5] + R, r = Math.hypot(hw, hh);
+      const j = i * 6, bx = this.box[j], by = this.box[j + 1], c = this.box[j + 2], s = this.box[j + 3], hw = this.box[j + 4] + R, hh = this.box[j + 5] + R, r = hypot(hw, hh);
       for (let y = Math.max(0, Math.floor((by - r) / NAV)); y <= Math.min(h - 1, Math.floor((by + r) / NAV)); y++) for (let x = Math.max(0, Math.floor((bx - r) / NAV)); x <= Math.min(w - 1, Math.floor((bx + r) / NAV)); x++) {
         const px = (x + 0.5) * NAV - bx, py = (y + 0.5) * NAV - by;
         if (Math.abs(px * c + py * s) <= hw && Math.abs(py * c - px * s) <= hh) open[y * w + x] = 0;
@@ -248,7 +251,7 @@ export class World {
   }
   // Straight walk between two points over open cells.
   strideClear(open, x0, y0, x1, y1) {
-    const dx = x1 - x0, dy = y1 - y0, n = Math.ceil(Math.hypot(dx, dy) / 5), w = this.nw;
+    const dx = x1 - x0, dy = y1 - y0, n = Math.ceil(hypot(dx, dy) / 5), w = this.nw;
     for (let i = 0; i <= n; i++) { const t = n ? i / n : 0, c = (((y0 + dy * t) / NAV) | 0) * w + (((x0 + dx * t) / NAV) | 0); if (!open[c]) return false; }
     return true;
   }
@@ -293,7 +296,7 @@ export class World {
       while (step > 1) { step >>= 1; if (far - step >= 0 && this.strideClear(open, ax, ay, (trail[far - step] % w + 0.5) * NAV, (((trail[far - step] / w) | 0) + 0.5) * NAV)) far -= step; }
       i = far; ax = (trail[i] % w + 0.5) * NAV; ay = (((trail[i] / w) | 0) + 0.5) * NAV; out[count * 2] = ax; out[count * 2 + 1] = ay; count++;
     }
-    if (count) { const px = out[count * 2 - 2], py = out[count * 2 - 1]; if (this.strideClear(open, px, py, x1, y1) && Math.hypot(px - x1, py - y1) < NAV * 2) { out[count * 2 - 2] = x1; out[count * 2 - 1] = y1; } }
+    if (count) { const px = out[count * 2 - 2], py = out[count * 2 - 1]; if (this.strideClear(open, px, py, x1, y1) && hypot(px - x1, py - y1) < NAV * 2) { out[count * 2 - 2] = x1; out[count * 2 - 1] = y1; } }
     return count;
   }
   // The same for a place people keep going to (a desk, a door, a kettle): one
@@ -380,7 +383,7 @@ export class World {
     this.lamp = this.level.lights.map((l) => {
       const cells = [], glow = [], r = l.radius * 1.15;
       for (let y = Math.max(0, Math.floor((l.y - r) / LIGHT)); y <= Math.min(h - 1, Math.floor((l.y + r) / LIGHT)); y++) for (let x = Math.max(0, Math.floor((l.x - r) / LIGHT)); x <= Math.min(w - 1, Math.floor((l.x + r) / LIGHT)); x++) {
-        const px = (x + 0.5) * LIGHT, py = (y + 0.5) * LIGHT, d = Math.hypot(px - l.x, py - l.y) / r; if (d >= 1) continue;
+        const px = (x + 0.5) * LIGHT, py = (y + 0.5) * LIGHT, d = hypot(px - l.x, py - l.y) / r; if (d >= 1) continue;
         if (d * r > 20 && !this.clear(l.x, l.y, px, py, shut)) continue;
         cells.push(y * w + x); glow.push(0.72 * (1 - d * d));
       }
@@ -397,9 +400,9 @@ export class World {
     // Which door, if any, a body at this spot is about to use.
     const w = (this.dw = Math.ceil(this.width / LIGHT)), h = Math.ceil(this.height / LIGHT), near = (this.doorNear = new Int16Array(w * h).fill(-1)), best = new Float32Array(w * h).fill(Infinity);
     this.door = this.level.doors.map((d, i) => {
-      const [ax, ay] = d.a, [bx, by] = d.b, dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, x = (ax + bx) / 2, y = (ay + by) / 2, R = l / 2 + 34;
+      const [ax, ay] = d.a, [bx, by] = d.b, dx = bx - ax, dy = by - ay, l = hypot(dx, dy) || 1, x = (ax + bx) / 2, y = (ay + by) / 2, R = l / 2 + 34;
       for (let cy = Math.max(0, Math.floor((y - R) / LIGHT)); cy <= Math.min(h - 1, Math.floor((y + R) / LIGHT)); cy++) for (let cx = Math.max(0, Math.floor((x - R) / LIGHT)); cx <= Math.min(w - 1, Math.floor((x + R) / LIGHT)); cx++) {
-        const px = (cx + 0.5) * LIGHT, py = (cy + 0.5) * LIGHT, t = Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / (l * l))), q = Math.hypot(px - ax - dx * t, py - ay - dy * t);
+        const px = (cx + 0.5) * LIGHT, py = (cy + 0.5) * LIGHT, t = Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / (l * l))), q = hypot(px - ax - dx * t, py - ay - dy * t);
         if (q < 42 && q < best[cy * w + cx]) { best[cy * w + cx] = q; near[cy * w + cx] = i; }
       }
       return { x, y, nx: -dy / l, ny: dx / l, ax, ay, dx, dy, l };

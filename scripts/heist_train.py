@@ -31,6 +31,10 @@ def main() -> None:
     parser.add_argument("--gamma", type=float, default=Config.gamma)
     parser.add_argument("--epochs", type=int, default=Config.epochs, help="times each batch of play is learned from")
     parser.add_argument("--lr", type=float, default=Config.lr)
+    parser.add_argument("--critic-lr", type=float, help="learning rate of the critic, by default the same")
+    parser.add_argument("--horizon", type=int, default=Config.horizon, help="decisions per game between updates")
+    parser.add_argument("--lam", type=float, default=Config.lam)
+    parser.add_argument("--average", type=float, default=0.0, help="save a running average of the agent, 0.98 remembers about 50 updates")
     parser.add_argument("--promote", type=float, default=Config.promote, help="share of wins that moves the lesson up")
     parser.add_argument("--keep-every", type=int, default=0, help="also keep the agent every so many decisions, for a learning curve")
     parser.add_argument("--start", type=float, default=0.0)
@@ -39,6 +43,7 @@ def main() -> None:
     parser.add_argument("--entropy", type=float, default=Config.entropy, help="how much to value variety")
     parser.add_argument("--reward", choices=("sparse", "milestones"), default="sparse")
     parser.add_argument("--shaping", choices=("none", "potential", "progress"), default="progress")
+    parser.add_argument("--shaping-scale", type=float, default=1 / 400, help="what a unit of the way is worth, beside 1 for the win")
     parser.add_argument("--seen-cost", type=float, default=0.0, help="taken off for each second in someone's view")
     parser.add_argument("--hit-cost", type=float, default=0.0, help="taken off for each heart lost")
     parser.add_argument("--guide", choices=("route", "compass"), default="route")
@@ -51,8 +56,8 @@ def main() -> None:
         if count[0] % 10 == 1:
             print(f"{row['step']:>10,} steps  {row['seconds']:>6.0f} s  lesson {row['frontier']:.2f}  wins {(row['success'] or 0):>4.0%}  caught {(row['caught'] or 0):>4.0%}  {row['steps_per_second']:,} steps/s", flush=True)
 
-    options = {"reward": args.reward, "shaping": args.shaping, "seenCost": args.seen_cost, "hitCost": args.hit_cost, "guide": args.guide}
-    train(Config(out=args.out, minutes=args.minutes, max_steps=args.steps, gamma=args.gamma, epochs=args.epochs, lr=args.lr, promote=args.promote, keep_every=args.keep_every, resume=args.resume, seed=args.seed, envs=args.envs, workers=args.workers, rung=args.rung, start=args.start, spread=args.spread, warm=args.warm, entropy=args.entropy, entropy_end=min(args.entropy, Config.entropy_end), game=args.game, options=options), report)
+    options = {"reward": args.reward, "shaping": args.shaping, "shapingScale": args.shaping_scale, "seenCost": args.seen_cost, "hitCost": args.hit_cost, "guide": args.guide}
+    train(Config(out=args.out, minutes=args.minutes, max_steps=args.steps, gamma=args.gamma, epochs=args.epochs, lr=args.lr, critic_lr=args.critic_lr, horizon=args.horizon, lam=args.lam, average=args.average, promote=args.promote, keep_every=args.keep_every, resume=args.resume, seed=args.seed, envs=args.envs, workers=args.workers, rung=args.rung, start=args.start, spread=args.spread, warm=args.warm, entropy=args.entropy, entropy_end=min(args.entropy, Config.entropy_end), game=args.game, options=options), report)
 
 
 if __name__ == "__main__":

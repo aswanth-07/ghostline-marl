@@ -38,6 +38,7 @@ class Config:
     epochs: int = 3
     batches: int = 8
     lr: float = 5e-4
+    critic_lr: float | None = None  # the same as lr unless given
     gamma: float = 0.995
     lam: float = 0.95
     clip: float = 0.2
@@ -45,6 +46,7 @@ class Config:
     entropy_end: float = 0.003
     value_weight: float = 0.5
     max_norm: float = 0.5
+    average: float = 0.0  # what is saved is a running average of the actor with this memory per update, which plays steadier
     target_kl: float = 0.03
     hidden: tuple[int, ...] = (256, 128)
     seed: int = 1
@@ -80,7 +82,17 @@ def train(config: Config, report: Callable[[dict[str, Any]], None] | None = None
             out.mkdir(parents=True, exist_ok=True)
             (out / "config.json").write_text(json.dumps(asdict(c), indent=1))
             log, episodes = open(out / "progress.jsonl", "a"), open(out / "episodes.jsonl", "a")
-        actor_opt, critic_opt = Adam(policy.actor.params, c.lr), Adam(policy.critic.params, c.lr)
+        actor_opt, critic_opt = Adam(policy.actor.params, c.lr), Adam(policy.critic.params, c.critic_lr or c.lr)
+        calm = [p.copy() for p in policy.actor.params]
+
+        def save(name: str) -> None:
+            now = [p.copy() for p in policy.actor.params]
+            for p, mean in zip(policy.actor.params, calm):
+                p[...] = mean
+            policy.save(out / name, steps=steps, seconds=spent + time.time() - began, frontier=ladder.frontier)
+            for p, own in zip(policy.actor.params, now):
+                p[...] = own
+
         T, N, D = c.horizon, c.envs, batch.obs_size
         obs = np.empty((T, N, D), np.float32)
         act = np.empty((T, N, len(batch.action_sizes)), np.uint8)
@@ -131,6 +143,8 @@ def train(config: Config, report: Callable[[dict[str, Any]], None] | None = None
             b_obs, b_act, b_mask, b_logp, b_adv, b_target = map(flat, (obs, act, mask, logp, advantage, target))
             entropy_weight = c.entropy + (c.entropy_end - c.entropy) * progress
             stats = _update(policy, actor_opt if update > c.warm else None, critic_opt, c, rng, entropy_weight, b_obs, b_act, b_mask, b_logp, b_adv, b_target)
+            for mean, p in zip(calm, policy.actor.params):
+                mean += (1 - c.average) * (p - mean)
             row = {
                 "step": steps,
                 "seconds": round(spent + time.time() - began, 1),
@@ -150,20 +164,22 @@ def train(config: Config, report: Callable[[dict[str, Any]], None] | None = None
                 log.write(json.dumps(row) + "\n")
                 if ladder.frontier >= mark + 1:  # keep the agent as it was at each whole lesson, to look back at
                     mark = int(ladder.frontier)
-                    policy.save(out / f"lesson-{mark}.npz", steps=steps, seconds=spent + time.time() - began, frontier=ladder.frontier)
+                    save(f"lesson-{mark}.npz")
                 if c.keep_every and steps // c.keep_every > kept:
                     kept = steps // c.keep_every
-                    policy.save(out / f"step-{kept * c.keep_every:09d}.npz", steps=steps, seconds=spent + time.time() - began, frontier=ladder.frontier)
+                    save(f"step-{kept * c.keep_every:09d}.npz")
                 if update % 10 == 0:
                     log.flush()
                     episodes.flush()
-                    policy.save(out / "policy.npz", steps=steps, seconds=spent + time.time() - began, frontier=ladder.frontier)
+                    save("policy.npz")
             if report:
                 report(row)
         if out:
             log.close()
             episodes.close()
-            policy.save(out / "policy.npz", steps=steps, seconds=spent + time.time() - began, frontier=ladder.frontier)
+            save("policy.npz")
+        for p, mean in zip(policy.actor.params, calm):
+            p[...] = mean
     finally:
         batch.close()
     return policy

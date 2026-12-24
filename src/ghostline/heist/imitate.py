@@ -45,6 +45,7 @@ class Lessons:
     low: float = 3.0  # rungs are dealt evenly from here
     high: float = 9.0  # to here
     seed: int = 1
+    keep: float = 0  # also keep the agent every so many minutes, for a learning curve
     resume: str | None = None
     teacher: str = "skilled"  # any scripted player, see heist/rl/bots.js, or "expert"
     game: str = "heist"
@@ -73,7 +74,7 @@ def imitate(config: Lessons, report: Callable[[dict[str, Any]], None] | None = N
         teaching = np.ones(N, bool)  # who holds the pad in each game
         ends: list[tuple[float, bool, bool]] = []
         losses: list[tuple[float, float]] = []
-        began = marked = time.time()
+        began = marked = kept = time.time()
         while time.time() - began < c.minutes * 60 and steps < c.max_steps:
             progress = min(1.0, max((time.time() - began) / (c.minutes * 60), steps / c.max_steps))
             obs, mask, advice = batch.obs.copy(), batch.mask.copy(), batch.advice.copy()
@@ -112,6 +113,9 @@ def imitate(config: Lessons, report: Callable[[dict[str, Any]], None] | None = N
                     log.write(json.dumps(row) + "\n")
                     log.flush()
                     policy.save(out / "policy.npz", steps=steps, seconds=marked - began)
+                    if c.keep and marked - kept >= 60 * c.keep - 10:
+                        kept = marked
+                        policy.save(out / f"step-{steps:09d}.npz", steps=steps, seconds=marked - began)
                 if report:
                     report(row)
         if out:

@@ -16,6 +16,9 @@ import { THINK, enter, hear, notice, reflex, tell, think } from './mind.js';
 import * as team from './team.js';
 import * as things from './things.js';
 import { hurt, makeRunner, mend, stepRunner } from './runner.js';
+import { Exact } from '../level/exact.js';
+
+const { cos, hypot, sin } = Exact; // no Math.sin and the like in here: browsers round those differently, and then a night is not the same night everywhere
 
 const AREA = 420000; // floor of an ordinary building
 export { NOISE, PACE, tuningFor } from './tuning.js';
@@ -29,7 +32,7 @@ export class HeistSim {
     this.tick = 0; this.time = 0; this.score = 0; this.done = false; this.outcome = null; this.events = []; this.pool = []; this.top = 0;
     this.nav = Uint8Array.from(this.world.open); this.navKey = 0;
     this.stats = { spotted: 0, screams: 0, notices: 0, reports: 0, told: 0, escapes: 0, dodges: 0, bursts: 0, hits: 0, hides: 0, vents: 0, takedowns: 0, dashes: 0, tools: 0, nearMisses: 0, cameraLocks: 0, blows: 0, slips: 0, zaps: 0, lifts: 0, mends: 0, rolls: 0, missed: 0, seenTicks: 0, huntTicks: 0 };
-    this.tallies = {}; this.seenAt = -99999; this.joltAt = 0; this.racket = 0; this.racketAt = 0; this.nearAt = 0; this.intel = 0; this.launched = false; this.lineAt = {};
+    this.tallies = {}; this.seenAt = -99999; this.joltAt = 0; this.racket = 0; this.racketAt = 0; this.nearAt = 0; this.hotAt = -99999; this.intel = 0; this.launched = false; this.lineAt = {};
     this.objectives = level.objectives.map((o) => ({ ...o, taken: false, progress: 0, shake: 0, called: 0 })); this.vault = this.objectives.find((o) => o.kind === 'vault') || null;
     this.exits = level.exits.map((e) => ({ ...e, open: false })); this.goal = { keys: 0, need: this.objectives.filter((o) => o.kind === 'key').length, vault: false, exit: false, left: this.T.shift, hold: 0 };
     this.roomIds = []; this.spotsIn = level.rooms.map((_, i) => level.spots.filter((s) => s.room === i)); this.spotBy = new Int16Array(level.spots.length).fill(-1);
@@ -51,12 +54,13 @@ export class HeistSim {
       if (a.sayT > 0 && --a.sayT === 0) a.say = null;
       const pose = a.hardT > this.tick ? a.hard : a.held < 9 && a.vx * a.vx + a.vy * a.vy > 150 ? (a.pace > 90 ? 'run' : 'walk') : a.still; if (pose !== a.pose) { a.pose = pose; a.poseT = 0; } else a.poseT++;
       if (a.awareness > top) top = a.awareness; if (a.sees) seen++; if (a.mode === 'pursue' || a.mode === 'strike' || a.mode === 'chase') hunted = true;
+      if (a.sees || a.mode === 'challenge') this.hotAt = this.tick;
     }
     mingle(this); for (const c of this.cameras) { if (c.awareness > top) top = c.awareness; if (c.sees) seen++; }
-    p.heat = top; p.seen = seen; mend(this, hunted); if (seen) this.stats.seenTicks++; if (hunted) this.stats.huntTicks++; stepAlarm(this);
+    p.heat = top; p.seen = seen; mend(this, hunted); if (seen) this.stats.seenTicks++; if (hunted) { this.stats.huntTicks++; this.hotAt = this.tick; } stepAlarm(this);
     if (p.health <= 0 && !this.done) this.end('caught');
     const G = this.goal; G.hold = p.hold; G.left = Math.max(0, this.T.shift - this.time);
-    if (!this.done && G.exit && !p.hidden) for (const e of this.exits) if (e.open && Math.hypot(e.x - p.x, e.y - p.y) < e.radius) { this.emit('escape', e.x, e.y, e.id, 0.8); this.end('escaped'); break; }
+    if (!this.done && G.exit && !p.hidden) for (const e of this.exits) if (e.open && hypot(e.x - p.x, e.y - p.y) < e.radius) { this.emit('escape', e.x, e.y, e.id, 0.8); this.end('escaped'); break; }
     if (!this.done && G.left <= 0) { this.emit('timeout', p.x, p.y, -1, 0.6); this.end('timeout'); }
     return this;
   }
@@ -74,7 +78,7 @@ export class HeistSim {
 
   // Nobody stands inside anybody else: they give way first, and you do if they cannot.
   apart(a, p) {
-    const near = a.size + 11, dx = a.x - p.x, dy = a.y - p.y; if (dx > near || dx < -near || dy > near || dy < -near) return; const d = Math.hypot(dx, dy); if (d >= near) return; const w = this.world, c = d > 0.01 ? dx / d : Math.cos(p.facing), s = d > 0.01 ? dy / d : Math.sin(p.facing), k = Math.min(3.2, near - d);
+    const near = a.size + 11, dx = a.x - p.x, dy = a.y - p.y; if (dx > near || dx < -near || dy > near || dy < -near) return; const d = hypot(dx, dy); if (d >= near) return; const w = this.world, c = d > 0.01 ? dx / d : cos(p.facing), s = d > 0.01 ? dy / d : sin(p.facing), k = Math.min(3.2, near - d);
     w.resolve(a.x + c * k, a.y + s * k, a.size, this.shut, this.pane); const got = (w.px - a.x) * c + (w.py - a.y) * s; a.x = w.px; a.y = w.py; if (got < k * 0.5) { w.resolve(p.x - c * k * 0.5, p.y - s * k * 0.5, 9, this.shut, this.pane); p.x = w.px; p.y = w.py; }
   }
 
@@ -107,9 +111,9 @@ export class HeistSim {
 
   // ----------------------------------------------------------------- lookups
   count(mode) { let n = 0; for (const a of this.actors) if (a.mode === mode && !a.down) n++; return n; }
-  crowdAt(x, y) { let n = 0; for (const a of this.actors) if ((a.kind === 'worker' || a.kind === 'cleaner') && !a.down && !a.gone && a.mode !== 'scream' && a.mode !== 'cower' && Math.hypot(a.x - x, a.y - y) < 62) n++; return n; }
-  valueNear(x, y) { let v = 0; for (const o of this.level.objectives) if (o.kind !== 'loot') v = Math.max(v, (o.kind === 'vault' ? 1.3 : 1) * (1 - Math.hypot(o.x - x, o.y - y) / 420)); return v; }
-  frontDoor() { return this.exits.find((e) => e.kind === 'front') || [...this.exits].sort((a, b) => Math.hypot(a.x - this.level.spawn.x, a.y - this.level.spawn.y) - Math.hypot(b.x - this.level.spawn.x, b.y - this.level.spawn.y) || a.id - b.id)[0]; }
+  crowdAt(x, y) { let n = 0; for (const a of this.actors) if ((a.kind === 'worker' || a.kind === 'cleaner') && !a.down && !a.gone && a.mode !== 'scream' && a.mode !== 'cower' && hypot(a.x - x, a.y - y) < 62) n++; return n; }
+  valueNear(x, y) { let v = 0; for (const o of this.level.objectives) if (o.kind !== 'loot') v = Math.max(v, (o.kind === 'vault' ? 1.3 : 1) * (1 - hypot(o.x - x, o.y - y) / 420)); return v; }
+  frontDoor() { return this.exits.find((e) => e.kind === 'front') || [...this.exits].sort((a, b) => hypot(a.x - this.level.spawn.x, a.y - this.level.spawn.y) - hypot(b.x - this.level.spawn.x, b.y - this.level.spawn.y) || a.id - b.id)[0]; }
 
   // ------------------------------------------------------------------- alarm
   lockdown(wait) { const a = this.alarm; if (a.phase === 3) return; const t = this.tick + Math.max(1, secs(wait)); if (!a.lockdownAt || t < a.lockdownAt) a.lockdownAt = t; }

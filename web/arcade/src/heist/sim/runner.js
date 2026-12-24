@@ -2,9 +2,12 @@
 // loud thing is a choice, and every hold can be let go of.
 import { ACTOR_RADIUS, DT, HZ } from '../contract.js';
 import { NOISE, PACE } from './tuning.js';
-import { blockDoor, lightAt, pushDoor, secs, setRoomLight, shutDoor, turnTo, wrap } from './building.js';
+import { blockDoor, fade, lightAt, pushDoor, secs, setRoomLight, shutDoor, turnTo, wrap } from './building.js';
+import { Exact } from '../level/exact.js';
 
-const EASE_IN = 1 - Math.exp(-15 * DT), EASE_OUT = 1 - Math.exp(-21 * DT), BUFFER = 9;
+const { atan2, cos, hypot, sin } = Exact;
+
+const EASE_IN = 1 - fade(15 * DT), EASE_OUT = 1 - fade(21 * DT), BUFFER = 9;
 const DASH_COST = 0.34, REACH = 30, THROW = 230;
 export const POCKET = 1000; // a 'loot' prompt with an id from here up is a hand in the pocket of actor id - POCKET
 const PROBE = [7, -7, 13, -13, 19, -19];
@@ -30,7 +33,7 @@ export function stepRunner(sim, input) {
   if (input.interact && !p.usedUse) p.wantUse = BUFFER; else if (p.wantUse > 0) p.wantUse--;
   const tool = input.tool && input.tool !== p.usedTool ? input.tool : null; // once per press
   p.usedDash = !!input.dash; p.usedUse = !!input.interact; p.usedTool = input.tool || null;
-  let mx = +input.moveX || 0, my = +input.moveY || 0; const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
+  let mx = +input.moveX || 0, my = +input.moveY || 0; const ml = hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
   const push = Math.min(1, ml);
   if (p.safe > 0) p.safe--; if (p.burst > 0) p.burst--; if (p.slow > 0) p.slow--; if (p.ghost > 0) p.ghost--;
   p.noise = Math.max(0, p.noise - 0.035);
@@ -48,13 +51,13 @@ export function stepRunner(sim, input) {
   // The dash is a promise: a short burst you mostly cannot steer, and it is heard.
   if (p.wantDash && !shadow && p.dash === 0 && p.recover === 0 && p.energy >= DASH_COST && p.carrying === null) {
     p.wantDash = 0; p.energy -= DASH_COST; p.dash = PACE.dashTicks; p.ghost = 13; p.sneaking = false; // nothing lands while ghost lasts, wall or no wall
-    if (push > 0.2) { p.dashX = mx / push; p.dashY = my / push; } else { p.dashX = Math.cos(p.facing); p.dashY = Math.sin(p.facing); }
+    if (push > 0.2) { p.dashX = mx / push; p.dashY = my / push; } else { p.dashX = cos(p.facing); p.dashY = sin(p.facing); }
     sim.emit('dash', p.x, p.y, -1, 0.7); make(sim, p, NOISE.dash, 'dash'); sim.stats.dashes++;
   }
   if (p.dash > 0) {
-    if (push > 0.2) { p.dashX += mx * 0.045; p.dashY += my * 0.045; const l = Math.hypot(p.dashX, p.dashY); p.dashX /= l; p.dashY /= l; }
+    if (push > 0.2) { p.dashX += mx * 0.045; p.dashY += my * 0.045; const l = hypot(p.dashX, p.dashY); p.dashX /= l; p.dashY /= l; }
     const k = p.dash > 5 ? 1 : 0.45 + 0.11 * p.dash; p.vx = p.dashX * PACE.dash * k; p.vy = p.dashY * PACE.dash * k; p.dash--;
-    p.facing = Math.atan2(p.dashY, p.dashX);
+    p.facing = atan2(p.dashY, p.dashX);
     const hit = shift(sim, p, p.vx * DT, p.vy * DT, true);
     if (hit > 0.8) { p.dash = 0; p.recover = PACE.dashRecover + 6; p.vx *= -0.12; p.vy *= -0.12; sim.emit('bump', p.x, p.y, -1, 0.4); make(sim, p, NOISE.bump, 'step'); }
     else if (p.dash === 0) { p.recover = PACE.dashRecover; sim.emit('land', p.x, p.y, -1, 0.35); make(sim, p, NOISE.land, 'step'); }
@@ -67,8 +70,8 @@ export function stepRunner(sim, input) {
   const k = push > 0.01 ? EASE_IN : EASE_OUT; p.vx += (tx - p.vx) * k; p.vy += (ty - p.vy) * k;
   if (push < 0.01 && p.vx * p.vx + p.vy * p.vy < 9) { p.vx = 0; p.vy = 0; }
   shift(sim, p, p.vx * DT, p.vy * DT, push > 0.1);
-  const speed = Math.hypot(p.vx, p.vy);
-  if (push > 0.1) p.facing = turnTo(p.facing, Math.atan2(my, mx), 0.26);
+  const speed = hypot(p.vx, p.vy);
+  if (push > 0.1) p.facing = turnTo(p.facing, atan2(my, mx), 0.26);
   if (p.carrying !== null) dragBody(sim, p);
   setPose(p, p.carrying !== null ? 'carry' : speed < 8 ? (p.sneaking ? 'peek' : 'idle') : p.sneaking ? 'sneak' : 'walk');
   after(sim, p, speed);
@@ -77,13 +80,13 @@ export function stepRunner(sim, input) {
 // Moves the body, slides it along whatever it meets and tucks it round corners.
 // Returns how squarely it hit something, 0 to 1.
 function shift(sim, p, dx, dy, assist) {
-  const { world } = sim, step = Math.hypot(dx, dy); if (step < 1e-4) return 0;
+  const { world } = sim, step = hypot(dx, dy); if (step < 1e-4) return 0;
   const n = step > 5 ? 2 : 1, x0 = p.x, y0 = p.y; let square = 0, touched = false;
   for (let i = 0; i < n; i++) {
     const ox = p.x, oy = p.y; doorsAhead(sim, p, dx / step, dy / step, step * HZ);
     if (world.resolve(p.x + dx / n, p.y + dy / n, ACTOR_RADIUS, sim.shut, sim.pane)) { touched = true; square = Math.max(square, -(world.nx * dx + world.ny * dy) / step); }
     p.x = world.px; p.y = world.py;
-    if (assist && square > 0.45 && Math.hypot(p.x - ox, p.y - oy) < step / n * 0.45) {
+    if (assist && square > 0.45 && hypot(p.x - ox, p.y - oy) < step / n * 0.45) {
       // Nearly round the corner? Then help it round instead of stopping dead.
       const ux = dx / step, uy = dy / step;
       for (let j = 0; j < PROBE.length; j++) {
@@ -96,7 +99,7 @@ function shift(sim, p, dx, dy, assist) {
   }
   if (square > 0 && p.dash === 0) { const l = world.nx * p.vx + world.ny * p.vy; if (l < 0) { p.vx -= world.nx * l; p.vy -= world.ny * l; } }
   // Between two walls that leaves a push along the first: nobody is faster than the ground they cover.
-  if (touched && p.dash === 0) { const v = Math.hypot(p.vx, p.vy), m = Math.hypot(p.x - x0, p.y - y0) * HZ; if (m < v) { p.vx *= m / v; p.vy *= m / v; } }
+  if (touched && p.dash === 0) { const v = hypot(p.vx, p.vy), m = hypot(p.x - x0, p.y - y0) * HZ; if (m < v) { p.vx *= m / v; p.vy *= m / v; } }
   return square;
 }
 function doorsAhead(sim, p, ux, uy, speed) {
@@ -129,8 +132,8 @@ const NONE = null;
 function reach(sim, p) {
   let best = NONE, score = Infinity; const { world } = sim;
   const offer = (kind, id, x, y, need, bias, far) => {
-    const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy); if (d > far) return;
-    const s = d + bias + (d > 10 && Math.abs(wrap(Math.atan2(dy, dx) - p.facing)) > 1.9 ? 14 : 0);
+    const dx = x - p.x, dy = y - p.y, d = hypot(dx, dy); if (d > far) return;
+    const s = d + bias + (d > 10 && Math.abs(wrap(atan2(dy, dx) - p.facing)) > 1.9 ? 14 : 0);
     if (s < score) { score = s; best = { kind, id, x, y, need }; }
   };
   if (p.carrying !== null) { for (const h of sim.hides) if (h.actor < 0 && h.blown <= sim.tick && boxGap(h, p.x, p.y) < 24) return { kind: 'stash', id: h.id, x: h.x, y: h.y, need: 0 }; return { kind: 'drop', id: p.carrying, x: p.x, y: p.y, need: 0 }; }
@@ -150,12 +153,12 @@ function reach(sim, p) {
   return best;
 }
 export function boxGap(h, x, y) {
-  const c = Math.cos(h.angle), s = Math.sin(h.angle), u = Math.abs((x - h.x) * c + (y - h.y) * s) - h.w / 2, v = Math.abs((y - h.y) * c - (x - h.x) * s) - h.h / 2;
-  return Math.hypot(Math.max(0, u), Math.max(0, v)) - ACTOR_RADIUS;
+  const c = cos(h.angle), s = sin(h.angle), u = Math.abs((x - h.x) * c + (y - h.y) * s) - h.w / 2, v = Math.abs((y - h.y) * c - (x - h.x) * s) - h.h / 2;
+  return hypot(Math.max(0, u), Math.max(0, v)) - ACTOR_RADIUS;
 }
 function behind(sim, p, a) {
-  const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy); if (d > 32 || a.awareness > 0.75) return false;
-  return (a.mode === 'sleep' || Math.abs(wrap(Math.atan2(dy, dx) - a.facing)) > 1.75) && sim.world.clear(p.x, p.y, a.x, a.y, sim.shut);
+  const dx = p.x - a.x, dy = p.y - a.y, d = hypot(dx, dy); if (d > 32 || a.awareness > 0.75) return false;
+  return (a.mode === 'sleep' || Math.abs(wrap(atan2(dy, dx) - a.facing)) > 1.75) && sim.world.clear(p.x, p.y, a.x, a.y, sim.shut);
 }
 
 function use(sim, p, input) {
@@ -173,7 +176,7 @@ function use(sim, p, input) {
 const letGo = (p) => { p.hold = 0; p.holdKind = null; p.holdId = -1; };
 // The vault can be done fast or it can be done quietly, and the good ones do a bit of both.
 function work(sim, p, q, soft) {
-  const total = Math.max(1, secs(q.need)); p.facing = turnTo(p.facing, Math.atan2(q.y - p.y, q.x - p.x), 0.3);
+  const total = Math.max(1, secs(q.need)); p.facing = turnTo(p.facing, atan2(q.y - p.y, q.x - p.x), 0.3);
   setPose(p, q.kind === 'vault' || q.kind === 'console' ? 'hack' : 'interact');
   const o = q.kind === 'vault' ? sim.objectives[q.id] : null;
   p.hold = o ? (o.progress += (soft ? 0.6 : 1) / total) : p.hold + 1 / total;
@@ -202,7 +205,7 @@ function act(sim, p, q) {
 export function drop(sim, p) { if (p.carrying === null) return; const a = sim.actors[p.carrying]; if (a) a.dragged = false; p.carrying = null; }
 function dragBody(sim, p) {
   const a = sim.actors[p.carrying]; if (!a || !a.down) { p.carrying = null; return; }
-  const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy) || 1; if (d > 20) { const k = 20 / d; sim.world.resolve(p.x + dx * k, p.y + dy * k, 7, sim.shut, sim.pane); a.x = sim.world.px; a.y = sim.world.py; sim.moveEvidence('body', a.id, a.x, a.y); }
+  const dx = a.x - p.x, dy = a.y - p.y, d = hypot(dx, dy) || 1; if (d > 20) { const k = 20 / d; sim.world.resolve(p.x + dx * k, p.y + dy * k, 7, sim.shut, sim.pane); a.x = sim.world.px; a.y = sim.world.py; sim.moveEvidence('body', a.id, a.x, a.y); }
   if (d > 46) drop(sim, p);
 }
 
@@ -216,7 +219,7 @@ function inside(sim, p, input, mx, my, push) {
   const h = sim.hides[p.hide]; p.hideT++; p.energy = Math.min(1, p.energy + 0.34 * DT); p.sneaking = true;
   const k = Math.min(1, p.hideT / 12); p.x = p.inX + (h.x - p.inX) * k * (2 - k); p.y = p.inY + (h.y - p.inY) * k * (2 - k);
   p.hidden = p.hideT >= 9; p.light = 0; p.prompt = p.hidden ? { kind: 'unhide', id: p.hide, x: h.x, y: h.y, need: 0 } : null;
-  setPose(p, p.hidden && push > 0.3 ? 'peek' : 'hide'); if (push > 0.3) p.facing = turnTo(p.facing, Math.atan2(my, mx), 0.2);
+  setPose(p, p.hidden && push > 0.3 ? 'peek' : 'hide'); if (push > 0.3) p.facing = turnTo(p.facing, atan2(my, mx), 0.2);
   if (p.hideT > 12 && (p.wantUse || p.wantDash)) { const shove = p.burst > 0, id = p.hide; climbOut(sim, p, shove); if (shove) sim.shoved(id); }
 }
 export function climbOut(sim, p, fast) {
@@ -228,14 +231,14 @@ export function climbOut(sim, p, fast) {
 function crawl(sim, p, id) {
   // A duct has two ends: in here, out there. Slow, dark, and it creaks.
   const v = sim.vents[id], out = sim.vents[v.to]; if (!out) return; drop(sim, p);
-  p.duct = { to: out.id, t: 0, n: secs(Math.min(4.5, Math.max(0.9, Math.hypot(out.x - v.x, out.y - v.y) / 105))), x0: v.x, y0: v.y }; p.hidden = true; p.vx = p.vy = 0; p.sneaking = true; p.prompt = null; setPose(p, 'hide');
+  p.duct = { to: out.id, t: 0, n: secs(Math.min(4.5, Math.max(0.9, hypot(out.x - v.x, out.y - v.y) / 105))), x0: v.x, y0: v.y }; p.hidden = true; p.vx = p.vy = 0; p.sneaking = true; p.prompt = null; setPose(p, 'hide');
   sim.emit('vent', v.x, v.y, id, 0.2); make(sim, p, NOISE.vent, 'step'); sim.stats.vents++;
   // Whoever saw you go in knows ducts have two ends. The sharp ones go to the other.
   for (const a of sim.actors) if (!a.down && !a.gone && a.awareness > 0.6 && sim.tick - a.seenT < 26 && sim.rand() < sim.T.guess * 0.55) { a.fx = out.outX; a.fy = out.outY; a.fvx = a.fvy = 0; }
 }
 function inDuct(sim, p) {
   const c = p.duct, v = sim.vents[c.to], u = ++c.t / c.n; p.safe = Math.max(p.safe, 2); p.light = 0; p.energy = Math.min(1, p.energy + 0.2 * DT);
-  p.x = c.x0 + (v.x - c.x0) * u; p.y = c.y0 + (v.y - c.y0) * u; p.facing = Math.atan2(v.y - c.y0, v.x - c.x0); if (c.t % 24 === 0) sim.emit('step', p.x, p.y, -1, 0.08); if (u < 1) return;
+  p.x = c.x0 + (v.x - c.x0) * u; p.y = c.y0 + (v.y - c.y0) * u; p.facing = atan2(v.y - c.y0, v.x - c.x0); if (c.t % 24 === 0) sim.emit('step', p.x, p.y, -1, 0.08); if (u < 1) return;
   p.duct = null; p.hidden = false; p.x = v.outX; p.y = v.outY; p.stagger = 10; p.safe = Math.max(p.safe, 20); setPose(p, 'idle'); make(sim, p, NOISE.vent, 'step');
   sim.world.resolve(p.x, p.y, ACTOR_RADIUS, sim.shut, sim.pane); p.x = sim.world.px; p.y = sim.world.py; p.room = sim.world.roomAt(p.x, p.y); sim.emit('vent', p.x, p.y, v.id, 0.2);
 }
@@ -245,19 +248,19 @@ function useTool(sim, p, tool, ax, ay) {
   if (!(p.tools[tool] > 0) || (tool !== 'coin' && tool !== 'ringer' && tool !== 'pulse')) return;
   p.tools[tool]--; sim.stats.tools++;
   if (tool === 'pulse') { sim.pulse(p.x, p.y); p.noise = Math.max(p.noise, 0.3); setPose(p, 'interact'); return; }
-  const max = tool === 'coin' ? THROW : 140, l = Math.hypot(ax, ay); let dx = l > 0 ? ax - p.x : Math.cos(p.facing) * max * 0.7, dy = l > 0 ? ay - p.y : Math.sin(p.facing) * max * 0.7;
-  const d = Math.hypot(dx, dy); if (d > max) { dx *= max / d; dy *= max / d; }
+  const max = tool === 'coin' ? THROW : 140, l = hypot(ax, ay); let dx = l > 0 ? ax - p.x : cos(p.facing) * max * 0.7, dy = l > 0 ? ay - p.y : sin(p.facing) * max * 0.7;
+  const d = hypot(dx, dy); if (d > max) { dx *= max / d; dy *= max / d; }
   // It flies over desks and stops at walls.
-  const n = Math.ceil(Math.hypot(dx, dy) / 6); let x = p.x, y = p.y;
+  const n = Math.ceil(hypot(dx, dy) / 6); let x = p.x, y = p.y;
   for (let i = 1; i <= n; i++) { const qx = p.x + dx * i / n, qy = p.y + dy * i / n; if (!sim.world.clear(p.x, p.y, qx, qy, sim.shut)) break; x = qx; y = qy; }
-  sim.things.push({ id: sim.nextThing++, kind: tool, x0: p.x, y0: p.y, x1: x, y1: y, x: p.x, y: p.y, z: 0, t: 0, n: 14 + Math.round(Math.hypot(x - p.x, y - p.y) / 11), state: 'air', until: 0, next: 0 });
-  p.facing = Math.atan2(dy, dx); setPose(p, 'throw'); sim.emit('throw', p.x, p.y, -1, 0.1);
+  sim.things.push({ id: sim.nextThing++, kind: tool, x0: p.x, y0: p.y, x1: x, y1: y, x: p.x, y: p.y, z: 0, t: 0, n: 14 + Math.round(hypot(x - p.x, y - p.y) / 11), state: 'air', until: 0, next: 0 });
+  p.facing = atan2(dy, dx); setPose(p, 'throw'); sim.emit('throw', p.x, p.y, -1, 0.1);
 }
 export function hurt(sim, a) {
   const p = sim.player; if (p.safe > 0 || sim.done) return false; p.mend = 0;
   if (p.hide >= 0) climbOut(sim, p, false);
   drop(sim, p); p.health--; p.safe = secs(sim.T.mercy); p.slow = 0; p.stagger = 14; p.dash = 0; p.energy = Math.min(1, p.energy + 0.45); p.prompt = null; letGo(p);
-  const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy) || 1; p.vx = dx / d * 250; p.vy = dy / d * 250;
+  const dx = p.x - a.x, dy = p.y - a.y, d = hypot(dx, dy) || 1; p.vx = dx / d * 250; p.vy = dy / d * 250;
   setPose(p, 'stunned'); sim.emit('hit', p.x, p.y, a.id, 0.8); sim.stats.hits++;
   return true;
 }

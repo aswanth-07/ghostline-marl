@@ -1,5 +1,6 @@
 // Scripted players. Each takes a game and returns [move, pace, act] from the same
 // observation an agent gets, so they show what the observation is worth.
+import { Exact } from '../level/exact.js';
 import { rng } from '../contract.js';
 import { LAYOUT, MOVES, OBS_SIZE, slot } from './observe.js';
 
@@ -19,7 +20,7 @@ function base(pick) {
 function follow(o, R, mem, pace) {
   if (o[S.hidden]) return [0, 0, o[S.down] ? 0 : 1];
   let m = toward(o[S.route], o[S.route + 1]); const act = o[S.take] || o[S.vault] || o[S.pick] ? 1 : 0;
-  const speed = Math.hypot(o[S.vx], o[S.vx + 1]);
+  const speed = Exact.hypot(o[S.vx], o[S.vx + 1]);
   mem.stuck = speed < 0.05 && mem.move && !act ? (mem.stuck || 0) + 1 : 0; if (mem.stuck > 4) { mem.slip = 5; mem.dir = 1 + R.int(8); mem.stuck = 0; }
   if (mem.slip > 0) { mem.slip--; m = mem.dir; }
   mem.move = m; return [m, pace, act];
@@ -28,7 +29,7 @@ function follow(o, R, mem, pace) {
 // moment, along the way on if that is clear. Too early and the dash is over first.
 function dodge(o) {
   if (!o[S.dash] || o[S.blow] < 0.05) return 0;
-  let soon = o[S.flying] ? o[S.passes] : 9; people(o, (k) => { if (o[k + S.strike]) soon = Math.min(soon, o[k + S.soon] + (o[k + S.dart] ? Math.hypot(o[k + S.px], o[k + S.px + 1]) : 0)); });
+  let soon = o[S.flying] ? o[S.passes] : 9; people(o, (k) => { if (o[k + S.strike]) soon = Math.min(soon, o[k + S.soon] + (o[k + S.dart] ? Exact.hypot(o[k + S.px], o[k + S.px + 1]) : 0)); });
   if (soon > 0.12) return 0;
   let best = 0, bs = Infinity; for (let m = 1; m < 9; m++) { if (!free(o, m, 0.12)) continue; const s = o[S.blow + m] - 0.5 * (MOVES[m][0] * o[S.route] + MOVES[m][1] * o[S.route + 1]); if (s < bs) { bs = s; best = m; } }
   return best;
@@ -61,7 +62,7 @@ const careful = (vault) => base((o, R, mem) => {
 });
 // The best of the eight ways by what the agent sees of each, a little in favour of the way it is already going.
 const way = (o, want) => {
-  const vx = o[S.vx], vy = o[S.vx + 1], v = Math.hypot(vx, vy) || 1; let best = 0, bs = -Infinity;
+  const vx = o[S.vx], vy = o[S.vx + 1], v = Exact.hypot(vx, vy) || 1; let best = 0, bs = -Infinity;
   for (let m = 1; m < 9; m++) { if (!free(o, m, 0.05)) continue; const k = S.ways + (m - 1) * F.ways.cols, s = want(o[k], o[k + 1], o[k + 2], o[k + 3], o[k + 4], o[S.danger + m], m) + W.keep * (MOVES[m][0] * vx + MOVES[m][1] * vy) / v; if (s > bs) { bs = s; best = m; } }
   return best;
 };
@@ -71,7 +72,7 @@ const skilled = base((o, R, mem) => { const a = wits(o, R, mem); mem.moved = a[0
 const wits = (o, R, mem) => {
   let hunter = 0, after = 0, near = 0, coming = 0, seen = 0, aware = 0;
   people(o, (k) => {
-    if (o[k + S.staff]) { if (o[k + S.sees]) aware = Math.max(aware, o[k + S.aware]); return; } const c = o[k + S.close], x = o[k + S.px], y = o[k + S.px + 1], d = Math.hypot(x, y) || 1, vx = o[k + S.pvx], vy = o[k + S.pvx + 1], v = Math.hypot(vx, vy);
+    if (o[k + S.staff]) { if (o[k + S.sees]) aware = Math.max(aware, o[k + S.aware]); return; } const c = o[k + S.close], x = o[k + S.px], y = o[k + S.px + 1], d = Exact.hypot(x, y) || 1, vx = o[k + S.pvx], vy = o[k + S.pvx + 1], v = Exact.hypot(vx, vy);
     near = Math.max(near, c); if (o[k + S.sees]) { seen = 1; aware = Math.max(aware, o[k + S.aware]); } if (o[k + S.hunting] && o[k + S.since] < W.fades) { after = 1; if (o[k + S.seen]) hunter = Math.max(hunter, c); }
     if (o[k + S.seen] && v > 0.1 && d * 440 < W.near && -(vx * x + vy * y) > 0.8 * v * d) coming = 1;
   });
@@ -82,7 +83,7 @@ const wits = (o, R, mem) => {
   if (o[S.haul]) return [0, 0, o[S.down] ? 0 : 1]; // hands free again
   // pushing against something the eyes call free: step aside for half a second
   if (mem.go > 0) { mem.go--; return [mem.to, 0, 0]; }
-  mem.push = mem.moved && Math.hypot(o[S.vx], o[S.vx + 1]) < 0.04 && !o[S.reel] ? (mem.push || 0) + 1 : 0;
+  mem.push = mem.moved && Exact.hypot(o[S.vx], o[S.vx + 1]) < 0.04 && !o[S.reel] ? (mem.push || 0) + 1 : 0;
   if (mem.push > 8) { mem.push = 0; mem.go = 5; mem.to = 1 + R.int(8); }
   const watched = o[S.watched];
   if (after) {

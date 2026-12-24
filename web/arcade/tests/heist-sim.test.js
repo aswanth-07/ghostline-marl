@@ -2,6 +2,7 @@
 // taking, hiding, and how it ends. Uses the hand-made sample building only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { ACTOR_RADIUS, EVENTS, HZ } from '../src/heist/contract.js';
 import { sampleLevel } from '../src/heist/sample-level.js';
 import { HeistSim, PACE, tuningFor } from '../src/heist/sim/index.js';
@@ -34,6 +35,27 @@ test('the same building, options and hands give the same night to the bit', () =
   assert.equal(play(), play());
   const other = whole(4, 12); run(other.sim, IDLE, 600); const same = whole(4, 11); run(same.sim, IDLE, 600);
   assert.notEqual(print(other.sim), print(same.sim), 'another seed is another night');
+});
+// Browsers may round the last digit of Math.sin and the like as they please, and over a night one digit becomes another night.
+test('a night uses no maths that browsers round differently', async () => {
+  const { generateLevel } = await import('../src/heist/level/index.js'), own = {}, loose = ['acos', 'acosh', 'asin', 'asinh', 'atan', 'atan2', 'atanh', 'cbrt', 'cos', 'cosh', 'exp', 'expm1', 'hypot', 'log', 'log10', 'log1p', 'log2', 'pow', 'random', 'sin', 'sinh', 'tan', 'tanh'];
+  for (const k of loose) { own[k] = Math[k]; Math[k] = () => { throw new Error(`Math.${k} in a night: use Exact from level/exact.js`); }; }
+  try { for (const [d, seed, bot] of [[2, 41, 'novice'], [4, 42, 'expert'], [6, 43, 'rusher']]) { const sim = new HeistSim(generateLevel(seed, d), { difficulty: d, seed }), b = makeBot(bot, seed); b.reset(sim); while (!sim.done) sim.step(b.act(sim)); } } finally { Object.assign(Math, own); }
+  // Rare lines may not run in three nights, so the text is read too. The power sign is the same loose maths.
+  const dir = new URL('../src/heist/sim/', import.meta.url), odd = new RegExp(`Math\\.(${loose.join('|')})\\b|\\*\\*(?!/)`);
+  for (const file of readdirSync(dir)) for (const [i, line] of readFileSync(new URL(file, dir), 'utf8').split('\n').entries()) assert.ok(!odd.test(line.replace(/(^|\s)\/\/.*$/, '')), `${file} line ${i + 1}: use Exact from level/exact.js`);
+});
+// These sums were taken in Chrome's engine (Node) and in Safari's (Bun) and were the same in both. A change to the rules
+// or the buildings changes them: run this test, copy the new ones from its message, and run it in both engines if you can.
+test('the same night ends the same in every browser', async () => {
+  const { generateLevel } = await import('../src/heist/level/index.js'), f = new Float64Array(1), u = new Uint32Array(f.buffer), out = [];
+  for (const [d, seed, bot] of [[1, 51, 'average'], [3, 52, 'expert'], [4.5, 53, 'expert'], [6, 54, 'person']]) {
+    const sim = new HeistSim(generateLevel(seed, d), { difficulty: d, seed }), b = makeBot(bot, seed); let h = 2166136261; b.reset(sim);
+    const eat = (v) => { f[0] = v; h = Math.imul(h ^ u[0], 16777619); h = Math.imul(h ^ u[1], 16777619); };
+    while (!sim.done) { sim.step(b.act(sim)); const p = sim.player; eat(p.x); eat(p.y); eat(p.facing); eat(p.energy); eat(p.light); for (const a of sim.actors) { eat(a.x); eat(a.y); eat(a.facing); eat(a.awareness); } }
+    out.push(`${sim.outcome} ${sim.tick} ${sim.score} ${(h >>> 0).toString(36)}`);
+  }
+  assert.deepEqual(out, ['escaped 11276 2427 tmoghh', 'escaped 8353 2355 acfwcf', 'caught 24684 1530 ljhpru', 'caught 9308 1100 tfpotb']);
 });
 test('a kept moment plays on exactly as it did', () => {
   const sim = night(5, 21), hands = (i) => press({ moveX: Math.sin(i / 40), moveY: Math.cos(i / 55), dash: i % 200 === 0, tool: i === 300 ? 'coin' : null });
@@ -118,6 +140,15 @@ test('a blow says what it is and when, and a dash at the right moment goes throu
 test('a stun dart takes your legs, not a heart, and a wall stops it', () => {
   const { sim } = faceOff('aim', 130); const seen = run(sim, IDLE, 90); assert.ok(seen.some((e) => e.type === 'hit' && e.text === 'dart')); assert.equal(sim.player.health, 3); assert.ok(sim.player.slow > 0 || sim.player.stagger > 0); assert.equal(sim.shots.length, 0);
   const w = faceOff('aim', 130); while (!w.sim.shots.length) w.sim.step(IDLE); put(w.sim, 1000, 820); run(w.sim, IDLE, 60); assert.equal(w.sim.shots.length, 0, 'it is gone'); assert.equal(w.sim.stats.zaps, 0);
+});
+test('"unseen" is a word for a quiet moment, never for a chase', () => {
+  const pass = (chased) => {
+    const sim = empty(); lamps(sim); put(sim, 240, 820); const a = person(sim, 'guard', 240, 790, -Math.PI / 2); a.nerves = 0.5; let said = 0; // their back is a step away
+    if (chased) sim.hotAt = sim.tick;
+    for (let i = 0; i < 30; i++) { watch(a, 240, 790); a.facing = a.face = -Math.PI / 2; a.awareness = 0; sim.step(press({ sneak: true })); said += sim.events.filter((e) => e.type === 'near_miss' && e.text === 'behind').length; }
+    return said;
+  };
+  assert.equal(pass(false), 1); assert.equal(pass(true), 0);
 });
 test('"slipped it" is said once a blow has missed, never about one that then lands', () => {
   // A dart on its way in says nothing until it has gone by.

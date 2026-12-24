@@ -1,5 +1,6 @@
 // One game as a training environment. It steps the real sim and adds nothing to
 // its rules: only an action code, an observation, a reward and an ending.
+import { Exact } from '../level/exact.js';
 import { DT } from '../contract.js';
 import { Geometry, routesFor } from './geom.js';
 import { MOVES, OBS_SIZE, Perception } from './observe.js';
@@ -102,7 +103,7 @@ export class HeistEnv {
     const { sim, input } = this, d = MOVES[move], tool = act > 1 ? ACTS[act] : null;
     this.actions.push(move + 9 * (pace + 3 * act));
     input.moveX = d[0]; input.moveY = d[1]; input.sneak = pace === 1; input.dash = pace === 2; input.interact = act === 1; input.tool = tool;
-    if (tool) { if (move) V.aim(sim, input, d[0], d[1]); else V.aim(sim, input, Math.cos(sim.player.facing), Math.sin(sim.player.facing)); }
+    if (tool) { if (move) V.aim(sim, input, d[0], d[1]); else V.aim(sim, input, Exact.cos(sim.player.facing), Exact.sin(sim.player.facing)); }
     this.over = null; this.seenTicks = 0; this.ticked = 0;
   }
   tick() { this.sim.step(this.input); return this.after(); }
@@ -113,14 +114,14 @@ export class HeistEnv {
     if (this.onTick) this.onTick(this);
     if (V.watched(sim)) this.seenTicks++;
     if (sim.alarm.phase > this.stats.alarm) this.stats.alarm = sim.alarm.phase;
-    if (this.plan.task === 'reach') { const g = this.mission.goals[0]; if (Math.hypot(g.x - sim.player.x, g.y - sim.player.y) < g.radius) this.over = 'escaped'; }
+    if (this.plan.task === 'reach') { const g = this.mission.goals[0]; if (Exact.hypot(g.x - sim.player.x, g.y - sim.player.y) < g.radius) this.over = 'escaped'; }
     if (sim.done) this.over = sim.outcome; else if (!this.over && sim.time - this.startTime >= this.limit) this.over = 'timeout';
     return ++this.ticked >= this.opt.ticks || !!this.over;
   }
   settle() {
     const { sim, opt, over } = this, seen = this.seenTicks, goalsBefore = this.got;
     this.eyes.syncDoors(); this.eyes.look(); this.mission.sync(); this.decisions++;
-    const st = this.stats, p = sim.player; st.seen += seen * DT; st.dist += Math.hypot(p.x - this.px, p.y - this.py); this.px = p.x; this.py = p.y;
+    const st = this.stats, p = sim.player; st.seen += seen * DT; st.dist += Exact.hypot(p.x - this.px, p.y - this.py); this.px = p.x; this.py = p.y;
     const hurt = Math.max(0, this.health - p.health); st.hits += hurt; this.health = p.health;
     this.got = 0; for (const g of this.mission.goals) if (g.required && g.done && g.kind !== 'exit' && g.kind !== 'marker') this.got++;
     // reward

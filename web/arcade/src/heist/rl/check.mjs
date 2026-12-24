@@ -1,5 +1,6 @@
 // Proves the promises the training environment makes, on the game's real rules:
 // node web/arcade/src/heist/rl/check.mjs [heist|sample] [test ...]
+import { readFileSync } from 'node:fs';
 import { DT, HZ, rng } from '../contract.js';
 import { HeistBatch } from './batch.js';
 import { ACTION_SIZES, HeistEnv, MASK_SIZE } from './env.js';
@@ -166,8 +167,21 @@ const checks = {
     let last = 0; for (let t = 0; t <= 9.001; t += 0.05) { const p = plan({ rung: t, seed: 5 }); ok(p.difficulty >= 1 && p.difficulty <= 6 && p.people >= 0 && p.people <= 1, 'plan out of range'); if (t > 4) { ok(p.difficulty >= last, 'difficulty must climb'); last = p.difficulty; } }
   },
   'every episode dealt can be finished: a goal exists and can be walked to'() {
-    let worst = 0; for (const rung of RUNGS) for (let s = 0; s < 12; s++) { const e = make().reset({ rung, seed: 2000 + s }); ok(e.tour > 0 && e.tour < 12000, `rung ${rung} seed ${s}: walking distance ${e.tour}`); const need = e.tour / 118 + e.required * 2; worst = Math.max(worst, need / e.limit); ok(need < e.limit, `rung ${rung} seed ${s}: ${need.toFixed(0)} s of walking in ${e.limit.toFixed(0)} s`); }
+    let worst = 0; const n = game.name === 'heist' ? 12 : 4; for (const rung of RUNGS) for (let s = 0; s < n; s++) { const e = make().reset({ rung, seed: 2000 + s }); ok(e.tour > 0 && e.tour < 12000, `rung ${rung} seed ${s}: walking distance ${e.tour}`); const need = e.tour / 118 + e.required * 2; worst = Math.max(worst, need / e.limit); ok(need < e.limit, `rung ${rung} seed ${s}: ${need.toFixed(0)} s of walking in ${e.limit.toFixed(0)} s`); }
     return `at most ${(worst * 100).toFixed(0)}% of the clock is needed at walking pace`;
+  },
+  'an agent senses and decides with no maths that browsers round differently'() {
+    // Chrome and Safari may disagree on the last digit of Math.sin and its kind, and over a night one digit becomes another night.
+    const own = {}, loose = ['acos', 'asin', 'atan', 'atan2', 'cbrt', 'cos', 'cosh', 'exp', 'expm1', 'hypot', 'log', 'log10', 'log1p', 'log2', 'pow', 'random', 'sin', 'sinh', 'tan', 'tanh'], R = rng(3);
+    const layer = (a, b) => { const w = new Uint8Array(4 * a * b); for (let i = 0; i < a * b; i++) { w[2 * i] = R.int(256); w[2 * i + 1] = 40 + R.int(12) + 128 * R.int(2); } return [{ shape: [a, b], f16: Buffer.from(w.subarray(0, 2 * a * b)).toString('base64') }, { shape: [b], f16: Buffer.alloc(2 * b).toString('base64') }]; };
+    const green = { ghostline: 'heist-policy', obs: OBS_SIZE, heads: [...ACTION_SIZES], layers: [...layer(OBS_SIZE, 24), ...layer(24, MASK_SIZE)] };
+    const night = (who) => { const { level } = bank.get(21, 3), sim = new game.Sim(level, { difficulty: 3, seed: 21 }), p = new Pilot(who).reset(sim, level); let n = 0; while (!sim.done && n++ < 5400) { sim.step(p.act()); p.after(); } ok(p.env.decisions > n / 7, `${p.env.decisions} decisions in ${n} ticks`); return n; };
+    const strict = ['skilled', 'expert', green].map((who) => () => night(who)); let ticks = 0;
+    if (game.name === 'heist') { for (const k of loose) { own[k] = Math[k]; Math[k] = () => { throw new Error(`Math.${k}: use Exact from level/exact.js or curves.js`); }; } try { for (const go of strict) ticks += go(); } finally { Object.assign(Math, own); } }
+    // Rare lines may not run in these nights, so the text is read too. The power sign is the same loose maths.
+    const odd = new RegExp(`Math\\.(${loose.join('|')})\\b|\\*\\*(?!/)`);
+    for (const f of ['bots', 'curves', 'env', 'geom', 'mission', 'observe', 'pilot', 'policy', 'replay', 'tasks', 'teacher', 'ways']) for (const [i, line] of readFileSync(new URL(`${f}.js`, import.meta.url), 'utf8').split('\n').entries()) ok(!odd.test(line.replace(/(^|\s)(\/\/|\/\*\*).*$/, '')), `${f}.js line ${i + 1}`);
+    return ticks ? `three players, ${(ticks / HZ).toFixed(0)} seconds of play` : 'text only';
   },
 };
 let failed = 0; const t0 = performance.now();

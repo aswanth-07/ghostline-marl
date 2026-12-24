@@ -1,6 +1,9 @@
 // How people move: they walk a path like someone who knows the building, slow
 // for corners, open doors, step round each other and stop where they mean to.
 import { pushDoor, turnTo } from './building.js';
+import { Exact } from '../level/exact.js';
+
+const { atan2, cos, hypot, sin } = Exact;
 
 export const PATH = 48;
 export function go(sim, a, x, y, pace, known = true) {
@@ -14,7 +17,7 @@ function plot(sim, a) {
 }
 // Keep heading for something that moves, without planning again every time.
 export function chase(sim, a, x, y, pace) {
-  a.pace = pace; const moved = Math.hypot(x - a.goalX, y - a.goalY);
+  a.pace = pace; const moved = hypot(x - a.goalX, y - a.goalY);
   if (!a.walking || moved > 26 || sim.tick - a.plotted > 40) { a.goalX = x; a.goalY = y; a.known = false; a.plotted = sim.tick; plot(sim, a); }
 }
 export const there = (a, r = 14) => { const dx = a.goalX - a.x, dy = a.goalY - a.y; return dx * dx + dy * dy < r * r; };
@@ -22,9 +25,9 @@ export const there = (a, r = 14) => { const dx = a.goalX - a.x, dy = a.goalY - a
 export function move(sim, a) {
   const { world } = sim; let tx = 0, ty = 0, turn = 0.13;
   if (a.walking && a.frozen === 0) {
-    let dx = a.path[a.pathI * 2] - a.x, dy = a.path[a.pathI * 2 + 1] - a.y, d = Math.hypot(dx, dy); const last = a.pathI === a.pathN - 1;
+    let dx = a.path[a.pathI * 2] - a.x, dy = a.path[a.pathI * 2 + 1] - a.y, d = hypot(dx, dy); const last = a.pathI === a.pathN - 1;
     if (d < (last ? 3 : 9 + a.pace * 0.04)) {
-      if (last) { a.walking = false; d = 0; } else { a.pathI++; dx = a.path[a.pathI * 2] - a.x; dy = a.path[a.pathI * 2 + 1] - a.y; d = Math.hypot(dx, dy); }
+      if (last) { a.walking = false; d = 0; } else { a.pathI++; dx = a.path[a.pathI * 2] - a.x; dy = a.path[a.pathI * 2 + 1] - a.y; d = hypot(dx, dy); }
     }
     if (d > 0) {
       const v = last ? Math.min(a.pace, 16 + d * 5) : a.pace; tx = dx / d * v; ty = dy / d * v;
@@ -45,23 +48,23 @@ export function move(sim, a) {
   if (a.frozen > 0) a.frozen--;
   const s2 = a.vx * a.vx + a.vy * a.vy;
   // How much ground was really covered since the last step, shoves by others included?
-  const ground = Math.hypot(a.x - a.wasX, a.y - a.wasY) * 60, v0 = Math.sqrt(s2), jam = v0 > 12 && ground < v0 * 0.3; a.wasX = a.x; a.wasY = a.y;
+  const ground = hypot(a.x - a.wasX, a.y - a.wasY) * 60, v0 = Math.sqrt(s2), jam = v0 > 12 && ground < v0 * 0.3; a.wasX = a.x; a.wasY = a.y;
   if (jam) a.held++; else if (v0 <= 12 || ground > v0 * 0.6) a.held = 0;
   if (s2 > 4) {
     const ox = a.x, oy = a.y; a.x += a.vx / 60; a.y += a.vy / 60;
     if (a.kind !== 'drone' || true) { world.resolve(a.x, a.y, a.size, sim.shut, sim.pane); a.x = world.px; a.y = world.py; }
     if (a.walking) { // not getting anywhere: think again, then give up on it
-      if (Math.hypot(a.x - ox, a.y - oy) < 0.25 * v0 / 60 || (jam && (a.mode === 'leave' || a.mode === 'routine'))) a.stuck++; else if (a.stuck > 0) a.stuck--;
-      if (a.stuck > 34) { a.stuck = 0; if (++a.tries > 3) { a.walking = false; a.noWay = true; } else { const h = sim.rand() * 6.283; a.x += Math.cos(h) * 1.5; a.y += Math.sin(h) * 1.5; a.known = false; plot(sim, a); } }
+      if (hypot(a.x - ox, a.y - oy) < 0.25 * v0 / 60 || (jam && (a.mode === 'leave' || a.mode === 'routine'))) a.stuck++; else if (a.stuck > 0) a.stuck--;
+      if (a.stuck > 34) { a.stuck = 0; if (++a.tries > 3) { a.walking = false; a.noWay = true; } else { const h = sim.rand() * 6.283; a.x += cos(h) * 1.5; a.y += sin(h) * 1.5; a.known = false; plot(sim, a); } }
     }
     if (a.held < 9) a.stride += v0 / 60;
     if (a.stride > (a.pace > 90 ? 34 : 27) && a.kind !== 'drone') { a.stride = 0; sim.emit('step', a.x, a.y, a.id, a.kind === 'hound' ? 0.08 : a.pace > 90 ? 0.34 : 0.16); }
   } else if (!a.walking) { a.vx = 0; a.vy = 0; }
   if (a.faceT > sim.tick) a.facing = turnTo(a.facing, a.face, a.quick);
-  else if (a.walking && s2 > 60) { if (a.pace > 90) turn = 0.2; a.facing = turnTo(a.facing, Math.atan2(a.vy, a.vx), turn); }
+  else if (a.walking && s2 > 60) { if (a.pace > 90) turn = 0.2; a.facing = turnTo(a.facing, atan2(a.vy, a.vx), turn); }
 }
 export function face(sim, a, angle, ticks = 12, quick = 0.14) { a.face = angle; a.faceT = sim.tick + ticks; a.quick = quick; }
-export const faceTo = (sim, a, x, y, ticks, quick) => face(sim, a, Math.atan2(y - a.y, x - a.x), ticks, quick);
+export const faceTo = (sim, a, x, y, ticks, quick) => face(sim, a, atan2(y - a.y, x - a.x), ticks, quick);
 
 // Someone ahead: pass on the open side, on the right when it is even.
 function sidestep(sim, a, ux, uy) {

@@ -4,9 +4,12 @@
 // it for each of the 8 moves. Only walls, doors, lockers and people the player
 // knows of go in.
 
+import { Exact } from '../level/exact.js';
+import { exp } from './curves.js';
+
 export const RUN = 240; // how far ahead it looks, in units of walking
 const LEAD = 160; // a head start of more than this makes no difference
-const near = (d) => Math.exp(-d / 80);
+const near = (d) => exp(-d / 80), sq = (v) => v * v;
 
 export class Ways {
   constructor() { this.n = 0; this.buckets = Array.from({ length: 8 }, () => new Int32Array(8192)); this.size = new Int32Array(8); this.order = new Int32Array(0); this.count = 0; }
@@ -29,7 +32,7 @@ export class Ways {
           if (!(ways & (1 << q))) continue; const m = c + by[q], e = d + (q & 1 ? 7 : 5); if (stamp[m] === now && dist[m] <= e) continue;
           if (lockCells[m] >= 0 && locked[lockCells[m]]) continue; const j = e & 7; if (size[j] >= 8192) continue;
           dist[m] = e; stamp[m] = now; buckets[j][size[j]++] = m; pending++;
-          if (steer) dir[m] = e <= 14 ? Math.round(Math.atan2((((m / w) | 0) + 0.5) * cell - y, (m % w + 0.5) * cell - x) / (Math.PI / 4) + 8) & 7 : dir[c];
+          if (steer) dir[m] = e <= 14 ? Math.round(Exact.atan2((((m / w) | 0) + 0.5) * cell - y, (m % w + 0.5) * cell - x) / (Math.PI / 4) + 8) & 7 : dir[c];
         }
       }
     }
@@ -38,12 +41,12 @@ export class Ways {
   // The free cell under a spot, or else the closest one to it.
   _cell(R, x, y) {
     const c = R.index(x, y), { open, w, h, cell } = R; if (open[c]) return c; const cx = c % w, cy = (c / w) | 0; let best = -1, bd = Infinity;
-    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const u = cx + i, v = cy + j; if (u < 0 || v < 0 || u >= w || v >= h || !open[v * w + u]) continue; const d = ((u + 0.5) * cell - x) ** 2 + ((v + 0.5) * cell - y) ** 2; if (d < bd) { bd = d; best = v * w + u; } }
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const u = cx + i, v = cy + j; if (u < 0 || v < 0 || u >= w || v >= h || !open[v * w + u]) continue; const d = sq((u + 0.5) * cell - x) + sq((v + 0.5) * cell - y); if (d < bd) { bd = d; best = v * w + u; } }
     return best;
   }
   // Does anything tall stand between two spots? On the grid, doors as they are now.
   _hidden(R, x0, y0, x1, y1) {
-    const { w, cell } = R, { blind, blindDoor } = R.tall(), n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (cell * 0.7)), dx = (x1 - x0) / n, dy = (y1 - y0) / n; let x = x0, y = y0;
+    const { w, cell } = R, { blind, blindDoor } = R.tall(), n = Math.ceil(Exact.hypot(x1 - x0, y1 - y0) / (cell * 0.7)), dx = (x1 - x0) / n, dy = (y1 - y0) / n; let x = x0, y = y0;
     for (let i = 1; i < n; i++) { x += dx; y += dy; const c = ((y / cell) | 0) * w + ((x / cell) | 0); if (blind[c] || (blindDoor[c] >= 0 && this.shut[blindDoor[c]])) return true; }
     return false;
   }
@@ -54,7 +57,7 @@ export class Ways {
     this._fit(R.w * R.h); this.locked = locked; this.shut = shut; const { mine, theirs, dir, order } = this, { cell, w } = R, unit = cell / 5;
     const s = this._cell(R, x, y); if (s < 0) return;
     dir[s] = 0; this._flood(R, mine, [s], RUN, true, x, y);
-    const eyes = people.filter((m) => m.guards && Math.hypot(m.x - x, m.y - y) < 430).slice(0, 3), after = eyes.filter((m) => m.hunts);
+    const eyes = people.filter((m) => m.guards && Exact.hypot(m.x - x, m.y - y) < 430).slice(0, 3), after = eyes.filter((m) => m.hunts);
     if (after.length) this._flood(R, theirs, after.map((m) => this._cell(R, m.x, m.y)), RUN + LEAD, false);
     let covered = eyes.length ? 0 : 255, i = 0;
     for (let n = 0; n < this.count; n++) {

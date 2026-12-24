@@ -14,6 +14,7 @@
 //
 //   const n = nightOf(file), level = generateLevel(n.levelSeed, n.levelDifficulty);
 //   new Pilot(file).reset(new HeistSim(level, n.sim), level);
+import { Exact } from '../level/exact.js';
 import { HeistEnv } from './env.js';
 import { OBS_SIZE } from './observe.js';
 import { BOTS } from './bots.js';
@@ -55,7 +56,7 @@ export class Pilot {
   }
   // A few words on what it is up to, for the caption.
   say() {
-    const { env } = this, { sim, mission } = env, p = sim.player, near = (a) => V.moodOf(a) === 2 && V.isThreat(a) && Math.hypot(a.x - p.x, a.y - p.y) < 260, goal = GOAL[mission.next?.kind] || '', soft = this.input.sneak;
+    const { env } = this, { sim, mission } = env, p = sim.player, near = (a) => V.moodOf(a) === 2 && V.isThreat(a) && Exact.hypot(a.x - p.x, a.y - p.y) < 260, goal = GOAL[mission.next?.kind] || '', soft = this.input.sneak;
     if (V.inDuct(sim)) return 'through the air duct';
     if (V.isInside(sim)) return 'hiding';
     if (V.holdProgress(sim) > 0) return HANDS[p.prompt?.kind]?.[soft ? 1 : 0] || 'hands busy';

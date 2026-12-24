@@ -6,6 +6,9 @@ import { PATH, face, faceTo, go } from './body.js';
 import { secs } from './building.js';
 import { RADIO, SECURITY } from './senses.js';
 import { CAPTAIN_NAMES, CHATS, CHATS_WARY, CLEANER_NAMES, DOG_NAMES, GUARD_NAMES, JOBS, WORKER_NAMES } from './lines.js';
+import { Exact } from '../level/exact.js';
+
+const { atan2, cos, hypot, sin } = Exact;
 
 const NAMES = { guard: GUARD_NAMES, sentry: GUARD_NAMES, worker: WORKER_NAMES, cleaner: CLEANER_NAMES, captain: CAPTAIN_NAMES, hound: DOG_NAMES };
 const EYES = { guard: 1, sentry: 1.12, captain: 1.05, worker: 0.8, cleaner: 0.62, hound: 0.55, drone: 0.95 };
@@ -38,11 +41,11 @@ export function fillBuilding(sim, share) {
   const { level, world, T } = sim, n = (k) => Math.floor(T[k] * (k === 'guards' || k === 'workers' ? sim.scale : 1) * share + sim.rand() * (share > 0 ? 1 : 0));
   const rooms = sim.roomIds, spawn = level.spawn, spots = level.spots;
   const inside = (s) => s.room < 0 || rooms.includes(s.room); // nobody is locked in the vault
-  const calm = (x, y) => { const d = Math.hypot(x - spawn.x, y - spawn.y); return d > 330 || (d > 190 && !world.clear(x, y, spawn.x, spawn.y, sim.shut)); };
+  const calm = (x, y) => { const d = hypot(x - spawn.x, y - spawn.y); return d > 330 || (d > 190 && !world.clear(x, y, spawn.x, spawn.y, sim.shut)); };
   const seat = (kinds, inRooms) => { const free = spots.filter((s) => sim.spotBy[s.id] < 0 && (!kinds || kinds.includes(s.kind)) && (!inRooms || inRooms.includes(s.room)) && inside(s) && calm(s.x, s.y)); return free.length ? sim.pick(free) : null; };
   const away = rooms.filter((i) => calm(world.heart[i].x, world.heart[i].y));
   // With nothing to stand by: the middle of a room well away from the way in, the asked one if it can be.
-  const middle = (room) => { if (room !== undefined && calm(world.heart[room].x, world.heart[room].y)) return world.heart[room]; if (away.length) return world.heart[sim.pick(away)]; let best = null, bd = -1; for (const r of rooms) { const h = world.heart[r], d = Math.hypot(h.x - spawn.x, h.y - spawn.y); if (d > bd) { bd = d; best = h; } } return best; };
+  const middle = (room) => { if (room !== undefined && calm(world.heart[room].x, world.heart[room].y)) return world.heart[room]; if (away.length) return world.heart[sim.pick(away)]; let best = null, bd = -1; for (const r of rooms) { const h = world.heart[r], d = hypot(h.x - spawn.x, h.y - spawn.y); if (d > bd) { bd = d; best = h; } } return best; };
   const put = (kind, s, room) => { const h = s || middle(room), a = addPerson(sim, kind, h.x, h.y, s ? s.facing : sim.rand() * 6.28); if (s) { a.spot = s.id; sim.spotBy[s.id] = a.id; } return a; };
   // Door sentries first: the good posts are by the things worth guarding.
   const posts = spots.filter((s) => s.kind === 'post' && inside(s) && calm(s.x, s.y)).map((s) => ({ s, v: sim.valueNear(s.x, s.y) * 200 + sim.rand() * 90 })).sort((p, q) => q.v - p.v || p.s.id - q.s.id);
@@ -83,13 +86,13 @@ function spotErrand(sim, a, s, part = 1) {
   const h = HOW[s.kind] || { pose: 'look', t: [3, 6], why: 'looking around' };
   return { kind: s.kind, spot: s.id, x: s.x, y: s.y, facing: s.facing, pose: s.kind === 'desk' && a.kind === 'worker' ? 'type' : h.pose, secs: sim.range(h.t[0], h.t[1]) * part, why: h.why, say: h.say || null, room: s.room };
 }
-const beside = (sim, s) => { const w = sim.world, c = w.nearOpen(sim.nav, s.x + Math.cos(s.facing + 1.57) * 26, s.y + Math.sin(s.facing + 1.57) * 26, 4); return c < 0 ? { x: s.x, y: s.y } : { x: (c % w.nw + 0.5) * 8, y: (((c / w.nw) | 0) + 0.5) * 8 }; }; // room for two at the door
+const beside = (sim, s) => { const w = sim.world, c = w.nearOpen(sim.nav, s.x + cos(s.facing + 1.57) * 26, s.y + sin(s.facing + 1.57) * 26, 4); return c < 0 ? { x: s.x, y: s.y } : { x: (c % w.nw + 0.5) * 8, y: (((c / w.nw) | 0) + 0.5) * 8 }; }; // room for two at the door
 function lookIn(sim, room, why) {
   const p = sim.somewhere(room); return { kind: 'round', spot: -1, x: p.x, y: p.y, facing: null, pose: 'look', secs: sim.range(1.8, 3.6), why, say: null, room };
 }
 function find(sim, a, kinds, near = 1) {
   let best = null, bs = Infinity;
-  for (const s of sim.level.spots) { if (sim.spotBy[s.id] >= 0 && sim.spotBy[s.id] !== a.id) continue; if (!kinds.includes(s.kind)) continue; const v = Math.hypot(s.x - a.x, s.y - a.y) * near + sim.rand() * 260; if (v < bs) { bs = v; best = s; } }
+  for (const s of sim.level.spots) { if (sim.spotBy[s.id] >= 0 && sim.spotBy[s.id] !== a.id) continue; if (!kinds.includes(s.kind)) continue; const v = hypot(s.x - a.x, s.y - a.y) * near + sim.rand() * 260; if (v < bs) { bs = v; best = s; } }
   return best;
 }
 const phoneCall = (sim, a) => ({ kind: 'phone', spot: -1, x: a.x, y: a.y, facing: null, pose: 'phone', secs: sim.range(6, 13), why: 'on the phone', say: 'phone', room: a.room });
@@ -120,10 +123,10 @@ function nextErrand(sim, a) {
       const home = spots[a.home]; a.legs++; if (!a.stint) a.stint = sim.tick + secs(T.stint * sim.range(0.35, 1));
       if (wary) a.stint = Math.max(a.stint, sim.tick + secs(8));
       else if (sim.tick >= a.stint) {
-        const m = a.minder >= 0 ? sim.actors[a.minder] : null, here = m && m.act?.cover === a.id && Math.hypot(m.x - a.x, m.y - a.y) < 90;
+        const m = a.minder >= 0 ? sim.actors[a.minder] : null, here = m && m.act?.cover === a.id && hypot(m.x - a.x, m.y - a.y) < 90;
         if (m && !here && m.act?.cover === a.id && sim.tick < a.stint + secs(20)) return { ...spotErrand(sim, a, home), secs: 1.2, why: `waiting for ${m.name}`, back: false };
         if (!m && sim.rand() < T.relief) {
-          let mate = null, bd = 520; for (const g of sim.actors) if (g.kind === 'guard' && free(g) && !g.act?.cover && g.nerves < 0.3) { const d = Math.hypot(g.x - a.x, g.y - a.y); if (d < bd) { bd = d; mate = g; } }
+          let mate = null, bd = 520; for (const g of sim.actors) if (g.kind === 'guard' && free(g) && !g.act?.cover && g.nerves < 0.3) { const d = hypot(g.x - a.x, g.y - a.y); if (d < bd) { bd = d; mate = g; } }
           if (mate) { a.minder = mate.id; sim.say(a, 'mind_door', { name: mate.name }, true); const p = beside(sim, home); release(sim, mate); mate.act = { kind: 'post', spot: -1, x: p.x, y: p.y, facing: home.facing, pose: 'idle', secs: sim.range(24, 32), why: `minding ${a.name}'s door`, say: null, room: home.room, cover: a.id }; mate.step = 0; mate.thought = mate.act.why; sim.say(mate, 'copy'); return { ...spotErrand(sim, a, home), secs: 1.2, why: `waiting for ${mate.name}` }; }
         }
         const s = find(sim, a, ['coffee', 'smoke', 'window', 'bench', 'toilet', 'eat'], 0.7); a.minder = -1; a.stint = sim.tick + secs(T.stint * sim.range(0.8, 1.2) + 30); a.away = true;
@@ -162,7 +165,7 @@ function nextErrand(sim, a) {
 }
 
 // A sentry who heard something turns to it for a while, and stays put.
-export function listen(sim, a, x, y) { const home = sim.level.spots[a.home]; if (!home) return; begin(sim, a, { ...spotErrand(sim, a, home), secs: sim.range(4, 6.5), facing: Math.atan2(y - home.y, x - home.x), pose: 'idle', why: 'listening' }); }
+export function listen(sim, a, x, y) { const home = sim.level.spots[a.home]; if (!home) return; begin(sim, a, { ...spotErrand(sim, a, home), secs: sim.range(4, 6.5), facing: atan2(y - home.y, x - home.x), pose: 'idle', why: 'listening' }); }
 export function release(sim, a) { if (a.spot >= 0) { if (sim.spotBy[a.spot] === a.id) sim.spotBy[a.spot] = -1; a.spot = -1; } }
 function begin(sim, a, e) { release(sim, a); a.act = e; a.step = 0; if (e.spot >= 0) { sim.spotBy[e.spot] = a.id; a.spot = e.spot; } a.thought = e.why; }
 
@@ -172,14 +175,14 @@ export function routine(sim, a) {
   const e = a.act; a.still = 'idle';
   if (a.step === 0) {
     a.step = 1; const pace = (a.kind === 'sentry' || a.kind === 'cleaner' ? PACE.stroll - 4 : a.kind === 'hound' ? 62 : PACE.stroll + 4) * (wary ? 1.4 : 1) * (1 - 0.15 * a.tired);
-    if (Math.hypot(e.x - a.x, e.y - a.y) > 8) go(sim, a, e.x, e.y, pace, e.kind !== 'visit' && e.kind !== 'heel');
+    if (hypot(e.x - a.x, e.y - a.y) > 8) go(sim, a, e.x, e.y, pace, e.kind !== 'visit' && e.kind !== 'heel');
   }
   if (a.step === 1) {
     if (e.kind === 'heel') { a.step = 2; a.until = sim.tick + secs(e.secs); return; }
     if (a.walking) {
       // Eyes wander on a walk; more so when something feels off.
-      const s = Math.sin((sim.tick + a.id * 97) / (wary ? 34 : 52)); a.glance = s * (a.kind === 'worker' ? 0.2 : wary ? 0.65 : 0.4);
-      if (e.kind === 'visit') { const m = sim.actors[e.who]; if (m && Math.hypot(m.x - a.x, m.y - a.y) < 36) a.walking = false; else if (sim.tick % 60 < 6 && m) { e.x = m.x; e.y = m.y; go(sim, a, m.x, m.y, a.pace, false); } }
+      const s = sin((sim.tick + a.id * 97) / (wary ? 34 : 52)); a.glance = s * (a.kind === 'worker' ? 0.2 : wary ? 0.65 : 0.4);
+      if (e.kind === 'visit') { const m = sim.actors[e.who]; if (m && hypot(m.x - a.x, m.y - a.y) < 36) a.walking = false; else if (sim.tick % 60 < 6 && m) { e.x = m.x; e.y = m.y; go(sim, a, m.x, m.y, a.pace, false); } }
       return;
     }
     a.step = 2; a.glance = 0; a.until = sim.tick + secs(e.secs);
@@ -188,10 +191,10 @@ export function routine(sim, a) {
     if (e.kind === 'coffee') a.tired = Math.max(0, a.tired - 0.4);
   }
   a.still = e.pose; const left = a.until - sim.tick;
-  if (e.kind === 'heel') { const m = sim.actors[a.friend]; if (m && !m.down) { const d = Math.hypot(m.x - a.x, m.y - a.y); if (d > 44) { if (!a.walking || sim.tick % 30 < 6) go(sim, a, m.x, m.y, d > 110 ? 96 : 60, false); } else a.walking = false; } }
+  if (e.kind === 'heel') { const m = sim.actors[a.friend]; if (m && !m.down) { const d = hypot(m.x - a.x, m.y - a.y); if (d > 44) { if (!a.walking || sim.tick % 30 < 6) go(sim, a, m.x, m.y, d > 110 ? 96 : 60, false); } else a.walking = false; } }
   else if (e.kind === 'nap') { a.mode = 'sleep'; }
   else if (e.pose === 'look' || e.kind === 'post') {
-    const k = e.kind === 'post' ? 210 : 70, s = Math.sin((sim.tick - a.since) / k * 3.1 + a.id); a.glance = s * (e.kind === 'post' ? 0.55 : 0.9);
+    const k = e.kind === 'post' ? 210 : 70, s = sin((sim.tick - a.since) / k * 3.1 + a.id); a.glance = s * (e.kind === 'post' ? 0.55 : 0.9);
     if (e.kind === 'round' && left < 30 && a.kind === 'guard') sim.roomSeen[e.room] = sim.tick;
   } else a.glance = 0;
   if (e.pose === 'yawn' && left % 200 > 60) a.still = 'idle';
@@ -204,7 +207,7 @@ const free = (a) => !a.down && !a.gone && a.mode === 'routine' && a.kind !== 'ho
 export function company(sim, a, reach = 58) {
   if (sim.tick < a.chatAfter || !free(a)) return;
   for (const b of sim.actors) {
-    if (b === a || !free(b) || sim.tick < b.chatAfter) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > reach || !sim.world.clear(a.x, a.y, b.x, b.y, sim.shut)) continue;
+    if (b === a || !free(b) || sim.tick < b.chatAfter) continue; const d = hypot(a.x - b.x, a.y - b.y); if (d > reach || !sim.world.clear(a.x, a.y, b.x, b.y, sim.shut)) continue;
     const post = a.kind === 'sentry' && b.kind === 'sentry'; if (post) continue;
     if (sim.rand() < (a.social + b.social) * 0.42 * (a.friend === b.id || b.friend === a.id ? 1.4 : 1)) talk(sim, a, b);
     else { sim.say(a, 'greet', { name: b.name }); a.chatAfter = sim.tick + secs(14); b.chatAfter = Math.max(b.chatAfter, sim.tick + secs(8)); faceTo(sim, b, a.x, a.y, 30, 0.12); }
@@ -218,7 +221,7 @@ export function talk(sim, a, b) {
 export function chat(sim, a) {
   const b = sim.actors[a.with], list = a.script < 0 ? CHATS_WARY[-1 - a.script] : CHATS[a.script]; a.still = 'chat';
   if (!b || b.down || b.mode !== 'chat' || b.with !== a.id) return endChat(sim, a);
-  const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > 44 && a.lead) { if (!a.walking) go(sim, a, b.x + (a.x - b.x) / d * 34, b.y + (a.y - b.y) / d * 34, 48, false); } else faceTo(sim, a, b.x, b.y, 14, 0.12);
+  const d = hypot(a.x - b.x, a.y - b.y); if (d > 44 && a.lead) { if (!a.walking) go(sim, a, b.x + (a.x - b.x) / d * 34, b.y + (a.y - b.y) / d * 34, 48, false); } else faceTo(sim, a, b.x, b.y, 14, 0.12);
   if (!a.lead || sim.tick < a.until) return;
   if (a.line >= list.length) { endChat(sim, a); endChat(sim, b); return; }
   const who = a.line % 2 ? b : a, other = who === a ? b : a, text = list[a.line].replace('{b}', b.name).replace('{room}', sim.roomName(a.ref));

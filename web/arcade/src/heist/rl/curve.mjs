@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { canvasKit } from './render-node.mjs';
 
-const [from, to = 'curve.png'] = process.argv.slice(2), { title, note, points, lines, unit } = JSON.parse(readFileSync(from));
+const [from, to = 'curve.png'] = process.argv.slice(2), { title, note, points, lines, unit, phases = [] } = JSON.parse(readFileSync(from));
 const { createCanvas } = canvasKit(), W = 1280, H = 720, K = 1.5, c = createCanvas(W * K, H * K), g = c.getContext('2d'); g.scale(K, K);
 const INK = '#191919', DIM = '#666666', GRID = '#e8e8e6', BLUE = '#257de0', L = 84, R = W - 230, T = 128, B = H - 78;
 const top = Math.min(1, Math.ceil((Math.max(...points.map((p) => p.score), ...lines.map((l) => l.score)) + 0.06) * 10) / 10), last = points.at(-1).x;
@@ -17,6 +17,7 @@ say(title, L - 34, 46, '600 28px sans-serif', INK); say(note, L - 34, 80, '17px 
 for (let v = 0; v <= top + 1e-9; v += 0.1) { g.strokeStyle = GRID; g.lineWidth = 1; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(R, Y(v)); g.stroke(); say(`${Math.round(v * 100)}%`, L - 12, Y(v), '15px sans-serif', DIM, 'right'); }
 const step = [1, 2, 5, 10, 15, 20, 30, 60].find((s) => last / s <= 8) || last / 6;
 for (let v = 0; v <= last + 1e-9; v += step) say(String(v), X(v), B + 22, '15px sans-serif', DIM, 'center'); say(unit, (L + R) / 2, B + 50, '15px sans-serif', DIM, 'center');
+for (const { x, names } of phases) { g.strokeStyle = '#c9c9c4'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(x), T - 26); g.lineTo(X(x), B); g.stroke(); say(names[0], X(x) - 10, T - 18, '15px sans-serif', DIM, 'right'); say(names[1], X(x) + 10, T - 18, '15px sans-serif', DIM); }
 // names at the right end, pushed apart where they would touch
 const ends = [...lines.map((l) => ({ ...l, y: Y(l.score) })), { name: 'Trained agent', score: points.at(-1).score, y: Y(points.at(-1).score), own: true }].sort((a, b) => a.y - b.y);
 for (let n = 0; n < 40; n++) for (let i = 1; i < ends.length; i++) { const gap = 44 - (ends[i].y - ends[i - 1].y); if (gap > 0) { ends[i].y += gap / 2; ends[i - 1].y -= gap / 2; } }

@@ -32,5 +32,5 @@ export function browser({ w = 1280, h = 720, dpr = 1, search = '', canvas = null
 // Builds the site into a folder and hands back the game's own script.
 export function built(out) {
   const made = spawnSync(process.execPath, [fileURLToPath(new URL('../build.mjs', import.meta.url)), '--out', out], { encoding: 'utf8' }); if (made.status) throw new Error(made.stderr);
-  const report = JSON.parse(readFileSync(join(out, 'build-report.json'), 'utf8')), { mind } = report.heist; late.set(mind.file, new vm.Script(readFileSync(join(out, mind.file), 'utf8'), { filename: mind.file })); return new vm.Script(readFileSync(join(out, report.heist.file), 'utf8'), { filename: report.heist.file });
+  const report = JSON.parse(readFileSync(join(out, 'build-report.json'), 'utf8')), { mind, brain } = report.heist; for (const { file } of [mind, brain]) late.set(file, new vm.Script(readFileSync(join(out, file), 'utf8'), { filename: file })); return new vm.Script(readFileSync(join(out, report.heist.file), 'utf8'), { filename: report.heist.file });
 }

@@ -32,6 +32,7 @@ def main() -> None:
     parser.add_argument("--low", type=float, default=Lessons.low, help="lowest rung")
     parser.add_argument("--high", type=float, default=Lessons.high, help="highest rung")
     parser.add_argument("--lr", type=float, default=Lessons.lr)
+    parser.add_argument("--keep", type=float, default=0, help="also keep the agent every so many minutes, for a learning curve")
     parser.add_argument("--teacher", default=Lessons.teacher, help="skilled, careful, walker, or expert")
     parser.add_argument("--game", default="heist", choices=("heist", "sample"))
     args = parser.parse_args()
@@ -40,7 +41,7 @@ def main() -> None:
         show = lambda v: " -- " if v is None else f"{v:>4.0%}"  # noqa: E731
         print(f"{row['step']:>10,} decisions  {row['seconds']:>5.0f} s  copies the move {row['agrees']:>4.0%}  wins alone: 1 to 2 {show(row['wins_1_to_2'])}  2 to 4 {show(row['wins_2_to_4'])}  4 to 6 {show(row['wins_4_to_6'])}  {row['steps_per_second']:,} a second", flush=True)
 
-    imitate(Lessons(out=args.out, minutes=args.minutes, max_steps=args.steps, envs=args.envs, workers=args.workers, hidden=tuple(args.hidden), watch=args.watch, low=args.low, high=args.high, lr=args.lr, seed=args.seed, resume=args.resume, teacher=args.teacher, game=args.game), report)
+    imitate(Lessons(out=args.out, minutes=args.minutes, max_steps=args.steps, envs=args.envs, workers=args.workers, hidden=tuple(args.hidden), watch=args.watch, low=args.low, high=args.high, lr=args.lr, seed=args.seed, resume=args.resume, keep=args.keep, teacher=args.teacher, game=args.game), report)
 
 
 if __name__ == "__main__":

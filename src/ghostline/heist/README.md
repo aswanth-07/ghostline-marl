@@ -9,7 +9,7 @@ python scripts/heist_quickstart.py                                   # look, act
 python scripts/heist_train.py --minutes 20 --out runs/heist          # the lessons rise by themselves
 python scripts/heist_eval.py random walker careful runs/heist/policy.npz
 python scripts/heist_benchmark.py                                    # speed on your machine
-node web/arcade/src/heist/rl/check.mjs                               # sixteen promises, tested on the real rules
+node web/arcade/src/heist/rl/check.mjs                               # seventeen promises, tested on the real rules
 ```
 
 It needs Python with NumPy and Node 18 or newer. PyTorch is not needed: the learner here is plain NumPy.
@@ -69,10 +69,10 @@ of sight or to a hiding place, who is that way, and how much of a head start it 
 how shaken the vault is while it is being worked (sneaking hands take longer and keep it calm) and whether a pocket is
 within reach, and `people` says who has lost their radio to the agent and cannot call it in.
 
-A few things a player would simply remember are numbers too: how long the agent has been in this hiding place, how long ago it
-was last watched and which hiding places it has just left. A place where it was found is no use for a while, and its row says for how long,
-as the red edge does on screen. Its own velocity is the distance its
-legs really covered, so an agent that pushes against a wall can tell.
+A few things a player would simply remember are numbers too: how long the agent has been in this hiding place, how
+long ago it was last watched and which hiding places it has just left. A place where it was found is no use for a while, and
+its row says for how long, as the red edge does on screen. Its own velocity is the distance its legs really covered, so an
+agent that pushes against a wall can tell.
 
 Everything is in the world's frame (+x right, +y down), because the moves are. Offsets are divided by 440, speeds by 220,
 closeness is exp(-distance / 120), and every number lies within -2 and 2.
@@ -164,17 +164,31 @@ nothing, by the ladder alone. The final agent and its learning curve follow with
 
 ## Learning from a player first
 
-Learning from nothing stalls near difficulty 2: one mistake ends a night, and a night is three hundred decisions or more
-away from its reward. So the agent on the page began by copying.
+Learning from nothing stalls near difficulty 2: one mistake ends a night, and the win is two thousand decisions or more
+away. So the agent on the page began by copying.
 
 ```bash
 python scripts/heist_imitate.py --minutes 25 --out runs/lessons      # a scripted player sits beside it and says what it would do
-python scripts/heist_train.py --resume runs/lessons/policy.npz --spread 3 9 --warm 20 --lr 1e-4 --gamma 0.998 --out runs/heist
-python scripts/heist_curve.py runs/heist                             # its learning curve, as a picture
+python scripts/heist_train.py --resume runs/lessons/policy.npz --out runs/heist --minutes 90 --spread 4.8 8.4 --warm 6 \
+    --lr 2.5e-4 --critic-lr 4e-4 --average 0.98 --gamma 0.9998 --lam 0.97 --horizon 128 --entropy 0.001 \
+    --shaping-scale 0.0002 --hit-cost 0.1
+python scripts/heist_curve.py runs/lessons runs/heist                # one learning curve through both, as a picture
 ```
 
 The agent plays more and more of the night by itself while the teacher keeps advising (DAgger), then goes on alone with
-PPO at every difficulty at once. `--teacher` picks who teaches:
+PPO at every difficulty at once. `--keep 5` saves the agent every five minutes of lessons and `--keep-every` every so many
+decisions of practice; the curve is drawn from those.
+
+What made the practice work, after three tries that barely beat the lessons or fell below them:
+
+* **Make the win worth most.** With progress at 1/400 a unit a night pays about 6.5 for walking and 1 for getting away, so
+  the agent rushed: better at 4 to 6, worse at 1 to 3. At 0.0002 the win is what counts.
+* **Look far ahead.** A night at 3 is 2,000 to 2,600 decisions, so gamma is 0.9998.
+* **Save a running average.** Each update moves the agent a little at random, and over hours that undoes what the lessons
+  taught. `--average 0.98` saves the mean of the recent agents. With it, and a
+  lower learning rate, the score rose; without them it fell.
+
+`--teacher` picks who teaches:
 
 * `skilled` (default) decides from the 752 numbers alone and keeps almost nothing in mind, so what it does can be learned.
   It wins 99, 94, 70, 29 and 18% of nights at difficulty 1 to 5, and it is the player that watch mode shows. The habit that
@@ -211,14 +225,19 @@ a learner is busy with its update, which is how `heist_train.py` never waits.
   `reset(setups=[{"rung": 4.0, "seed": 7}, ...])` pins episodes.
 * `games.save(env)` is any moment as a small JSON object: how the run began and every action so far. `games.load(file)`
   returns to it exactly, `up_to=120` to any earlier decision. A recording made on other rules or buildings is refused.
+* A night is the same in Chrome's engine and in Safari's: the rules, the senses and an agent's choices use only maths that
+  both round alike. Three players played six nights each in both, and every position and every number they saw matched.
 * `HeistBatch(..., record=True)` attaches such a file to every ending.
 * `python scripts/heist_train.py` writes `progress.jsonl` (a row per update), `episodes.jsonl` (a row per episode), the
   policy, and the policy as it was at each whole lesson.
 * `node web/arcade/src/heist/rl/clip.mjs out.mp4 --players a.json,careful --rung 6 --seed 100002 --look game` films players
   side by side. Players are scripted ones, exported policies or saved runs.
-* In the browser, `rl/pilot.js` lets any of them play the page's own game. `new Pilot("expert")` is the one to watch, a script
-  and labelled as one: it holds the pad itself, sixty times a second, and a check puts everyone it has neither seen nor heard
-  somewhere else and demands that it never moves differently.
+* In the browser, `rl/pilot.js` lets any of them play the page's own game. `new Pilot("skilled")` is the script to
+  watch: it decides ten times a second from the same numbers as a trained agent. `new Pilot(file)` takes an exported policy
+  or a saved run. A check puts everyone a pilot has neither seen nor heard somewhere else and demands that it never moves
+  differently.
+* An exported policy is JSON, one byte a weight, about half a megabyte for a network of 384 and 192. It picks the same action
+  as the Python one in more than 99 of 100 decisions.
 
 ## Files
 
@@ -228,6 +247,7 @@ a learner is busy with its update, which is how `heist_train.py` never waits.
 | `gym_env.py` | Gymnasium classes |
 | `curriculum.py` | the sliding lessons |
 | `protocol.py` | fixed episodes, scoring, tables |
+| `imitate.py` | the lessons: copying a scripted player, decision by decision |
 | `learn.py`, `net.py` | PPO and a small network in NumPy, export for the browser |
 
 | JavaScript, `web/arcade/src/heist/rl/` | |
@@ -238,5 +258,8 @@ a learner is busy with its update, which is how `heist_train.py` never waits.
 | `adapter.js` | the only file that knows the names the rules use |
 | `bots.js`, `teacher.js` | scripted players that see what an agent sees, and the one that sits beside a learner |
 | `policy.js`, `pilot.js` | a trained network, watch mode |
+| `brain.js` | the trained agent that watch mode shows, written by `Policy.export` |
+| `curves.js` | e to the x from plain arithmetic, so browsers agree on the last digit |
 | `replay.js`, `clip.mjs`, `overlay.js` | recordings, films, what the agent sees |
-| `check.mjs` | the sixteen promises |
+| `curve.mjs` | the learning curve as a picture |
+| `check.mjs` | the seventeen promises |

@@ -21,7 +21,7 @@ from ghostline.heist.protocol import cleared, episodes, interval, play, score  #
 def test_promises_hold_on_the_rules(game):
     """Repeatability, exact saves, bounds, no leaks, honest shaping, endings, batching."""
 
-    run = subprocess.run(["node", str(find_worker().parent / "check.mjs"), game], capture_output=True, text=True, timeout=300)
+    run = subprocess.run(["node", str(find_worker().parent / "check.mjs"), game], capture_output=True, text=True, timeout=900)
     assert run.returncode == 0, run.stdout + run.stderr
 
 

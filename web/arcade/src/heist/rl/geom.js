@@ -1,9 +1,11 @@
 // Fast geometry for perception and routing: exact ray casts against the level's
 // real wall segments (any angle), with a bucket grid so each ray only tests the
 // walls it passes. No game rule lives here.
+import { Exact } from '../level/exact.js';
 import { ACTOR_RADIUS } from '../contract.js';
 
 const B = 64; // bucket size in units
+const sq = (v) => v * v;
 export const FAR = 65535; // no way there
 export const HIT = Object.freeze({ NONE: 0, WALL: 1, GLASS: 2, PROP: 3, DOOR: 4, HIDE: 5, LOW: 6 });
 
@@ -19,7 +21,7 @@ export class Geometry {
     for (const g of level.glass || []) add(g.a, g.b, HIT.GLASS, 0, 1);
     this.lastGlass = segs.length;
     for (const p of level.props) if (p.solid) {
-      const c = Math.cos(p.angle), s = Math.sin(p.angle), hw = p.w / 2, hh = p.h / 2;
+      const c = Exact.cos(p.angle), s = Exact.sin(p.angle), hw = p.w / 2, hh = p.h / 2;
       const q = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([u, v]) => [p.x + u * c - v * s, p.y + u * s + v * c]);
       for (let i = 0; i < 4; i++) add(q[i], q[(i + 1) % 4], p.hide ? HIT.HIDE : p.tall ? HIT.PROP : HIT.LOW, p.tall ? 1 : 0, 1);
     }
@@ -55,7 +57,7 @@ export class Geometry {
   _cover(ax, ay, bx, by, f) {
     // every bucket the segment's thin box touches (segments are short, so this is tight enough)
     const x0 = this._bx(Math.min(ax, bx) - 1), x1 = this._bx(Math.max(ax, bx) + 1), y0 = this._by(Math.min(ay, by) - 1), y1 = this._by(Math.max(ay, by) + 1);
-    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+    const dx = bx - ax, dy = by - ay, l = Exact.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const cx = (x + 0.5) * B - ax, cy = (y + 0.5) * B - ay;
       if (Math.abs(cx * nx + cy * ny) <= (Math.abs(nx) + Math.abs(ny)) * (B / 2) + 1) f(y * this.bw + x);
@@ -92,12 +94,12 @@ export class Geometry {
     return walk ? body : eye;
   }
   clear(x0, y0, x1, y1, walk = false) {
-    const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy);
+    const dx = x1 - x0, dy = y1 - y0, d = Exact.hypot(dx, dy);
     return d < 1e-6 || this.ray(x0, y0, dx / d, dy / d, d, walk) >= d - 1e-6;
   }
   // Can a body of radius r walk the straight line? Its two edges must be clear.
   swept(x0, y0, x1, y1, r = ACTOR_RADIUS) {
-    const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy) || 1, nx = (-dy / d) * r, ny = (dx / d) * r;
+    const dx = x1 - x0, dy = y1 - y0, d = Exact.hypot(dx, dy) || 1, nx = (-dy / d) * r, ny = (dx / d) * r;
     return this.clear(x0 + nx, y0 + ny, x1 + nx, y1 + ny, true) && this.clear(x0 - nx, y0 - ny, x1 - nx, y1 - ny, true);
   }
 }
@@ -136,12 +138,12 @@ export class Routes {
       const y0 = Math.max(0, Math.floor((Math.min(ay, by) - r) / cell)), y1 = Math.min(h - 1, Math.floor((Math.max(ay, by) + r) / cell));
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const px = (x + 0.5) * cell - ax, py = (y + 0.5) * cell - ay, t = Math.max(0, Math.min(1, (px * dx + py * dy) / l));
-        if ((px - dx * t) ** 2 + (py - dy * t) ** 2 < r * r) value(y * w + x);
+        if (sq(px - dx * t) + sq(py - dy * t) < r * r) value(y * w + x);
       }
     };
     for (let i = 0; i < geo.n; i++) if (geo.walk[i]) carve(geo.ax[i], geo.ay[i], geo.ax[i] + geo.ex[i], geo.ay[i] + geo.ey[i], R, (c) => { open[c] = 0; });
     for (const p of level.props) if (p.solid) {
-      const c = Math.cos(p.angle), s = Math.sin(p.angle), r = Math.hypot(p.w, p.h) / 2;
+      const c = Exact.cos(p.angle), s = Exact.sin(p.angle), r = Exact.hypot(p.w, p.h) / 2;
       for (let y = Math.max(0, Math.floor((p.y - r) / cell)); y <= Math.min(h - 1, Math.floor((p.y + r) / cell)); y++)
         for (let x = Math.max(0, Math.floor((p.x - r) / cell)); x <= Math.min(w - 1, Math.floor((p.x + r) / cell)); x++) {
           const u = (x + 0.5) * cell - p.x, v = (y + 0.5) * cell - p.y;
@@ -157,7 +159,7 @@ export class Routes {
   tall() {
     if (this.blind) return this; const { w, h, cell, geo } = this, blind = (this.blind = new Uint8Array(w * h)); this.blindDoor = new Int16Array(w * h).fill(-1);
     for (let i = 0; i < geo.n + geo.dn; i++) if (geo.sight[i]) {
-      const n = Math.max(1, Math.ceil(Math.hypot(geo.ex[i], geo.ey[i]) / (cell * 0.4)));
+      const n = Math.max(1, Math.ceil(Exact.hypot(geo.ex[i], geo.ey[i]) / (cell * 0.4)));
       for (let j = 0; j <= n; j++) { const c = this.index(geo.ax[i] + (geo.ex[i] * j) / n, geo.ay[i] + (geo.ey[i] * j) / n); if (geo.door[i] >= 0) this.blindDoor[c] = geo.door[i]; else blind[c] = 1; }
     }
     return this;
@@ -186,7 +188,7 @@ export class Routes {
     for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) {
       const u = cx + i, v = cy + j, c = v * w + u;
       if (u < 0 || v < 0 || u >= w || v >= h || !open[c] || (field && field[c] === FAR)) continue;
-      const px = (u + 0.5) * cell, py = (v + 0.5) * cell, d = (px - x) ** 2 + (py - y) ** 2;
+      const px = (u + 0.5) * cell, py = (v + 0.5) * cell, d = sq(px - x) + sq(py - y);
       if (d < ad) { ad = d; any = c; }
       if (d < bd && (sees ? this.geo.clear(px, py, x, y) : this.walls.clear(px, py, x, y, true))) { bd = d; best = c; }
     }

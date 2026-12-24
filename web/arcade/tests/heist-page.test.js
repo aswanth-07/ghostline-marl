@@ -29,7 +29,7 @@ test('the agent comes in a file of its own: the page waits for it, and does with
   assert.equal(wait.length, 1); assert.equal(wait[0].src, name); const title = slow.g.ghostline.attract, p = title.sim.player, x = [p.x, p.y]; assert.deepEqual([p.x, p.y], x); assert.equal(title.driver.ready, false);
   file.runInContext(slow.g); wait[0].onload(); slow.run(8); assert.ok(title.stats.dist > 20, 'the agent never set off');
   // Watching waits behind the loading picture instead of showing somebody who does nothing.
-  const w = browser({ search: '?b=2.0-ABC&watch=1' }), q = []; w.doc.head.append = (n) => q.push(n); script.runInContext(w.g); w.run(3); const app = w.g.ghostline; assert.equal(app.ready, false); assert.equal(app.run.sim.tick, 0); file.runInContext(w.g); q[0].onload(); w.settle(); w.run(1); assert.ok(app.run.sim.tick > 30); assert.ok(app.watching);
+  const w = browser({ search: '?b=2.0-ABC&watch=1' }), q = []; w.doc.head.append = (n) => q.push(n); script.runInContext(w.g); w.run(3); const app = w.g.ghostline; assert.equal(app.ready, false); assert.equal(app.run.sim.tick, 0); assert.equal(q.length, 2, 'the code and what the agent learned'); for (const n of q) { assert.equal(app.ready, false); late.get(n.src).runInContext(w.g); n.onload(); } w.settle(); w.run(1); assert.ok(app.run.sim.tick > 30); assert.ok(app.watching);
 });
 
 test('the smoothness readout is off unless the address asks for it', () => {
@@ -75,5 +75,5 @@ test('when the agent cannot be fetched, the run is yours instead of stuck', asyn
 
 test('the title and the first night open before the agents arrive, and the watched agent is the best one', () => {
   const b = browser(), loaded = []; const own = b.doc.head.append; b.doc.head.append = (n) => { loaded.push(() => own.call(b.doc.head, n)); }; script.runInContext(b.g); b.settle(); b.run(1);
-  const app = b.g.ghostline; assert.equal(app.screen, 'title'); assert.equal(app.ready, true); assert.equal(loaded.length, 1); loaded[0](); b.run(2); assert.equal(app.attract.driver.id, 'skilled'); assert.ok(app.attract.sim.tick > 60); assert.equal(app.makeAgent().label, 'Expert'); assert.deepEqual(b.bad, []);
+  const app = b.g.ghostline; assert.equal(app.screen, 'title'); assert.equal(app.ready, true); assert.equal(loaded.length, 1); loaded[0](); b.run(2); assert.equal(app.attract.driver.id, 'skilled'); assert.ok(app.attract.sim.tick > 60); const best = app.makeAgent(); assert.equal(best.label, 'Prodigy'); assert.equal(best.sort, 'Trained agent'); assert.equal(best.ready, false); assert.equal(loaded.length, 2); loaded[1](); assert.ok(best.ready); assert.deepEqual(b.bad, []);
 });

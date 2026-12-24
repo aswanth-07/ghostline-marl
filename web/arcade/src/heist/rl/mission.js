@@ -1,4 +1,5 @@
 // The goals of one episode, how far there is to go, and the way there.
+import { Exact } from '../level/exact.js';
 import { rng } from '../contract.js';
 import * as V from './adapter.js';
 import { FAR } from './geom.js';
@@ -33,7 +34,7 @@ export class Mission {
 
   sync() {
     this.sealed = this.sim.alarm.phase >= 2 ? V.sealedDoors(this.sim) : [];
-    if (this.task === 'reach') { const g = this.goals[0], p = this.sim.player; g.done ||= Math.hypot(g.x - p.x, g.y - p.y) < g.radius; return; }
+    if (this.task === 'reach') { const g = this.goals[0], p = this.sim.player; g.done ||= Exact.hypot(g.x - p.x, g.y - p.y) < g.radius; return; }
     let keys = 0;
     for (const g of this.goals) if (g.kind !== 'exit') { g.done = V.objectiveDone(this.sim, g.id); if (g.kind === 'key' && !g.done) keys++; }
     this.vault.ready = keys === 0;
@@ -60,8 +61,8 @@ export class Mission {
   guide() {
     const g = this.next, p = this.sim.player; if (!g) return null;
     const f = this.arrow(g); this.routes.waypoint(f, p.x, p.y, this.way);
-    let dx = this.way[0] - p.x, dy = this.way[1] - p.y, d = Math.hypot(dx, dy);
-    if (d < 4) { dx = g.x - p.x; dy = g.y - p.y; d = Math.hypot(dx, dy) || 1; }
+    let dx = this.way[0] - p.x, dy = this.way[1] - p.y, d = Exact.hypot(dx, dy);
+    if (d < 4) { dx = g.x - p.x; dy = g.y - p.y; d = Exact.hypot(dx, dy) || 1; }
     const r = this.route; r.cos = dx / d; r.sin = dy / d; r.near = d; r.far = Math.min(4000, this.routes.at(f, p.x, p.y));
     return r;
   }
