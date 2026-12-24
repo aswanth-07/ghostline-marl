@@ -1,6 +1,7 @@
 // The new game's flow, played through the same code the browser runs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Coach } from '../src/heist/shell/hud.js';
 import { memory, stubContext } from './heist-stub.js';
 import '../src/heist/shell/mind.js'; // both here at once, where the page fetches them
@@ -99,4 +100,9 @@ test('tips for quiet moments step aside while somebody has you, and come back', 
   guard.attack = 'baton'; guard.attackIn = 0.3; go(0.1); assert.equal(coach.now?.id, 'dash');
   guard.attack = null; guard.mode = 'routine'; h.watched = true; go(12); assert.equal(coach.now, null);
   h.watched = false; go(2); assert.equal(coach.now?.id, 'dark');
+});
+
+test('everything a hand can do has words on the picture and in the corner', () => {
+  const text = (f) => readFileSync(new URL(`../src/heist/${f}`, import.meta.url), 'utf8'), kinds = new Set([...text('sim/runner.js').matchAll(/offer\('(\w+)'/g)].map((m) => m[1]).concat('stash', 'drop', 'key', 'vault'));
+  assert.ok(kinds.size > 12); const marks = /const WORDS = \{[^}]*\}/.exec(text('render/marks.js'))[0]; for (const k of kinds) { assert.match(marks, new RegExp(`\\b${k}: '`), `${k} has no words over it`); assert.match(text('shell/parts.js'), new RegExp(`\\b${k}: \\['`), `${k} has no words in the corner`); }
 });
