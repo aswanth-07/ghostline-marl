@@ -8,6 +8,8 @@ export const LINES = {
   hm_gone: ['Wait. Where did it go?', 'That was right there.', 'Something is missing.'],
   hm_glass: ['Is that glass?', 'Careful. Broken glass.', 'Who broke this?'],
   hm_coin: ['A coin?', 'Lucky day.', 'Who throws money around?'],
+  hm_smoke: ['Who is smoking in here?', 'Is that... fog?', 'Something is burning!'],
+  cough: ['*cough*', '*cough cough*', 'I cannot see a thing!'],
   hm_ringer: ['Whose phone is that?', 'Someone get that.', 'Is that a phone?'],
   dismiss: ['Just the pipes.', 'Old building.', 'Nothing. Get a grip.', 'I need more coffee.', 'Must be the air vents.', 'Too many crime shows.'],
   dismiss_wary: ['Could have sworn...', 'Second time tonight.', 'I do not like this.', 'Keep your eyes open, {me}.'],

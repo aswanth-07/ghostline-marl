@@ -11,10 +11,10 @@ export const RUNNER = {
   id: 'runner', legs: 13, torso: 12, shoulder: 5.2, hipw: 2.6, arm: 13, head: 6.6, thigh: 2.6, shin: 1.9, boot: 2, sleeve: 2.3, hand: 1.8,
   coatRamp: coat, legRamp: '100e2a 211e4c 35336f 5452a0 8482cc', bootRamp: '0a0a1e 1c1b40 2f3064 575c9c 98a4dc', handRamp: scarf, sole: hex('#2fcfa6'),
   body({ st, p, T, hz, zs }) {
-    const fl = p.flare, sw = p.sway, back = (a) => Math.max(0, -Math.sin(a)); // sin(a) > 0 is the front
+    const fl = p.flare, sw = p.sway, tk = p.tuck || 0, back = (a) => Math.max(0, -Math.sin(a)); // sin(a) > 0 is the front
     st.loft([
       [...T(0, 0, zs + 2.2), 3.2, 3], [...T(0, 0, zs + 0.6), 5.8, 4], [...T(0, 0, zs - 4), 5.7, 4.2], [...T(0, 0, hz + 1.5), 4.7, 3.8],
-      [...T(sw * 0.4, -fl * 1.2, hz - 2.2, 0), 6, 4.9], [...T(sw, -fl * 3.4, hz - 5.6 + fl * 1.6, 0), 7.2 + fl * 0.6, 5.8 + fl * 1.4],
+      [...T(sw * 0.4, -fl * 1.2, hz - 2.2, 0), 6, 4.9], [...T(sw, -fl * 3.4 + tk * 8, hz - 5.6 + fl * 1.6 + tk * 4, 0), 7.2 + fl * 0.6 - tk * 2, 5.8 + fl * 1.4 - tk * 1.6],
     ], coat, {
       skip: (a, t) => t > 0.66 && Math.abs(a - Math.PI / 2) < (t - 0.62) * 1.9 || t > 0.93 && Math.abs(a - Math.PI * 1.5) < 0.16,
       puff: (a, t) => (t > 0.6 ? (t - 0.6) * 0.34 * Math.sin(a * 5 + sw) + back(a) * (t - 0.6) * 0.3 : 0),
@@ -30,7 +30,7 @@ export const RUNNER = {
   face({ st, p, H, Hn, d }) {
     const r = d.head, g = st.group(), fl = p.flare;
     st.ball(H(0, -0.8, 0.2), r, coat, g, -0.06, 1.04, 1);
-    st.limb(H(0, -1.4, 2.4), H(0, -7.2 - fl * 2, 6.2 - fl * 3), 4.8, 0.8, coat, g, -0.06); // the hood's soft point falls behind
+    { const tk = p.tuck || 0; st.limb(H(0, -1.4, 2.4), H(0, -7.2 - fl * 2 + tk * 4, 6.2 - fl * 3 - tk * 4), 4.8, 0.8 + tk * 3, coat, g, -0.06); } // the hood's soft point falls behind
     st.ball(H(0, 2.7, -1.2), r - 1.75, night, undefined, -0.45, 1.06, 1);
     for (const s of [-1, 1]) { st.limb(H(0, 4.2, 4.5), H(s * 4.4, 2.8, 1.6), 1.6, 1.5, coat, g, 0.1); st.limb(H(s * 4.4, 2.8, 1.6), H(s * 3.9, 2.6, -4), 1.5, 1.2, coat, g, 0.05); } // the hood's rolled edge
     const e = p.eyes, mint = hex('#8df7cf'), glow = hex('#f2fff9');

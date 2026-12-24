@@ -94,12 +94,12 @@ test('in an air duct the runner crawls inside it, and sees only what the far gra
   assert.ok(most > 0.9); step(0); assert.equal(r.duct, null); assert.equal(r.tin, null, 'and it is forgotten afterwards'); assert.ok(r.stage(sim, () => true, r.time).some((it) => it.id === 'player'), 'back on their feet');
 });
 
-test('somebody knocked out falls, lies, is hauled by the shoulders and sits up dazed', () => {
+test('somebody knocked out falls, lies, is hauled by the shoulders and gets back up', () => {
   const { level, sim } = start(4, 2, 'skyline'), r = new HeistRenderer({ createCanvas }), p = sim.player, a = sim.actors.find((q) => q.kind === 'guard'); r.setLevel(level, sim);
   for (const q of sim.actors) q.gone = q !== a; p.x = a.x - 18; p.y = a.y; a.facing = 1; const pose = () => r.stance(a, false, r.walk.get(a.id), sim)[0], step = (n, input = STILL) => { for (let i = 0; i < n; i++) { sim.step(input); r.ingest(sim.events, sim); r.update(1 / 60, sim, {}); } };
   step(1); sim.knockOut(a.id); a.upAt = 1e9; step(4); assert.equal(pose(), 'fall'); step(40); assert.equal(pose(), 'down'); assert.equal(r.walk.get(a.id).lies.at, 1, 'as they fell');
   p.carrying = a.id; a.dragged = true; step(30, { ...STILL, moveX: -1 }); if (p.carrying !== null) { const [mine, look] = r.stance(p, true, r.walk.get('player'), sim), to = Math.atan2(a.y - p.y, a.x - p.x); assert.equal(mine, 'haul'); assert.ok(Math.cos(look - to) > 0.99, 'facing them'); assert.ok(Math.cos(r.walk.get(a.id).lies.at - to) > 0.9, 'head toward the runner'); }
-  p.carrying = null; a.dragged = false; p.x += 4000; const was = r.walk.get(a.id).lies.at; a.upAt = sim.tick; step(12); assert.equal(pose(), 'down'); assert.equal(r.walk.get(a.id).lies.at, was, 'no spinning on the floor'); step(34); assert.equal(a.mode, 'wake'); assert.equal(pose(), 'daze');
+  p.carrying = null; a.dragged = false; p.x += 4000; const was = r.walk.get(a.id).lies.at; a.upAt = sim.tick; step(12); assert.equal(pose(), 'rise'); assert.equal(r.walk.get(a.id).lies.at, was, 'no spinning on the floor'); step(40); assert.equal(a.mode, 'wake'); assert.equal(pose(), 'brace');
 });
 
 test('a dog sleeps curled up with its face in view, a frightened cleaner hides their head, and a dog at heel still sits', () => {

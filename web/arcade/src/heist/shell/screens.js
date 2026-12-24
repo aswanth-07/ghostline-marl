@@ -82,9 +82,9 @@ function settings(ui, app) {
   ui.button('controls', 'Controls', x, b.bottom - 21, 84, { h: 21 }); ui.button('back', 'Done', x + 90, b.bottom - 21, w - 90, { kind: 'main', h: 21, hint: 'Esc' });
 }
 
-const HOW = [['move', 'Move'], ['sneak', 'Sneak: slow and quiet'], ['dash', 'Dash: fast and loud'], ['interact', 'Take, open, hide'], ['tool', 'Throw what you hold'], ['nextTool', 'Next tool'], ['map', 'Floor plan'], ['pause', 'Pause']];
+const HOW = [['move', 'Move'], ['sneak', 'Sneak: slow and quiet'], ['dash', 'Dash: fast and loud'], ['interact', 'Take, open, hide'], ['strike', 'Shove, or use your weapon'], ['tool', 'Throw what you hold'], ['nextTool', 'Next tool'], ['map', 'Floor plan'], ['pause', 'Pause']];
 function controls(ui, app) {
-  const dev = ui.device === 'touch' ? 'touch' : ui.device, b = sheet(ui, 'Controls', 262, 224, app), names = NAMES[dev]; let { y } = b;
+  const dev = ui.device === 'touch' ? 'touch' : ui.device, b = sheet(ui, 'Controls', 262, 240, app), names = NAMES[dev]; let { y } = b;
   for (const [k, what] of HOW) { const w = Math.max(11, textWidth(names[k] || '-') + 6); ui.keycap(names[k] || '-', b.x + 58 - w, y); ui.text(what, b.x + 68, y); y += 16; }
   ui.text(dev === 'pad' ? 'A gentle stick also sneaks.' : dev === 'touch' ? 'A small push of the thumb also sneaks.' : 'A gamepad works too. Plug it in and press a button.', b.x + b.w / 2, y + 2, { align: 0.5, color: INK.dim });
   ui.button('back', 'Done', b.x, b.bottom - 21, b.w, { kind: 'main', h: 21, hint: 'Esc' });

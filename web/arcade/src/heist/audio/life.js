@@ -48,6 +48,7 @@ export class Life {
       case 'give_up': this.say(id, 'sigh', { vol: 5, delay: 0.5 }); { const p = core.people.get(id); if (p) p.nextLine = core.time + 2.2; } break;
       case 'say': { const p = core.people.get(id), text = String(e.text ?? e.say ?? ''), hot = p && (p.mood === 'hunting' || p.mood === 'alarmed'); this.say(id, hot || text.endsWith('!') ? 'order' : text.endsWith('?') ? 'ask' : text.length < 5 ? 'hm' : 'chat', { vol: hot ? 2 : 3, reach: hot ? 1.8 : 1.2 }); break; }
       case 'radio': core.at('radio/talk', x, y, 3, { bus: 'voice', reach: 1.3, floor: -22, delay: 0.2 }); break;
+      case 'floor': case 'trip': case 'thump': this.say(id ?? this.near(x, y, 60), 'ow', { vol: -2, delay: 0.04 }); break;
       case 'takedown': this.say(id ?? this.near(x, y, 60), 'ow', { vol: 0, delay: 0.1 }); break;
       case 'caught': { const g = this.near(x, y, 260); if (g !== null) this.say(g, 'order', { vol: 1, delay: 0.7, floor: -10 }); core.me('body/breath', 3, { delay: 1.3 }); break; }
       case 'hit': core.me('body/breath', 5, { delay: 0.12 }); break;

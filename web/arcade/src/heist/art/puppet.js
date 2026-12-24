@@ -31,6 +31,11 @@ export class Stage {
     if (!k) return; const c = Math.cos((k * Math.PI) / 2), s = Math.sin((k * Math.PI) / 2);
     this.swing = ([a, b, z]) => [a, b * c - z * s, (z || 0) * c + b * s]; this.turn = (p) => { const q = this.swing(p); return [q[0], q[1] + mid * s, q[2] + thick * s]; };
   }
+  // Head over heels: turned forward by `k` whole turns about a point `high` above the floor.
+  tumble(k, high) {
+    if (!k) return; const c = Math.cos(k * Math.PI * 2), s = -Math.sin(k * Math.PI * 2);
+    this.swing = ([a, b, z]) => [a, b * c - z * s, (z || 0) * c + b * s]; this.turn = (p) => { const q = this.swing([p[0], p[1], p[2] - high]); return [q[0], q[1], q[2] + high]; };
+  }
   // local point -> [screen x, screen y, toward the viewer]
   view(q) {
     const p = this.turn(q);

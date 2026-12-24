@@ -37,7 +37,7 @@ export class Core {
     for (const f of floors) for (const g of ['sneak', 'walk', 'run']) feet.push(`foot/${f}/soft/${g}`);
     for (const f of floors) for (const g of ['walk', 'run']) feet.push(`foot/${f}/boot/${g}`); for (const f of floors) for (const g of ['walk', 'run']) feet.push(`foot/${f}/heel/${g}`);
     const sigs = ['sig/notice', 'sig/spot', 'sig/lost', 'sig/wary', 'sig/search', 'sig/calm', 'gain/key', 'gain/loot', 'hack/tick', 'hack/done', 'cam/notice', 'cam/lock', 'end/start', 'alarm/1', 'alarm/2', 'alarm/3', 'alarm/down', 'siren', 'vault', 'gain/exit', 'end/caught', 'end/escape', 'end/timeout', 'sig/near', 'tick', 'radio/on', 'radio/off'].map((n) => this.sig(n));
-    this.need([this.sig('end/start'), ...feet, 'cloth', 'jingle', 'dash', 'hide', 'unhide', 'pick', 'hack/start', 'hack/cancel', 'bump', 'throw', 'clink', 'door/slide_open', 'door/slide_close', 'door/swing_open', 'door/swing_close', 'door/locked', ...sigs, 'coins', 'paper', 'land', 'glass', 'switch', 'light/off', 'light/on', 'vent', 'takedown', 'windup', 'strike', 'hit', 'cuffs', 'shutter', 'pulse', 'spark', 'servo', 'bark', 'collar', 'foot/claw', 'foot/servo', 'impact/clunk']);
+    this.need([this.sig('end/start'), ...feet, 'cloth', 'jingle', 'dash', 'hide', 'unhide', 'pick', 'hack/start', 'hack/cancel', 'bump', 'throw', 'clink', 'door/slide_open', 'door/slide_close', 'door/swing_open', 'door/swing_close', 'door/locked', ...sigs, 'coins', 'paper', 'land', 'glass', 'switch', 'light/off', 'light/on', 'vent', 'whack', 'clack', 'hiss', 'splat', 'takedown', 'windup', 'strike', 'hit', 'cuffs', 'shutter', 'pulse', 'spark', 'servo', 'bark', 'collar', 'foot/claw', 'foot/servo', 'impact/clunk']);
     for (const p of this.parts) p.setLevel?.(level);
   }
   gate(key, gap) { if (this.time - (this.last.get(key) ?? -99) < gap) return false; this.last.set(key, this.time); return true; }
@@ -144,6 +144,19 @@ const EVENTS_HEARD = {
   radio(e, x, y) { this.at(this.sig('radio/on'), x, y, 2, { reach: 1.4, floor: -20 }); this.at(this.sig('radio/off'), x, y, 2, { reach: 1.4, floor: -20, delay: e.seconds || 1.3 }); },
   windup(e, x, y) { if (e.text === 'aim') { this.at('servo', x, y, 4, { reach: 2, floor: -6, prio: 3, rate: 1.5 }); return; } this.at('windup', x, y, 3, { reach: 2, floor: -4, prio: 3 }); },
   strike(e, x, y) { if (e.text === 'aim') { this.at('spark', x, y, 2, { reach: 2, floor: -8, prio: 3, rate: 1.4 }); this.at('throw', x, y, 4, { reach: 2, prio: 2, rate: 1.7 }); return; } this.at('strike', x, y, 2, { reach: 2, floor: -6, prio: 3 }); },
+  swing(e, x, y) { this.at('strike', x, y, e.text === 'baton' ? 1 : -4, { prio: 2, rate: e.text === 'baton' ? 0.82 : 1.25 }); this.me('cloth', -4); },
+  raise() { this.me('servo', 0, { prio: 2, rate: 1.7 }); },
+  zap(e, x, y) { this.me('spark', 6, { prio: 3, rate: 1.2 }); this.me('throw', 4, { rate: 1.6 }); this.at('whack', x, y, -3, { reach: 2, rate: 1.7 }); this.mix.duck([...SONG, ...LIFE], 7, 0.25, 0.7); },
+  thump(e, x, y) { this.at('whack', x, y, 0, { reach: 1.6, prio: 2 }); },
+  block(e, x, y) { this.at('clack', x, y, 0, { reach: 1.7, prio: 3 }); this.at('whack', x, y, -9, { rate: 0.8 }); },
+  parry(e, x, y) { this.at('clack', x, y, 3, { reach: 2, prio: 3, rate: 1.22 }); this.at('whack', x, y, -1, { prio: 2 }); this.mix.duck([...SONG, ...LIFE], 7, 0.25, 0.6); },
+  floor(e, x, y) { this.at('whack', x, y, 3, { reach: 2, prio: 3, rate: 0.84 }); if (e.text === 'stun') this.at('spark', x, y, 3, { prio: 2 }); this.at('land', x, y, 5, { delay: 0.24, reach: 1.6, prio: 2, rate: 0.8 }); this.mix.duck([...SONG, ...LIFE], 6, 0.3, 0.7); },
+  snap(e, x, y) { this.at('clack', x, y, -2, { rate: 0.7 }); this.at('land', x, y, -4, { delay: 0.12, rate: 1.5 }); },
+  arm(e, x, y, mine) { this.at('clack', x, y, -8, { rate: 1.5 }); if (mine) { this.me('cloth', -2); this.me(this.sig('gain/loot'), -7, { vary: 0 }); } },
+  fetch(e, x, y) { this.at('bark', x, y, 0, { reach: 1.8, rate: 1.15 }); },
+  smoke(e, x, y) { this.at('hiss', x, y, 0, { reach: 1.8, prio: 2 }); },
+  splat(e, x, y) { this.at('splat', x, y, 0, { reach: 1.5, prio: 2 }); },
+  trip(e, x, y) { this.at('splat', x, y, 2, { reach: 1.8, prio: 2, rate: 1.2 }); this.at('whack', x, y, 0, { delay: 0.08, reach: 1.6 }); },
   hit(e, x, y, mine) { if (e.text === 'dart') { this.me('spark', 5, { prio: 3 }); this.me('bump', 0, { prio: 2 }); return; } this.me('hit', 0, { prio: 3 }); this.mix.duck([...SONG, ...LIFE], 9, 0.3, 0.9); },
   caught() { this.over = 'caught'; this.escape = false; this.me('cuffs', 0, { prio: 3 }); this.me(this.sig('end/caught'), 1, { prio: 3, vary: 0, delay: 0.25, send: 0.35 }); this.mix.duck([...SONG, 'amb'], 30, 4, 3); },
   bark(e, x, y) { this.at('bark', x, y, 0, { reach: 2.4, floor: -9, prio: 3, vary: 0.05 }); if (this.rand() < 0.6) this.at('bark', x, y, -1, { reach: 2.4, floor: -10, prio: 2, delay: 0.3, vary: 0.06 }); },

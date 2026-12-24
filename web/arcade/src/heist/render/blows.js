@@ -9,8 +9,8 @@ const wrap = (a) => a - TAU * floor((a + PI) / TAU);
 // The game says which blow is coming, how soon, how far and how wide an arc. What
 // it does not say: how wide the body strikes to either side, and how fast it comes.
 export const KINDS = {
-  swing: { shape: 'wedge', half: 1.2, wide: 30, speed: 312, reach: 72, total: 0.45 }, lunge: { shape: 'lane', half: PI, wide: 22, speed: 350, reach: 116, total: 0.53 },
-  leap: { shape: 'lane', half: PI, wide: 20, speed: 350, reach: 109, total: 0.38 }, aim: { shape: 'line', half: PI, wide: 11, speed: 430, reach: 300, total: 0.7 },
+  swing: { shape: 'wedge', half: 1.2, wide: 30, speed: 320, reach: 73, total: 0.45 }, lunge: { shape: 'lane', half: PI, wide: 22, speed: 375, reach: 124, total: 0.53 },
+  leap: { shape: 'lane', half: PI, wide: 20, speed: 368, reach: 114, total: 0.38 }, aim: { shape: 'line', half: PI, wide: 11, speed: 430, reach: 300, total: 0.7 },
 };
 export const SHOTS = /dart/; // what flies; things thrown by hand are drawn elsewhere
 const kindOf = (a) => (KINDS[a.attack] ? a.attack : KINDS[a.blow] ? a.blow : a.kind === 'hound' ? 'leap' : 'swing');
@@ -36,6 +36,8 @@ export class Blows {
   }
   // The sweep itself, when it falls.
   strike(a, text) { const q = KINDS[text] || KINDS[kindOf(a)]; if (q.shape !== 'line') this.smears.push({ id: a.id, x: a.x, y: a.y, q: { ...q, half: min(q.half, 1.2), reach: q.shape === 'wedge' ? 46 : a.attackReach || q.reach, facing: a.facing }, t: 0, life: q.shape === 'wedge' ? 0.22 : 0.36, side: this.side = -(this.side || 1) }); if (this.smears.length > 8) this.smears.shift(); }
+  // The runner's own: cooler, shorter, and gone sooner. It starts when the hands do.
+  mine(p, text) { if (!p) return; const club = text === 'baton'; this.smears.push({ id: 'player', x: p.x, y: p.y, own: true, q: { shape: 'wedge', reach: club ? 42 : 30, half: club ? 1.4 : 0.8, facing: p.blowA ?? p.facing }, t: club ? -0.08 : -0.05, life: club ? 0.2 : 0.16, side: -1 }); }
   update(dt) { this.closing = null; this.smears = this.smears.filter((s) => (s.t += dt) < s.life); }
 
   // One small picture, made anew each time; `fn(x, y)` gives a packed colour or 0.
@@ -84,9 +86,9 @@ export class Blows {
       g.fillStyle = '#ffd8a0'; g.fillRect(x - s, y, s * 2 + 1, 1); g.fillRect(x, y - s, 1, s * 2 + 1); g.fillStyle = '#ffffff'; const m = s >> 1; g.fillRect(x - m, y, m * 2 + 1, 1); g.fillRect(x, y - m, 1, m * 2 + 1); g.fillRect(x - 1, y - 1, 3, 3);
     }
     for (const s of this.smears) {
-      const it = items.find((v) => v.actor?.id === s.id); if (it && s.q.shape === 'wedge') { s.x = it.x; s.y = it.y; } else if (it) s.far = max(s.far || 0, (it.x - s.x) * cos(s.q.facing) + (it.y - s.y) * sin(s.q.facing)); // a swing goes along with its owner, and a streak ends where they are
+      if (s.t < 0) continue; const it = items.find((v) => v.id === s.id); if (it && s.q.shape === 'wedge') { s.x = it.x; s.y = it.y; } else if (it) s.far = max(s.far || 0, (it.x - s.x) * cos(s.q.facing) + (it.y - s.y) * sin(s.q.facing)); // a swing goes along with its owner, and a streak ends where they are
       const u = s.t / s.life, { q } = s, c = cos(q.facing), n = sin(q.facing), up = 15, head = min(1, u * 2.6), tail = max(0, (u - 0.25) / 0.75);
-      const shape = q.shape === 'wedge' ? (x, y) => { const d = hypot(x, y); if (d > q.reach || d < 10) return 0; const a = (wrap(atan2(y, x) - q.facing) * s.side + q.half) / (2 * q.half); if (a < tail || a > head) return 0; const w = (a - tail) / max(0.01, head - tail), inner = q.reach * (1 - 0.62 * w * (1 - tail * 0.8)); if (d < inner) return 0; const e = (d - inner) / (q.reach - inner); return w > 0.72 && e > 0.3 ? pack(255, 255, 250) : e > 0.6 ? pack(255, 236, 190) : bayer(x + 512, y + 512) < 0.3 + w * 0.7 ? pack(255, 150, 96, 230) : 0; }
+      const shape = q.shape === 'wedge' ? (x, y) => { const d = hypot(x, y); if (d > q.reach || d < 10) return 0; const a = (wrap(atan2(y, x) - q.facing) * s.side + q.half) / (2 * q.half); if (a < tail || a > head) return 0; const w = (a - tail) / max(0.01, head - tail), inner = q.reach * (1 - 0.62 * w * (1 - tail * 0.8)); if (d < inner) return 0; const e = (d - inner) / (q.reach - inner); return w > 0.72 && e > 0.3 ? pack(255, 255, 250) : e > 0.6 ? s.own ? pack(214, 255, 240) : pack(255, 236, 190) : bayer(x + 512, y + 512) < 0.3 + w * 0.7 ? s.own ? pack(98, 226, 196, 220) : pack(255, 150, 96, 230) : 0; }
         : (x, y) => { const f = x * c + y * n, v = abs(y * c - x * n), far = (s.far ?? q.reach) + 14, from = far * tail, to = far; if (f < max(6, from) || f > to) return 0; const w = (f - from) / max(1, to - from), wide = 1 + q.wide * 0.45 * w; if (v > wide) return 0; return v < wide * 0.35 ? pack(255, 255, 250) : (floor(v * 1.4) % 3 && bayer(x + 512, y + 512) < 0.35 + w * 0.5) ? pack(255, 196, 130, 230) : 0; };
       this.stamp(ceil(q.reach) + 2, shape, (m, o) => g.drawImage(m, round(s.x) - o - X, round(s.y) - up - o - Y));
     }

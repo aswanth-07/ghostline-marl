@@ -166,7 +166,7 @@ export class Perception {
     for (let i = 0; i < Math.min(PEOPLE, near.length); i++, k += cols) {
       const m = near[i];
       out[k] = 1; out[k + 1] = m.age < 0.001 ? 1 : 0; out[k + 2] = m.age / FADE; out[k + 3] = clip((m.x - p.x) / VIEW); out[k + 4] = clip((m.y - p.y) / VIEW); out[k + 5] = exp(-m.d / 120);
-      out[k + 6] = m.vx / TOP_SPEED; out[k + 7] = m.vy / TOP_SPEED; out[k + 8] = Exact.cos(m.f); out[k + 9] = Exact.sin(m.f); out[k + 10] = m.aw; out[k + 11] = m.age < 0.001 ? m.s : 0;
+      out[k + 6] = Math.max(-2, Math.min(2, m.vx / TOP_SPEED)); out[k + 7] = Math.max(-2, Math.min(2, m.vy / TOP_SPEED)); out[k + 8] = Exact.cos(m.f); out[k + 9] = Exact.sin(m.f); out[k + 10] = m.aw; out[k + 11] = m.age < 0.001 ? m.s : 0;
       if (m.b >= 0 && m.age < 0.001) { out[k + 12] = 1; out[k + 13] = Math.min(1, m.in); out[k + 14] = Math.min(1, m.r / 300); out[k + 15 + m.b] = 1; }
       const q = k + 15 + V.BLOWS.length; out[q + m.k] = 1; out[q + V.KINDS.length + m.m] = 1; out[q + V.KINDS.length + V.MOOD_GROUPS.length] = V.isMute(m.a);
     }

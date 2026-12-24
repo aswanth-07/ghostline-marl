@@ -62,6 +62,22 @@ test('a person can throw every tool, by key and by thumb', () => {
     for (const [i, name] of ['coin', 'ringer', 'pulse'].entries()) { app.tool = i; const n = have[name]; assert.ok(n > 0); press(app); run(0.6); assert.equal(have[name], n - 1, `${name} never left the hand`); }
   }
 });
+// Pressed the way a person presses it: a key, the mouse, a thumb on the picture's own button, a gamepad.
+const WAYS = {
+  keys: { tool: (g) => { g.app.key('KeyQ', true); g.app.key('KeyQ', false); }, strike: (g) => { g.app.key('KeyF', true); g.app.key('KeyF', false); } },
+  mouse: { tool: (g) => { g.app.input.press('tool', 'keys', true); }, strike: (g) => { g.app.input.press('strike', 'keys', true); } },
+  touch: { tool: (g) => { g.app.input.touchStart(1, 0, 0, 'tool'); g.app.input.touchEnd(1); }, strike: (g) => { g.app.input.touchStart(1, 0, 0, 'strike'); g.app.input.touchEnd(1); } },
+  pad: { tool: (g) => g.run(0.02, buttons(1)), strike: (g) => g.run(0.02, buttons(5)) },
+};
+const buttons = (...down) => [{ connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, b) => ({ pressed: down.includes(b), value: 0 })) }];
+for (const [way, hand] of Object.entries(WAYS)) test(`a person can throw every tool and use every weapon: ${way}`, () => {
+  const g = make(SIZES.desktop, 5, 1), { app, run } = g, off = way === 'pad' ? buttons() : null; run(0.1, off); app.press('play'); run(0.3, off);
+  const sim = app.run.sim, p = sim.player, have = p.tools, heard = [], react = app.react.bind(app); app.react = (events) => { for (const e of events) heard.push(e.kind === undefined ? e.type : `${e.type} ${e.kind}`, e.type); react(events); };
+  for (const [i, t] of app.hud.tools.entries()) { have[t.name] = 2; app.tool = i; hand.tool(g); run(0.7, off); assert.equal(have[t.name], 1, `${t.name} never left the hand`); }
+  assert.ok(sim.clouds.length && sim.puddles.length, 'smoke in the air and glue on the floor');
+  const use = (weapon, ammo) => { p.weapon = weapon; p.ammo = ammo; p.stagger = 0; heard.length = 0; hand.strike(g); run(0.4, off); return heard; };
+  assert.ok(use(null, 0).includes('swing')); assert.ok(use('baton', 4).includes('swing')); assert.ok(use('stun', 2).includes('zap')); assert.equal(p.ammo, 1, 'a dart gone');
+});
 test('taking over from the agent hands you the run where it stands', () => {
   const { app, run } = make(); app.press('watch'); run(2); const p = app.run.sim.player, at = [p.x, p.y]; app.press('take'); run(0.02); assert.equal(app.watching, false); assert.ok(Math.hypot(p.x - at[0], p.y - at[1]) < 5); assert.ok(app.run.helped);
 });

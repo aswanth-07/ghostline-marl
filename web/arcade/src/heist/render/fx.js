@@ -69,8 +69,27 @@ export class Effects {
             this.flash.set('player', 0.2); this.sparks(x, y, 20, 22, 190, ICE); this.burst(x, y - 18, 9, 7, 34, 0.22, '#e8faff', { wide: 2 }); this.ring(x, y, 4, 44, 0.34, '#7cd8ff', { wide: 2 }); this.flare(x, y, 80, 0.26, '#7cc8ff', 1.3); this.word(x, y - 48, 'Stunned', '#a8ecff', null); this.kick = max(this.kick, 0.34); break;
           }
           this.flash.set('player', 0.16); const a = sim?.actors?.find((q) => q.id === e.id), d = a ? hypot(x - a.x, y - a.y) || 1 : 1; if (a) this.push = [((x - a.x) / d) * 10, ((y - a.y) / d) * 10]; this.sparks(x, y, 22, 16, 170, ROSE); this.burst(x, y - 20, 10, 8, 32, 0.24, '#fff0e8', { wide: 2 }); this.flare(x, y, 60, 0.2, '#ff6070', 1.2); this.ring(x, y, 4, 46, 0.3, '#ff9c98', { wide: 2 }); this.kick = max(this.kick, 0.6); break; }
+        // the runner's hands, and what they do
+        case 'swing': { const p = sim?.player, a = p?.blowA ?? 0; this.puff(x, y, 4, 70, a + PI, 1.2); break; }
+        case 'raise': this.flare(x, y, 40, 0.16, '#5ab4ff', 0.7); break;
+        case 'zap': { const a = sim?.player?.blowA ?? 0, c = cos(a) * 16, s = sin(a) * 9; this.push = [cos(a) * -8, sin(a) * -8]; this.flare(x + c, y + s, 110, 0.18, '#8cd8ff', 1.4); this.burst(x + c, y + s - 20, 9, 3, 28, 0.16, '#e8faff', { from: a - 0.7, sweep: 1.4, turn: 0, wide: 2 }); this.sparks(x + c, y + s, 20, 12, 200, ICE, a); this.kick = max(this.kick, 0.3); break; }
+        case 'thump': case 'block': case 'parry': case 'floor': {
+          const p = sim?.player, a = sim?.actors?.find((q) => q.id === e.id) || e, away = p ? Math.atan2(a.y - p.y, a.x - p.x) : 0, t = e.type, big = t === 'floor' || t === 'parry', mx = a.x - cos(away) * 9, my = a.y - sin(away) * 9;
+          this.burst(mx, my - 20, big ? 12 : 7, 6, t === 'floor' ? 42 : big ? 36 : 22, big ? 0.26 : 0.18, t === 'block' ? '#ffd0a0' : '#f0fff8', { wide: 2, from: away - (big ? PI : 1.1), sweep: big ? TAU : 2.2, turn: 0 }); this.push = [cos(away) * (t === 'block' ? -5 : 6), sin(away) * (t === 'block' ? -5 : 6)];
+          if (t !== 'block' && a.id !== undefined) this.flash.set(a.id, big ? 0.1 : 0.07);
+          if (t === 'block') { this.sparks(mx, my, 22, 10, 150, GOLD, away + PI); this.word(a.x, a.y - 50, 'Blocked', '#ffc8a0', null); this.kick = max(this.kick, 0.24); break; }
+          this.puff(a.x, a.y, big ? 14 : 7, big ? 120 : 80, away, 2); this.flare(mx, my, big ? 84 : 44, 0.2, t === 'parry' ? '#8cffd8' : '#ffe2a0', big ? 1.3 : 1); this.kick = max(this.kick, big ? 0.5 : 0.28);
+          if (t === 'parry') { this.ring(mx, my, 5, 52, 0.34, '#b0ffe0', { wide: 2 }); this.sparks(mx, my, 24, 16, 210, MINT); this.word(a.x, a.y - 50, 'Parry', '#b0ffe0', 'star'); }
+          if (t === 'floor') { this.twinkles(a.x, a.y, 16, 7, 16, GOLD); this.ring(a.x, a.y, 4, 40, 0.3, '#fff4d0', { dash: 3 }); if (e.text === 'stun') this.sparks(a.x, a.y, 16, 18, 170, ICE); this.word(a.x, a.y - 44, 'Down', '#ffe08c', 'star'); } break;
+        }
+        case 'snap': this.shards(x, y, 6, 90); this.puff(x, y, 4, 40); break;
+        case 'arm': this.twinkles(x, y, 8, 7, 14, e.id < 0 ? MINT : ROSE); if (e.id < 0) { this.gather(x, y, 8, 6, MINT); this.flare(x, y, 46, 0.3, '#8cffd8'); } break;
+        case 'fetch': this.twinkles(x, y, 22, 8, 16, GOLD); this.word(x, y - 34, 'Fetch', '#ffe08c', 'heart'); break;
+        case 'smoke': this.puff(x, y, 18, 150); this.ring(x, y, 6, 84, 0.4, '#e8ecff', { dash: 3 }); this.flare(x, y, 60, 0.18, '#dfe8ff'); this.kick = max(this.kick, 0.14); break;
+        case 'splat': this.sparks(x, y, 3, 14, 120, MINT); this.flare(x, y, 48, 0.24, '#4ff0b8', 0.8); break;
+        case 'trip': this.sparks(x, y, 3, 14, 150, MINT); this.puff(x, y, 8, 110, sim?.actors?.find((q) => q.id === e.id)?.facing ?? 0, 1.4); this.word(x, y - 44, 'Splat', '#b0ffe0', null); this.kick = max(this.kick, 0.16); break;
         case 'caught': this.kick = max(this.kick, 0.5); this.flash.set('player', 0.2); break;
-        case 'near_miss': { const w = { behind: 'Unseen', locker: 'Phew', dodge: 'Dodged', burst: 'Got away', slip: 'Perfect' }[e.text]; if (this.words.some((q) => q.text === 'Perfect' && q.t < 0.5)) break; if (e.text === 'slip') { this.burst(x, y - 16, 12, 10, 38, 0.24, '#e8fff6', { wide: 2 }); this.ring(x, y, 6, 60, 0.4, '#ffffff', { dash: 3, wide: 2 }); this.flare(x, y, 80, 0.24, '#8cffd8', 1.2); this.kick = max(this.kick, 0.16); } if (w) this.word(x, y - 48, w, '#b0ffe0', null); this.twinkles(x, y, 24, 6, 14, MINT); this.ring(x, y, 8, 34, 0.36, '#4ff0b8', { wide: 2 }); break; }
+        case 'near_miss': { const w = { behind: 'Unseen', locker: 'Phew', dodge: 'Dodged', burst: 'Got away', slip: 'Perfect', crash: 'Crash' }[e.text]; if (this.words.some((q) => q.text === 'Perfect' && q.t < 0.5)) break; if (e.text === 'slip') { this.burst(x, y - 16, 12, 10, 38, 0.24, '#e8fff6', { wide: 2 }); this.ring(x, y, 6, 60, 0.4, '#ffffff', { dash: 3, wide: 2 }); this.flare(x, y, 80, 0.24, '#8cffd8', 1.2); this.kick = max(this.kick, 0.16); } if (w) this.word(x, y - 48, w, '#b0ffe0', null); this.twinkles(x, y, 24, 6, 14, MINT); this.ring(x, y, 8, 34, 0.36, '#4ff0b8', { wide: 2 }); break; }
         case 'camera_notice': this.ring(x, y - 38, 3, 16, 0.4, '#ffb43c', { air: 1 }); break;
         case 'camera_lock': this.ring(x, y - 38, 3, 26, 0.5, '#ff4a5c', { air: 1, wide: 2 }); this.flare(x, y, 60, 0.4, '#ff4a5c'); this.burst(x, y - 38, 8, 8, 22, 0.3, '#ff8a80'); break;
         case 'alarm_up': case 'lockdown': { const heavy = e.type === 'lockdown' || e.id >= 2; if (heavy) { this.wave = { x, y, t: 0 }; this.kick = max(this.kick, 0.45); } break; }
