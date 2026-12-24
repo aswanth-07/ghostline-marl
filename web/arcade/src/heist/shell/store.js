@@ -2,7 +2,7 @@
 // Every access is guarded: private windows and embeds simply forget.
 const KEY = 'ghostline.heist.v1';
 const DEFAULTS = {
-  difficulty: 3, sound: true, sfx: 0.8, music: 0.8, shake: true, reducedMotion: false, sneakToggle: false, hints: {}, history: [], recent: [], best: {}, runs: 0,
+  difficulty: 3, sound: true, sfx: 0.8, music: 0.8, shake: true, reducedMotion: false, sneakToggle: false, trail: true, hints: {}, history: [], recent: [], best: {}, runs: 0,
 };
 const KEEP = 200;
 

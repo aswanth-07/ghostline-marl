@@ -36,5 +36,5 @@ export class Agent {
   // Where it stood when it last looked, so what it saw stays put on the floor.
   look() { this.x = this.sim.player.x; this.y = this.sim.player.y; }
   // What it knows, for the renderer to draw.
-  get senses() { const p = this.pilot; return p && { data: p.seen, layout: mind().LAYOUT, view: mind().VIEW, x: this.x, y: this.y, choice: p.choice, odds: p.pick?.probs?.[0] }; }
+  get senses() { const p = this.pilot; return p && { data: p.seen, layout: mind().LAYOUT, view: mind().VIEW, Lens: mind().Senses, x: this.x, y: this.y, choice: p.choice, odds: p.pick?.probs?.[0] }; }
 }

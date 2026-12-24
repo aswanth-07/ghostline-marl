@@ -2,5 +2,6 @@
 // page (see build.mjs), fetched when somebody first has to be played for.
 import { LAYOUT, VIEW } from '../rl/observe.js';
 import { Pilot } from '../rl/pilot.js';
+import { Senses } from '../render/senses.js';
 
-globalThis.GHOSTLINE_MIND = { Pilot, LAYOUT, VIEW };
+globalThis.GHOSTLINE_MIND = { Pilot, LAYOUT, VIEW, Senses };

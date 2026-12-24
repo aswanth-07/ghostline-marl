@@ -1,5 +1,6 @@
 // The renderer: it draws any building in any style, only ever reads the game,
 // loads without holding a frame up, and never puts one label over another.
+import { Senses } from '../src/heist/render/senses.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -59,7 +60,7 @@ test('a lamp keeps its old picture while a door swings', () => {
 test('the agent’s view is drawn from its own numbers, and hides what is not in them', () => {
   const { level, sim } = start(3, 3), r = new HeistRenderer({ createCanvas }); r.setLevel(level, sim); r.iris = Infinity; const p = sim.player, other = sim.actors[0], rows = 32;
   const fields = [['walls', rows, ['free distance to walk', 'closed door', 'hiding place', 'glass', 'low furniture']], ['people', 2, ['present', 'in view now', 'seconds since seen', 'dx', 'dy', 'awareness of me']], ['danger', 9, ['in a cone']]]; let size = 0; const layout = fields.map(([name, n, columns]) => { const l = { name, at: size, rows: n, cols: columns.length, columns }; size += n * columns.length; return l; });
-  const data = new Float32Array(size); for (let i = 0; i < rows; i++) data[i * 5] = 0.2; const senses = { data, layout, view: 440, x: p.x, y: p.y, choice: [3, 0, 0] }; other.x = p.x + 60; other.y = p.y; const keep = copy([sim.player, sim.actors]);
+  const data = new Float32Array(size); for (let i = 0; i < rows; i++) data[i * 5] = 0.2; const senses = { Lens: Senses, data, layout, view: 440, x: p.x, y: p.y, choice: [3, 0, 0] }; other.x = p.x + 60; other.y = p.y; const keep = copy([sim.player, sim.actors]);
   const frame = (o) => { for (let i = 0; i < 40; i++) { r.update(1 / 60, sim, o); r.draw(screen, 1280, 720, sim, o); } }; const veil = (x, y) => { const s = r.senses, w = s.c.width, X = Math.floor(r.view.X), Y = Math.floor(r.view.Y); return s.d[(Math.round(y) - Y) * w + Math.round(x) - X] >>> 24; };
   frame({ senses }); assert.ok(veil(p.x, p.y + 30) < 40, 'what it sees stays bright'); for (const [x, y] of [[0, -110], [110, 0], [-110, 20], [0, 120]]) assert.ok(veil(p.x + x, p.y + y) > 180, 'the rest is dark'); assert.equal(r.senses.known(sim).size, 0, 'nobody is marked who is not in the numbers');
   const k = layout[1].at; data.set([1, 1, 0, 60 / 440, 0, 0.5], k); frame({ senses }); assert.ok(r.senses.known(sim).has(other)); assert.equal(copy([sim.player, sim.actors]), keep, 'the game was changed'); frame({}); assert.equal(r.senses.k, 0, 'and it goes away again');

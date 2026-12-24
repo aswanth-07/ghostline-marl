@@ -5,6 +5,7 @@ import { Agent, AGENTS } from './agent.js';
 import { snapDifficulty, suggest } from './dial.js';
 import { Coach, News, corner, drawHud, drawTouch } from './hud.js';
 import { Threat } from './threat.js';
+import { INKS } from './guide.js';
 import { Input } from './input.js';
 import { makeAudio, makeRenderer, nextSeed, readHud } from './parts.js';
 import { Run } from './run.js';
@@ -165,7 +166,7 @@ export class App {
     const k = Math.min(1, l / 170) / l; return { x: dx * k, y: dy * k };
   }
   react(events) {
-    const h = (this.hud = readHud(this.run.sim)); this.news.read(events, h); this.threat.read(events); this.renderer.ingest(events, this.run.sim); this.audio.ingest(events, this.followed || this.run.sim.player);
+    const h = (this.hud = readHud(this.run.sim)); this.news.read(events, h, this.watching ? null : this.run.guide); this.threat.read(events); this.renderer.ingest(events, this.run.sim); this.audio.ingest(events, this.followed || this.run.sim.player);
     for (const e of events) {
       if (this.ui.still) { if (e.type === 'hit') this.host.buzz(60); } else if (e.type === 'spot') { if (!this.run.sim.player.dash) this.stop = Math.max(this.stop, 0.06); } // never in the middle of a dodge
       else if (e.type === 'near_miss' && e.text === 'slip') { this.stop = Math.max(this.stop, 0.035); this.slow = 0.34; this.host.buzz(18); } // through it by a hair: the world holds its breath
@@ -185,7 +186,7 @@ export class App {
     const alpha = run.loop.advance(dt, () => { this.react(run.tick(run.driver ? null : this.input.sample({ ...input, aim: this.aim() }))); return !(run.over || this.stop > 0); }, run.driver ? this.speed : 1);
     run.shown = run.view.at(run.over ? 1 : alpha);
     if (run.over) { this.host.buzz(120); this.map = false; }
-    if (!run.driver) this.coach.update(dt, run, this.hud, run.last);
+    if (!run.driver) { this.coach.update(dt, run, this.hud, run.last); run.guide.update(dt); }
     return dt * (run.driver ? this.speed : 1);
   }
   // The title: an agent quietly working the building the slider describes.
@@ -207,6 +208,7 @@ export class App {
     this.veil += Math.max(-dt * 3.2, Math.min(dt * 7, this.veilTo - this.veil)); if (ui.still && this.veil < 0.6) this.veil = Math.min(this.veil, this.veilTo);
     const tall = H > W * 1.05, onTitle = !this.run, bar = this.watching && this.playing ? 25 * scale : 0;
     const opts = { reducedMotion: ui.still, shake: this.store.get('shake'), sight: false, senses: this.sight && this.watching && this.ready && !this.ending ? this.run.driver.senses : null, keep: { top: this.playing && this.news.now ? 30 * scale : 0 }, title: onTitle, focus: null, prompt: !this.watching, promptLabel: NAMES[ui.device].interact, insets: onTitle ? (tall ? { top: 70 * scale, bottom: 232 * scale, left: 0, right: 0 } : { top: 0, bottom: 0, left: Math.round(W * 0.36), right: 0 }) : { top: 0, bottom: bar, left: 0, right: 0 } };
+    const to = this.run && !this.watching && !run.over ? run.guide.next : null; opts.way = to && { ...to, ink: INKS[to.kind], glow: this.store.get('trail') ? Math.min(run.guide.glow, run.sim.player.seen > 0 ? 0.5 : 1) : 0 };
     const who = this.playing ? this.followed : null; if (who) { opts.focus = { x: who.x, y: who.y - 14, zoom: 1 }; opts.sight = opts.title = true; opts.prompt = false; opts.senses = null; }
     this.show(run); const up = this.ready; this.renderer.update(up ? world : dt, run.shown, opts); this.renderer.draw(ctx, W, H, run.shown, opts);
     const i = opts.insets, place = (x, y) => { const c = this.renderer.camera, z = c.zoom; return { x: (W + i.left - i.right) / 2 + (x - c.x) * z, y: (H + i.top - i.bottom) / 2 + (y - c.y) * z }; }; place.zoom = this.renderer.camera?.zoom || 1;
@@ -215,12 +217,12 @@ export class App {
     ui.begin(ctx, W, H, scale);
     if (!up && !onTitle) this.loading(ui, run.level);
     else if (this.playing) {
-      const h = (this.hud = readHud(run.sim)), o = { tool: this.tool, goalT: this.goalT, hurt: this.hurt, zapped: this.zapped, coaching: Boolean(this.coach.now), watch: this.watching, px: 1 / scale };
+      const h = (this.hud = readHud(run.sim)), o = { tool: this.tool, goalT: this.goalT, hurt: this.hurt, zapped: this.zapped, coaching: Boolean(this.coach.now), watch: this.watching, px: 1 / scale, next: to };
       this.news.update(dt);
       if (!this.ending) {
         const base = ui.h; if (this.watching) ui.h -= 25; drawHud(ui, h, o); ui.h = base;
         if (ui.device === 'touch' && !this.watching) drawTouch(ui, h, o, this.input); else if (ui.device === 'touch') corner(ui);
-        this.threat.draw(ui, run.shown, place); this.news.draw(ui, ui.tall ? 62 : 8); if (!this.watching && !h.tip && !(this.threat.t < 0.9)) this.coach.draw(ui, ui.h - (ui.device !== 'touch' ? 58 : ui.tall ? 160 : 30));
+        this.threat.draw(ui, run.shown, place); this.news.draw(ui, ui.tall ? 62 : 8, o.goalEnd); if (!this.watching && !h.tip && !(this.threat.t < 0.9)) this.coach.draw(ui, ui.h - (ui.device !== 'touch' ? 58 : ui.tall ? 160 : 30));
         if (this.map) mapScreen(ui, this); if (this.watching) watchBar(ui, this);
       } else { const k = Math.min(1, this.ending * 4); ui.rect(0, 0, ui.w, 18 * k, INK.night); ui.rect(0, ui.h - 18 * k, ui.w, 18 * k, INK.night); }
     } else {
