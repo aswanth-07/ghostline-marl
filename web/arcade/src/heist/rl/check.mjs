@@ -180,7 +180,7 @@ const checks = {
     if (game.name === 'heist') { for (const k of loose) { own[k] = Math[k]; Math[k] = () => { throw new Error(`Math.${k}: use Exact from level/exact.js or curves.js`); }; } try { for (const go of strict) ticks += go(); } finally { Object.assign(Math, own); } }
     // Rare lines may not run in these nights, so the text is read too. The power sign is the same loose maths.
     const odd = new RegExp(`Math\\.(${loose.join('|')})\\b|\\*\\*(?!/)`);
-    for (const f of ['bots', 'curves', 'env', 'geom', 'mission', 'observe', 'pilot', 'policy', 'replay', 'tasks', 'teacher', 'ways']) for (const [i, line] of readFileSync(new URL(`${f}.js`, import.meta.url), 'utf8').split('\n').entries()) ok(!odd.test(line.replace(/(^|\s)(\/\/|\/\*\*).*$/, '')), `${f}.js line ${i + 1}`);
+    for (const f of ['bots', 'curves', 'env', 'geom', 'mission', 'observe', 'pilot', 'policy', 'replay', 'tasks', 'teacher', 'ways', 'team/floor', 'team/know', 'team/mind', 'team/observe', 'team/options', 'team/rule']) for (const [i, line] of readFileSync(new URL(`${f}.js`, import.meta.url), 'utf8').split(/\r?\n/).entries()) ok(!odd.test(line.replace(/(^|\s)(\/\/|\/\*\*).*$/, '')), `${f}.js line ${i + 1}`);
     return ticks ? `three players, ${(ticks / HZ).toFixed(0)} seconds of play` : 'text only';
   },
 };

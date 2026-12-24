@@ -43,7 +43,7 @@ test('a night uses no maths that browsers round differently', async () => {
   try { for (const [d, seed, bot] of [[2, 41, 'novice'], [4, 42, 'expert'], [6, 43, 'rusher']]) { const sim = new HeistSim(generateLevel(seed, d), { difficulty: d, seed }), b = makeBot(bot, seed); b.reset(sim); while (!sim.done) sim.step(b.act(sim)); } } finally { Object.assign(Math, own); }
   // Rare lines may not run in three nights, so the text is read too. The power sign is the same loose maths.
   const dir = new URL('../src/heist/sim/', import.meta.url), odd = new RegExp(`Math\\.(${loose.join('|')})\\b|\\*\\*(?!/)`);
-  for (const file of readdirSync(dir)) for (const [i, line] of readFileSync(new URL(file, dir), 'utf8').split('\n').entries()) assert.ok(!odd.test(line.replace(/(^|\s)\/\/.*$/, '')), `${file} line ${i + 1}: use Exact from level/exact.js`);
+  for (const file of readdirSync(dir)) for (const [i, line] of readFileSync(new URL(file, dir), 'utf8').split(/\r?\n/).entries()) assert.ok(!odd.test(line.replace(/(^|\s)\/\/.*$/, '')), `${file} line ${i + 1}: use Exact from level/exact.js`);
 });
 // These sums were taken in Chrome's engine (Node) and in Safari's (Bun) and were the same in both. A change to the rules
 // or the buildings changes them: run this test, copy the new ones from its message, and run it in both engines if you can.

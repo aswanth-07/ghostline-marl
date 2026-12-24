@@ -126,7 +126,10 @@ def test_visitor_facing_difficulty_copy_uses_levels_without_changing_tier_contra
     assert "level-six contract" in shell
     assert "same level and seed" in matched
     assert "Matched contract: L${humanIdentity.tier}" in matched
-    assert 'commands.push({ type, tier: tier(), seed: seed(), ...extra })' in shell
+    assert (
+        "commands.push({ type, tier: tier(), seed: seed(), "
+        "contractMode: contractMode(), directive: directive(), ...extra })"
+    ) in shell
 
 
 def test_pygbag_pep723_dependencies_use_browser_repository_names() -> None:
