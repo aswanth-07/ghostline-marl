@@ -9,6 +9,9 @@
 // With `hold` above 1 a network's runner that has nothing to react to (nobody and
 // nothing new in sight, no sound, no wall in its way) keeps its buttons as they are
 // for up to that many tenths, so an empty corridor does not take thirty decisions.
+//
+// With `tutor` a runner by the same senses says at every decision of a network's
+// runner what it would press there itself (`advice`, 255 where it says nothing).
 import { HeistEnv } from '../env.js';
 import { OBS_SIZE } from '../observe.js';
 import { MASK_SIZE, mayPress } from './hands.js';
@@ -39,7 +42,8 @@ class Both {
 }
 
 export class TeamBatch {
-  constructor({ Sim, bank, envs = 1, judge = true, record = false, hold = 1, holdScripts = false, options = {} }) {
+  constructor({ Sim, bank, envs = 1, judge = true, record = false, hold = 1, holdScripts = false, tutor = '', options = {} }) {
+    if (tutor && !RUNNERS_BY_SENSE[tutor]) throw new Error(`${tutor} does not play by the runner's senses`); this.tutor = tutor; this.advice = new Uint8Array(envs * 3).fill(255);
     this.hold = Math.min(16, hold); this.holdScripts = holdScripts; this.row = new Float32Array(SIGNAL);
     this.n = envs; this.Sim = Sim; this.bank = bank; this.judge = judge; this.record = record; this.nights = [];
     this.slots = Array.from({ length: envs }, () => { const env = new HeistEnv({ Sim, bank, ...options }), senses = new Senses(); return { env, senses, both: new Both(env.eyes, senses), old: null, looked: new Looked(), life: new Life(), team: null, play: null, night: null, ask: -1, answers: [], pad: [0, 0, 0], took: 1 }; });
@@ -53,8 +57,9 @@ export class TeamBatch {
 
   _next(i) { const night = this.nights.shift(); if (night) this._open(i, night); else { this.slots[i].night = null; this.status[i] &= ENDED | 240; this.obs.fill(0, i * SENSE_SIZE, (i + 1) * SENSE_SIZE); this.whole.fill(0, i * WHOLE, (i + 1) * WHOLE); } }
   _open(i, night) {
-    const s = this.slots[i], { env } = s, script = typeof night.runner === 'string', own = script && RUNNERS_BY_SENSE[night.runner]; env.onTick = null; env.eyes = script && !own ? s.both : s.senses; env.opt.guide = script && !own ? 'route' : 'none'; env.reset(night.setup); s.night = night; s.answers = []; s.ask = -1; s.took = 1; this._see(i); s.looked.reset(env, s.senses); s.life.reset(env, s.looked); const seed = night.setup.seed;
-    s.play = !script ? null : own ? own(seed, this.obs.subarray(i * SENSE_SIZE, (i + 1) * SENSE_SIZE)) : runner(night.runner, env, seed, (s.old ||= new Float32Array(OBS_SIZE)));
+    const s = this.slots[i], { env } = s, script = typeof night.runner === 'string', own = script && RUNNERS_BY_SENSE[night.runner]; env.onTick = null; env.eyes = script && !own ? s.both : s.senses; env.opt.guide = script && !own ? 'route' : 'none'; env.reset(night.setup); s.night = night; s.answers = []; s.ask = -1; s.took = 1; this._see(i); s.looked.reset(env, s.senses); s.life.reset(env, s.looked); const seed = night.setup.seed, view = this.obs.subarray(i * SENSE_SIZE, (i + 1) * SENSE_SIZE);
+    s.tutor = !script && this.tutor ? RUNNERS_BY_SENSE[this.tutor](seed, view) : null; if (s.tutor) this.advice.set(s.tutor(0), i * 3);
+    s.play = !script ? null : own ? own(seed, view) : runner(night.runner, env, seed, (s.old ||= new Float32Array(OBS_SIZE)));
     const make = typeof night.team === 'string' ? TEAMS[night.team] : undefined; if (typeof night.team === 'string' && make === undefined) throw new Error(`no team called ${night.team}`);
     s.team = make === null ? null : new TeamMind(make ? make(seed) : null).attach(env.sim); s.learns = make === undefined;
     const watch = env.onTick; env.onTick = !s.team ? watch : (e) => { if (watch) watch(e); const id = s.team.after(); if (id >= 0 && s.learns) s.ask = id; };
@@ -87,7 +92,7 @@ export class TeamBatch {
       if (env.done || s.took >= most || s.ask >= 0 || senses.stirs(a, before)) break;
       if (s.took === 1) a = [a[0], a[1] === 2 ? 0 : a[1], a[2] > 1 ? 0 : a[2]]; senses.more = true; // a dash and a throw are one press each
     }
-    this.status[i] |= (s.took - 1) * TOOK;
+    this.status[i] |= (s.took - 1) * TOOK; if (s.tutor && !env.done) this.advice.set(s.tutor(a[0]), i * 3);
   }
   _play(s, a) { const { env } = s; env.decide(a[0], a[1], a[2]); while (!env.tick()); env.settle(); }
   _end(i, s) {

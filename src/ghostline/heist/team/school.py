@@ -1,7 +1,8 @@
 """Where the runner learns to find its way, before it meets guards who learn.
 
-It starts from nothing: no script to copy, no released agent. The nights grow
-with it (``heist/rl/tasks.js``): first only the way out is left to find in an
+It starts from nothing: no script to copy, no released agent, unless it is given
+a ``tutor``: a plain search script that plays by the same senses and says, for a
+while, what it would press in the runner's place. The nights grow with it (``heist/rl/tasks.js``): first only the way out is left to find in an
 empty building, then more and more of the heist, then the whole of it, then the
 usual cast walks in, and at last the dial goes up. The next step comes when it
 gets through most nights of the one before.
@@ -70,6 +71,9 @@ class Config:
     fade: float = 0.998  # credit fades with this per tenth of a second
     trust: float = 0.95
     recite: float = 0.2
+    tutor: str = ""  # a scripted runner who plays by the same senses ("explorer") and says what it would press; "" for none
+    tutor_worth: float = 0.5  # how much agreeing with it counts at first
+    tutor_for: float = 1.5e6  # decisions until it has nothing more to say; it goes quiet evenly
     pay: dict[str, float] = field(default_factory=lambda: {"goal": 0.5, "escaped": 1.0, "caught": -1.0, "timeout": -0.5, "newly seen": 1.0, "hearts lost": -0.1, "idle": -0.003, "walk covered": 0.0})
     save_minutes: float = 5.0
 
@@ -102,6 +106,12 @@ class Judge(nn.Module):
         last.bias.data = (last.bias.data * spread + mean - self.mean) / self.spread
 
 
+def clock(rung: float) -> float:
+    """Seconds for a heist that begins part-way, enough to search in; the usual limit would give the distance away."""
+
+    return 60 + 180 * (rung - 2)
+
+
 class Lessons:
     """Which night comes next."""
 
@@ -131,7 +141,7 @@ class Lessons:
                 place = near[int(self.rng.integers(len(near)))]
             setup["building"] = {"seed": place[0], "difficulty": place[1]}
             if rung < 3:
-                setup["options"] = {"clock": 45 + 150 * (rung - 2)}  # time to search; the usual limit would give the distance away
+                setup["options"] = {"clock": clock(rung)}
             out.append({"id": seed, "runner": 0, "team": "script", "setup": setup})
         return out
 
@@ -179,7 +189,7 @@ class School:
         self.path = Path(c.out)
         self.path.mkdir(parents=True, exist_ok=True)
         self.envs = c.envs // ranks
-        self.workers = bridge.workers(self.envs, max(1, c.workers // ranks), hold=c.hold, bank=64)
+        self.workers = bridge.workers(self.envs, max(1, c.workers // ranks), hold=c.hold, bank=64, tutor=c.tutor)
         self.schema = s = self.workers[0].schema
         self.net = Runner(s, seed=c.seed).to(self.dev)
         if c.fast:
@@ -247,7 +257,7 @@ class School:
         rolls = []
         for w, p in zip(self.workers, self.players):
             p.record(c.horizon)
-            rolls.append({"pads": torch.zeros(w.n, c.horizon, 3, dtype=torch.int64), "lp": torch.zeros(w.n, c.horizon, p.mask), "whole": torch.zeros(w.n, c.horizon + 1, self.schema["whole"]), "pay": torch.zeros(w.n, c.horizon), "took": torch.ones(w.n, c.horizon + 1), "over": torch.zeros(w.n, c.horizon, dtype=torch.bool)})
+            rolls.append({"pads": torch.zeros(w.n, c.horizon, 3, dtype=torch.int64), "lp": torch.zeros(w.n, c.horizon, p.mask), "whole": torch.zeros(w.n, c.horizon + 1, self.schema["whole"]), "pay": torch.zeros(w.n, c.horizon), "took": torch.ones(w.n, c.horizon + 1), "over": torch.zeros(w.n, c.horizon, dtype=torch.bool), "advice": torch.full((w.n, c.horizon, 3), 255, dtype=torch.int64)})
         for t in range(c.horizon + 1):
             for i, (w, p, r) in enumerate(zip(self.workers, self.players, rolls)):
                 if t:
@@ -265,6 +275,7 @@ class School:
                 r["took"][:, t] = took
                 if t == c.horizon:
                     continue
+                r["advice"][:, t] = torch.from_numpy(w.advice.astype(np.int64))
                 noise = -torch.log(-torch.log(torch.rand(w.n, p.mask, generator=self.gen).clamp(1e-9, 1 - 1e-7)))
                 pads, lp = p.step(torch.from_numpy(w.obs).to(self.dev, copy=True), torch.from_numpy(w.mask).to(self.dev).bool(), torch.from_numpy((w.status & bridge.BEGUN) > 0).to(self.dev), noise.to(self.dev), took.to(self.dev))
                 pads = pads.cpu()
@@ -312,7 +323,10 @@ class School:
         gain = ((gain - m[2]) / (spread(m[2], m[3]) + 1e-6)).clamp(-5, 5)
         seen, where = self.whole.recital(whole)
         share = whole[..., self.whole.share]
-        cuts, sums, count = self.net.cuts, torch.zeros(6, device=self.dev), 0
+        cuts, sums, count = self.net.cuts, torch.zeros(7, device=self.dev), 0
+        hint, advice = c.tutor_worth * max(0.0, 1 - self.played / c.tutor_for) if c.tutor else 0.0, r["advice"]
+        told = (advice < 255).all(-1).float()
+        advised = advice * told[..., None].long() + torch.tensor(cuts[:-1], device=self.dev)
         index = r["pads"] + torch.tensor(cuts[:-1], device=self.dev)
         for _ in range(c.passes):
             for pick in torch.randperm(n, generator=self.gen).to(self.dev).split(max(1, c.batch // self.ranks)):
@@ -329,18 +343,21 @@ class School:
                 ok = seen[pick]
                 recite = F.binary_cross_entropy_with_logits(said[..., :3], ok.float()) + (F.smooth_l1_loss(said[..., 3:9].unflatten(-1, (3, 2)), where[pick], beta=0.2, reduction="none").sum(-1) * ok).sum() / ok.sum().clamp(min=1) + F.mse_loss(said[..., 9], share[pick])
                 loss = push - c.variety * variety + c.recite * recite
+                follow = -(torch.gather(lp, -1, advised[pick]).clamp(min=-12).sum(-1) * told[pick]).sum() / told[pick].sum().clamp(min=1)
+                if hint:
+                    loss = loss + hint * follow
                 self.opt.zero_grad()
                 loss.backward()
                 norm = self._step(self.net, self.opt, 0.5)
                 with torch.no_grad():
                     off = (((said[..., 3:9].unflatten(-1, (3, 2)) - where[pick]) ** 2).sum(-1).sqrt() * ok).sum() / ok.sum().clamp(min=1) * 440
-                    sums += torch.stack([(then - now).mean(), ((ratio - 1).abs() > c.clip).float().mean(), variety, recite, off, norm])
+                    sums += torch.stack([(then - now).mean(), ((ratio - 1).abs() > c.clip).float().mean(), variety, recite, off, norm, follow])
                 count += 1
         for p in self.players:
             p.reread()
         self.spent["learn"] += time.perf_counter() - t0
         sums = self.crew.mean(sums) / max(1, count)
-        return dict(zip(("away", "clipped", "variety", "recite", "recite_off", "norm"), sums.tolist())) | {"judge_explains": float(explained), "pay": float(m[4])}
+        return dict(zip(("away", "clipped", "variety", "recite", "recite_off", "norm", "off_the_tutor"), sums.tolist())) | {"tutor_worth": hint, "judge_explains": float(explained), "pay": float(m[4])}
 
     # ------------------------------------------------------------ running
     def run(self) -> None:
@@ -375,7 +392,7 @@ class School:
         part.replace(self.path / "state.pt")
         names = [f"{p['name']}/{row}/{c}" for p in self.schema["layout"] for row in range(p["rows"]) for c in p["columns"]]
         with (self.path / "runner.part").open("wb") as file:  # the runner alone, as every other script reads it
-            np.savez(file, meta=json.dumps({"side": "runner", "columns": names, "played": self.played, "level": self.lessons.level}), **{f"w{i}": w for i, w in enumerate(self.net.get())})
+            np.savez(file, meta=json.dumps({"side": "runner", "columns": names, "played": self.played, "level": self.lessons.level, "tutor": self.c.tutor}), **{f"w{i}": w for i, w in enumerate(self.net.get())})
         (self.path / "runner.part").replace(self.path / "runner.npz")
 
     def read(self, path: str | Path) -> dict[str, Any]:

@@ -32,6 +32,7 @@ class Worker(base._Worker):
         self.obs, self.whole = np.zeros((n, s["obs"]), np.float32), np.zeros((n, s["whole"]), np.float32)
         self.signals = np.zeros((n, len(s["signals"])), np.float32)
         self.mask, self.status = np.zeros((n, s["mask"]), np.uint8), np.zeros(n, np.uint8)
+        self.advice = np.full((n, 3), 255, np.uint8)  # what the tutor would press, where there is one
         self.who = np.zeros(0, np.uint32)
         self.ctx, self.rows, self.can = np.zeros((0, s["ctx"]), np.float32), np.zeros((0, s["rows"], s["row"]), np.float32), np.zeros((0, s["rows"]), np.uint8)
         self.ends: list[dict[str, Any]] = []
@@ -39,7 +40,7 @@ class Worker(base._Worker):
     def receive(self) -> None:
         (size,) = base._LEN.unpack(self.read(4))
         used = 0
-        for array in (self.obs, self.whole, self.signals, self.mask, self.status):
+        for array in (self.obs, self.whole, self.signals, self.mask, self.status, self.advice):
             view = memoryview(array).cast("B")
             self.read_into(view)
             used += len(view)

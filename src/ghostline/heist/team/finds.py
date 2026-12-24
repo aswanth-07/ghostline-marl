@@ -18,6 +18,8 @@ import torch
 from . import bridge
 from .nights import SEEDS
 from .recall import Player, Runner
+from .school import clock
+
 
 def _far(share: float) -> float:
     """The judge's numbers hold a walk of d as d / (d + 500)."""
@@ -30,12 +32,12 @@ def _columns(schema: dict[str, Any], part: str) -> tuple[int, int, list[str], in
     return p["at"], p["cols"], p["columns"], p["rows"]
 
 
-def play(net: Runner | str, setups: list[dict[str, Any]], wipe: float | str | None = None, sure: bool = True, workers: int = 4, team: str = "script", seed: int = 7) -> list[dict[str, Any]]:
+def play(net: Runner | str, setups: list[dict[str, Any]], wipe: float | str | None = None, sure: bool = True, workers: int = 4, hold: int = 1, team: str = "script", seed: int = 7) -> list[dict[str, Any]]:
     """Play the nights. ``wipe``: seconds between two wipes, or "key" / "vault" for one wipe at the moment the last key / the prize is taken."""
 
     script = isinstance(net, str)
     nights = [{"id": i, "runner": net if script else 0, "team": team, "setup": s} for i, s in enumerate(setups)]
-    crew = bridge.workers(min(64, len(nights)), workers)
+    crew = bridge.workers(min(64, len(nights)), workers, hold=hold)
     gen = torch.Generator().manual_seed(seed)
     out: list[dict[str, Any]] = []
     try:
@@ -120,7 +122,7 @@ def setups(rung: float, count: int, kind: str = "check") -> list[dict[str, Any]]
     for i in range(count):
         s: dict[str, Any] = {"rung": rung, "seed": SEEDS[kind] + i}
         if rung < 3:
-            s["options"] = {"clock": 45 + 150 * (rung - 2)}
+            s["options"] = {"clock": clock(rung)}
         out.append(s)
     return out
 

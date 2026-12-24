@@ -54,8 +54,9 @@ export function explorer(bold = false) {
       found = things.length; if (close.size) { const steps = search((c) => close.has(c)) || search((c) => close.has(c), true); if (steps) return steps; }
       return search(edge) || search(edge, true);
     };
-    return () => {
-      x += o[S.sx] * STRIDE; y += o[S.sx + 1] * STRIDE;
+    // `did`: the move that was really made since the last call, for when it only says what it would do and somebody else plays
+    return (did = way) => {
+      way = did; x += o[S.sx] * STRIDE; y += o[S.sx + 1] * STRIDE;
       if (o[S.hidden] || o[S.haul]) return [0, 0, o[S.down] ? 0 : 1];
       if (o[S.duct]) return [0, 0, 0];
       sketch(); const pocket = Math.round(o[S.keys] * 4);

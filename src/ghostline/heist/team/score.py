@@ -13,7 +13,7 @@ from typing import Any, Iterable, Sequence
 
 import numpy as np
 
-from .nights import SEEDS, Nights
+from .nights import SEEDS
 from .trainer import Table
 
 LEVELS = (2.0, 3.0, 4.0, 5.0)
