@@ -55,8 +55,8 @@ export class Pilot {
     if (due) { env.settle(); env.observe(this.seen); this.due = !env.done; }
   }
   // A few words on what it is up to, for the caption.
-  say() {
-    const { env } = this, { sim, mission } = env, p = sim.player, near = (a) => V.moodOf(a) === 2 && V.isThreat(a) && Exact.hypot(a.x - p.x, a.y - p.y) < 260, goal = GOAL[mission.next?.kind] || '', soft = this.input.sneak;
+  say(goal = GOAL[this.env.mission.next?.kind] || '') {
+    const { env } = this, { sim } = env, p = sim.player, near = (a) => V.moodOf(a) === 2 && V.isThreat(a) && Exact.hypot(a.x - p.x, a.y - p.y) < 260, soft = this.input.sneak;
     if (V.inDuct(sim)) return 'through the air duct';
     if (V.isInside(sim)) return 'hiding';
     if (V.holdProgress(sim) > 0) return HANDS[p.prompt?.kind]?.[soft ? 1 : 0] || 'hands busy';

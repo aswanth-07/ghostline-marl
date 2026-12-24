@@ -24,6 +24,11 @@ demands that not one of its numbers changes.
 **The number of keys.** It starts without it. The vault stands behind a door that stays shut until all keys are held, so
 it reads the locks still shut off that door when the door is in clear sight, as a person does.
 
+**In the browser.** `rl/team/recall.js` is the same network written again for the page, about 1.5 MB with one byte a
+weight (`export_runner` in `export.py`). Over 1,200 moments its chances differ from the trained one's by at most
+0.0002, and it thinks for 3 ms ten times a second. `rl/team/explorer-pilot.js` plays with it on a page that steps the
+game itself, and presses the same buttons there as in training. Its caption only names what it has in sight.
+
 **Its memory is the network's own** (`recall.py`, about a million weights, wiped every night):
 
 - a recurrent layer for the last seconds;

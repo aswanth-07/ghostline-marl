@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -12,6 +14,7 @@ torch = pytest.importorskip("torch")
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node plays the game")
 
 from ghostline.heist.team import bridge  # noqa: E402
+from ghostline.heist.team.export import export_runner  # noqa: E402
 from ghostline.heist.team.recall import PAGES, Player, Runner  # noqa: E402
 from ghostline.heist.team.school import Config, School  # noqa: E402
 
@@ -134,3 +137,50 @@ def test_it_watches_first_and_practises_after(tmp_path):
         assert school._tutor() == 0.0
     finally:
         school.close()
+
+
+BROWSER = """
+import { readFileSync, writeFileSync } from 'node:fs';
+const [, , code, dir] = process.argv, load = (n) => import(new URL(n, code)), { Recall } = await load('recall.js'), read = (n) => new Uint8Array(readFileSync(`${dir}/${n}`));
+const net = new Recall(JSON.parse(readFileSync(`${dir}/net.json`, 'utf8'))), obs = new Float32Array(read('obs').buffer), can = read('can'), fresh = read('new'), pads = read('pads'), n = fresh.length, S = obs.length / n, M = can.length / n, out = [];
+const press = net.press; let i = 0; net.press = function (g, ...a) { press.call(this, g, ...a); return pads[i * 3 + g]; }; // go where the other one went
+for (; i < n; i++) { if (fresh[i]) net.clear(); net.step(obs.subarray(i * S, i * S + S), can.subarray(i * M, i * M + M)); for (const p of net.probs) out.push(...p); }
+writeFileSync(`${dir}/out`, new Uint8Array(Float32Array.from(out).buffer)); 
+// one night in training's own loop, and the same night on a page that steps the game itself
+const { Explorer } = await load('explorer-pilot.js'), { TeamBatch } = await load('batch.js'), { loadGame } = await load('../source.js'), { nightOf } = await load('../pilot.js');
+const file = JSON.parse(readFileSync(`${dir}/net.json`, 'utf8')), game = await loadGame(), bank = game.bank(2), setup = { rung: 6, seed: 1000321 }, chance = () => { let a = 7; return () => { a = (Math.imul(a, 1103515245) + 12345) >>> 0; return a / 4294967296; }; };
+const batch = new TeamBatch({ Sim: game.Sim, bank, envs: 1, judge: false }), here = [], there = [], mind = new Recall(file, chance()); batch.add([{ id: 0, runner: 0, team: 'script', setup }]); batch.start();
+while (here.length < 400 && batch.slots[0].night) { const [m, p, a] = mind.step(batch.obs, batch.mask), pad = m + 9 * p + 27 * a; here.push(pad); batch.step([m, p, a], [0]); }
+const night = nightOf({ setup }), { level } = bank.get(night.levelSeed, night.levelDifficulty), sim = new game.Sim(level, night.sim), pilot = new Explorer(file, chance()).reset(sim, level), said = new Set();
+for (let k = 0; there.length < here.length && k < 6 * here.length; k++) { const due = pilot.due, input = pilot.act(); if (due) { const [m, p, a] = pilot.choice; there.push(m + 9 * p + 27 * a); said.add(pilot.doing); } sim.step(input); pilot.after(); }
+console.log(JSON.stringify({ pages: net.pages.length, same: here.length === there.length && here.every((a, i) => a === there[i]), n: here.length, kinds: new Set(here).size, said: [...said] }));
+"""
+
+
+def test_the_browser_thinks_the_same(nights, tmp_path):
+    net = Runner(nights.schema, seed=5)
+    with torch.no_grad():  # a new network hardly minds what it sees, so make it opinionated
+        for layer in (net.act, net.step, net.then):
+            layer.weight *= 40
+    player, tape = Player(net, N), []
+    rng = torch.Generator().manual_seed(6)
+    for t in range(260):
+        if t % 10 == 0:
+            push = torch.randn(N, nights.schema["mask"], generator=rng) * 6
+        fresh = (nights.status & bridge.BEGUN) > 0 if t else np.ones(N, bool)
+        obs, can = nights.obs[:1].copy(), nights.mask[:1].copy()
+        pads, lp = player.step(torch.from_numpy(nights.obs).clone(), torch.from_numpy(nights.mask).bool(), torch.from_numpy(fresh), push)
+        tape.append((obs, can, fresh[:1], pads[:1].numpy().astype(np.uint8), lp[:1].exp().numpy()))
+        nights.send_step(pads.numpy().astype(np.uint8), np.zeros(N, np.uint8))
+        nights.receive()
+    for name, part, kind in zip(("obs", "can", "new", "pads"), zip(*tape), ("<f4", "u1", "u1", "u1")):
+        np.concatenate(part).astype(kind).tofile(tmp_path / name)
+    export_runner(net, nights.schema, tmp_path / "net.json")
+    (tmp_path / "play.mjs").write_text(BROWSER)
+    code = Path(__file__).parents[1] / "web/arcade/src/heist/rl/team/recall.js"
+    told = json.loads(subprocess.run(["node", str(tmp_path / "play.mjs"), code.as_uri(), str(tmp_path)], check=True, capture_output=True, text=True).stdout)
+    assert told["same"] and told["n"] > 100 and told["kinds"] > 20, told  # on a page it plays the night it would have played in training
+    here, there = np.concatenate([row[-1] for row in tape]), np.fromfile(tmp_path / "out", "<f4").reshape(len(tape), -1)
+    assert told["pages"] == int(player.seats.there[0].sum()) > 2
+    # one byte a weight, so not to the bit
+    assert np.abs(here - there).max() < 0.05 and np.abs(here - there).mean() < 2e-3
