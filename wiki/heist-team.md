@@ -73,6 +73,22 @@ while (!sim.done) { sim.step(input); team.after(); }
 Leave the brain out and `after()` returns the id of the guard to ask, for a trainer that answers many games at once with
 `observe(id, ctx, rows, mask, slot)` and `give(id, row)`. `snapshot()` and `restore()` go with the sim's own.
 
+## Add a move or a weapon
+
+One line in `LAYOUT` in `options.js` gives it its rows, one line further down fills them for the guard who is asking,
+and one case in `sim/orders.js` carries it out with a beat before it. `ROWS`, `ROW` and `CTX` follow, so read them
+rather than writing the numbers down. A net trained before the change does not fit after it.
+
+## Compare teams
+
+```
+cd web/arcade
+node src/heist/rl/team/nights.mjs 3 60 none,rule skilled   # difficulty, nights, teams, runner
+```
+
+Every team plays the same check nights, which no training may use. `rule.js` is the hand-written rule: the bar for a
+trained team, and a teacher to start one from.
+
 ## Measured so far
 
 On 24 December 2026, on one machine, runner `skilled`, difficulty 3, the same 60 nights each:
