@@ -50,7 +50,7 @@ class Senses:
         at = lambda field, column, row=0: self.parts[field]["at"] + row * self.parts[field]["cols"] + self.parts[field]["columns"].index(column)  # noqa: E731
         self.steps = [at("self", "steps taken x"), at("self", "steps taken y")]
         page: list[int] = []  # what is worth writing down: what stands still
-        for field in ("things", "doors", "hides", "gadgets", "sight"):
+        for field in ("things", "doors", "hides", "gadgets", "arms", "sight"):
             p = self.parts[field]
             page += range(p["at"], p["at"] + p["rows"] * p["cols"])
         page += [at("walls", "free distance to walk", r) for r in range(self.parts["walls"]["rows"])]
@@ -89,7 +89,7 @@ class Eight(nn.Module):
         self.register_buffer("own", torch.tensor([[at("velocity x"), at("velocity y")], [at("steps taken x"), at("steps taken y")], [at("facing cos"), at("facing sin")]]), persistent=False)
         self.register_buffer("last", 1 + (torch.arange(8)[:, None] + torch.arange(8)[None]) % 8, persistent=False)
         self.fields, self.turned, self.plain = [], nn.ModuleList(), nn.ModuleList()
-        for name in ("things", "people", "cameras", "sounds", "doors", "hides", "gadgets", "darts"):
+        for name in ("things", "people", "cameras", "sounds", "doors", "hides", "gadgets", "darts", "arms", "clouds", "puddles"):
             p = senses.parts[name]
             pairs = [[p["columns"].index(a), p["columns"].index(b)] for a, b in self.PAIRS if a in p["columns"]]
             self.fields.append((p["at"], p["rows"], p["cols"], pairs))
@@ -147,6 +147,8 @@ class Runner(nn.Module):
             self.says = nn.ModuleList([_linear(page, heads * (page // 2), 1.0) for _ in range(2)])
             self.mix = nn.Sequential(_linear(2 * mood + 2 * found, wide), nn.LayerNorm(wide), nn.SiLU())
             self.act = _linear(wide, sum(self.actions), 0.01)
+            with torch.no_grad():  # throwing things about and lashing out start out rare: a pocket emptied by accident teaches nothing
+                self.act.bias[self.cuts[2] + 2 :] = -2.0
             # A hand on a stick mostly stays where it is. Starting out that way makes the first aimless
             # walks long ones, and a held button held; how much of it to keep is learned like the rest.
             self.eight = Eight(self.senses, 2 * (heads + counts), wide)

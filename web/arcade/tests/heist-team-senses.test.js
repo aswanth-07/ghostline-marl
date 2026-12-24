@@ -93,8 +93,8 @@ test('moving a thing that is in clear sight does change the numbers', () => {
   for (const [d, seed] of [[2, 710001], [4, 710002]]) {
     const g = night(d, seed, 'expert'), { env, eyes } = g, sim = env.sim;
     for (let t = 0; t < 1200 && !env.done; t++) {
-      g.next(); if (env.done || t % 4 || sim.player.duct) continue; const walls = blockers(sim), was = numbers(env, eyes), [ex, ey] = eye(sim);
-      if (t % 60 === 0) { sim.things = sim.things.filter((q) => !q.ammo); sim.puddles.length = 0; litter(sim, R); sim.clouds.length = 0; } for (const o of [...sim.objectives.filter((q) => !q.taken && q.kind !== 'loot'), ...sim.exits, ...sim.puddles, ...sim.things.filter((q) => q.state === 'down' && q.ammo).slice(-2)]) if (Math.hypot(o.x - ex, o.y - ey) < 430 && reach(walls, ex, ey, o.x, o.y) === 1) { const { x, y } = o; [o.x, o.y] = elsewhere(sim, walls, R); again(eyes); tried++; if (differ(numbers(env, eyes), was)) noticed++; o.x = x; o.y = y; }
+      g.next(); if (env.done || t % 4 || sim.player.duct) continue; if (t % 60 === 0) { sim.things = sim.things.filter((q) => !q.ammo); sim.puddles.length = 0; litter(sim, R); sim.clouds.length = 0; } const walls = blockers(sim), was = numbers(env, eyes), [ex, ey] = eye(sim);
+      for (const o of [...sim.objectives.filter((q) => !q.taken && q.kind !== 'loot'), ...sim.exits, ...sim.puddles, ...sim.things.filter((q) => q.state === 'down' && q.ammo).slice(-2)]) if (Math.hypot(o.x - ex, o.y - ey) < 430 && reach(walls, ex, ey, o.x, o.y) === 1) { const { x, y } = o; [o.x, o.y] = elsewhere(sim, walls, R); again(eyes); tried++; if (differ(numbers(env, eyes), was)) noticed++; o.x = x; o.y = y; }
       again(eyes);
     }
   }
