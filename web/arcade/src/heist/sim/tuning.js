@@ -29,16 +29,16 @@ const TABLE = {
   run:        [1.152, 1.158, 1.163, 1.169, 1.181, 1.195], // of your walking pace
   legs:       [18, 18.8, 19.4, 19.7, 20, 21],  // how fast a running guard can change direction, units a second each tick
   stamina:    [5.6, 5.8, 6, 6.25, 6.4, 7],   // seconds of running before they flag
-  chasers:    [1.72, 1.8, 1.88, 1.94, 1.98, 2.2],
-  windup:     [0.45, 0.44, 0.43, 0.42, 0.41, 0.39],  // the tell before a blow: long enough to read, too short to stroll away from
+  chasers:    [1.72, 1.82, 1.96, 2.02, 2.05, 2.2],
+  windup:     [0.45, 0.437, 0.424, 0.414, 0.406, 0.39],  // the tell before a blow: long enough to read, too short to stroll away from
   recover:    [1.1, 1.05, 1, 0.97, 0.94, 0.9],  // off balance after a miss
-  lunge:      [0.135, 0.142, 0.149, 0.154, 0.158, 0.17], // chance, each thought, to throw themselves at you across a gap
-  combo:      [0.2, 0.235, 0.265, 0.285, 0.3, 0.36],   // chance a miss is followed straight away by another
-  gang:       [0.06, 0.078, 0.095, 0.107, 0.12, 0.2], // chance, each thought, to strike while somebody else already is
+  lunge:      [0.135, 0.144, 0.154, 0.159, 0.162, 0.17], // chance, each thought, to throw themselves at you across a gap
+  combo:      [0.2, 0.237, 0.28, 0.3, 0.312, 0.36],   // chance a miss is followed straight away by another
+  gang:       [0.06, 0.08, 0.108, 0.12, 0.13, 0.2], // chance, each thought, to strike while somebody else already is
   armed:      [0.2, 0.29, 0.38, 0.46, 0.49, 0.65], // share of guards who carry a stun gun
   aim:        [0.95, 0.86, 0.77, 0.69, 0.62, 0.56], // seconds of taking aim
   reload:     [11, 10, 9, 8, 7, 6],
-  floor:      [2.9, 2.7, 2.5, 2.35, 2.25, 1.9], // seconds on the floor after a blow that catches them off balance
+  floor:      [2.9, 2.65, 2.35, 2.2, 2.1, 1.85], // seconds on the floor after a blow that catches them off balance
   duck:       [0.03, 0.1, 0.2, 0.32, 0.37, 0.5], // chance a guard who sees your stun gun come up is out of its way
   mend:       [14.5, 16.8, 19.3, 22, 23.5, 30],   // seconds in a locker that win a heart back; out in the open, unseen, it takes longer
   mercy:      [1.7, 1.68, 1.67, 1.65, 1.64, 1.58],  // seconds after a hit before the next can land
@@ -84,8 +84,8 @@ const TABLE = {
   ringers:    [2, 2, 1.7, 1.4, 1.33, 1],
   pulses:     [2, 1.8, 1.6, 1.4, 1.33, 1],
   patches:    [4, 3.5, 3, 2.6, 2.5, 2],
-  smokes:     [1.6, 1.45, 1.3, 1.15, 1.1, 0.9],
-  glues:      [1.6, 1.45, 1.3, 1.15, 1.1, 0.9],
+  smokes:     [1.6, 1.4, 1.15, 1.0, 0.95, 0.8],
+  glues:      [1.6, 1.4, 1.15, 1.0, 0.95, 0.8],
   smokeFor:   [6.5, 6, 5.5, 5, 4.9, 4.4],  // seconds
   glueFor:    [15, 14, 13, 12, 11.7, 10.5],
   charge:     [1.8, 1.6, 1.4, 1.25, 1.2, 1], // darts left in a gun somebody drops, and a chance of one more

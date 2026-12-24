@@ -16,11 +16,11 @@ const dodge = (sim, a, k) => { // step aside of the blow, then use what they lea
 const to = (sim, a) => Math.hypot(a.x - sim.player.x, a.y - sim.player.y), at = (sim, a) => go(a.x - sim.player.x, a.y - sim.player.y);
 export const SCENES = {
   shove: { t: 4.2, at: [[0.75, 0]], act: dodge },
-  blocked: { t: 2.6, at: [[0.4, 0]], act: (sim, a) => (a.attack ? go(sim.player.x - a.x, sim.player.y - a.y) : { ...at(sim, a), strike: to(sim, a) < 40 }) },
+  blocked: { t: 2.6, at: [[-0.02, 0]], act: (sim, a) => (a.attack ? go(sim.player.x - a.x, sim.player.y - a.y) : { ...at(sim, a), strike: to(sim, a) < 40 }) },
   parry: { t: 3.6, at: [[0.7, 0]], weapon: ['baton', 4], act: (sim, a, k) => { const d = to(sim, a); if (a.attack && a.attackIn < (a.attack === 'swing' ? 0.13 : 0.02) && d < a.attackReach + 8 && !k.hit) { k.hit = sim.tick; return { ...at(sim, a), strike: true }; } if (a.open > sim.tick && k.hit && sim.tick - k.hit > 20) return { ...at(sim, a), strike: d < 44 }; return {}; } },
-  gun: { t: 3.6, me: [0.7, 0], at: [[-0.8, -0.25], [-0.7, 0.4]], weapon: ['stun', 2], act: (sim, a, k) => { const q = sim.actors.find((b) => !b.gone && !(b.floor > sim.tick)); if (!q) return {}; const e = go(q.x - sim.player.x, q.y - sim.player.y); if (sim.tick > 22 && sim.tick - (k.shot ?? 0) > 55) { k.shot = sim.tick; return { strike: true, aimX: q.x, aimY: q.y }; } return sim.tick < 20 ? go(1, 0.2) : { moveX: 0.3 * e.moveX, moveY: 0.3 * e.moveY }; } },
+  gun: { t: 3.6, me: [0.7, 0], at: [[-0.8, -0.25], [-0.7, 0.4]], weapon: ['stun', 2], act: (sim, a, k) => { const q = sim.actors.find((b) => !b.gone && !(b.floor > sim.tick)); if (!q) return {}; const e = go(q.x - sim.player.x, q.y - sim.player.y); if (sim.tick > 22 && sim.tick - (k.shot ?? 0) > 34) { k.shot = sim.tick; return { strike: true, aimX: q.x, aimY: q.y }; } return sim.tick < 20 ? go(1, 0.2) : { moveX: 0.3 * e.moveX, moveY: 0.3 * e.moveY }; } },
   smoke: { t: 4.6, me: [-0.1, 0], at: [[0.8, -0.2], [0.8, 0.3]], act: (sim, a, k) => (sim.tick === 24 ? { tool: 'smoke', aimX: sim.player.x + 60, aimY: sim.player.y } : sim.tick < 24 ? go(-1, 0) : sim.tick < 60 ? {} : sim.tick < 130 ? go(0.2, -1) : go(1, -0.3)) },
-  glue: { t: 3.8, me: [0.1, 0], at: [[0.85, -0.06], [0.95, 0.12]], act: (sim, a, k) => (sim.tick === 12 ? { ...go(-1, 0), tool: 'glue', aimX: sim.player.x + 40, aimY: sim.player.y } : sim.tick < 40 ? go(-1, 0) : {}) },
+  glue: { t: 3.8, me: [0.1, 0], at: [[0.85, -0.06], [0.95, 0.12]], act: (sim, a, k) => (sim.tick === 12 ? { ...go(-1, 0), tool: 'glue', aimX: sim.player.x + 40, aimY: sim.player.y } : sim.tick < 150 ? go(-1, sim.tick < 50 ? 0 : 0.9) : {}) },
 };
 class Hand {
   constructor(name) { this.name = name; this.q = SCENES[name]; this.k = {}; this.ready = true; this.label = 'Arms'; this.sort = 'Staged'; this.senses = null; }
