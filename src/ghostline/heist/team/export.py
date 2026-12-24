@@ -1,4 +1,4 @@
-"""Trained networks as small files for the browser: one signed byte a weight, with a scale for each input."""
+"""A trained team as a small file for the browser: one signed byte a weight, with a scale for each input."""
 
 from __future__ import annotations
 
@@ -27,12 +27,9 @@ def layers(weights: list[np.ndarray]) -> list[dict[str, Any]]:
     return out
 
 
-def export(side: str, weights: list[np.ndarray], schema: dict[str, Any], path: str | Path, **meta: Any) -> None:
-    """``runner`` for ``rl/policy.js``, ``guards`` for ``rl/team/net.js``. A path ending in .js gets a module that exports BRAIN."""
+def export(weights: list[np.ndarray], schema: dict[str, Any], path: str | Path, **meta: Any) -> None:
+    """A team for ``rl/team/net.js``. A path ending in .js gets a module that exports BRAIN."""
 
-    if side == "runner":
-        file = {"ghostline": "heist-policy", "version": 2, "obs": schema["obs"], "heads": schema["actions"], "layers": layers(weights), **meta}
-    else:
-        file = {"ghostline": "heist-team", "version": 1, "ctx": schema["ctx_names"], "row": schema["row_names"], "habit": GuardNet.HABIT, "layers": layers(weights), **meta}
+    file = {"ghostline": "heist-team", "version": 1, "ctx": schema["ctx_names"], "row": schema["row_names"], "habit": GuardNet.HABIT, "layers": layers(weights), **meta}
     text = json.dumps(file)
     Path(path).write_text(f"export const BRAIN = {text};\n" if Path(path).suffix == ".js" else text)

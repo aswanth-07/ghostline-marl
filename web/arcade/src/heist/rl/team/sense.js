@@ -123,7 +123,7 @@ export class Senses extends Perception {
   _people(out, k) {
     const { near } = this, p = this.sim.player; for (const m of this.seen.values()) { m.d = Exact.hypot(m.x - p.x, m.y - p.y); near.push(m); } near.sort((a, b) => a.d - b.d);
     for (let i = 0; i < Math.min(PEOPLE, near.length); i++, k += COLS.people) {
-      const m = near[i], a = m.a; out[k] = 1; out[k + 1] = (m.x - p.x) / VIEW; out[k + 2] = (m.y - p.y) / VIEW; out[k + 3] = exp(-m.d / 120); out[k + 4] = a.vx / TOP_SPEED; out[k + 5] = a.vy / TOP_SPEED; out[k + 6] = Exact.cos(m.f); out[k + 7] = Exact.sin(m.f); out[k + 8] = a.awareness; out[k + 9] = a.sees ? 1 : 0;
+      const m = near[i], a = m.a; out[k] = 1; out[k + 1] = (m.x - p.x) / VIEW; out[k + 2] = (m.y - p.y) / VIEW; out[k + 3] = exp(-m.d / 120); out[k + 4] = clip(a.vx / TOP_SPEED / 2) * 2; out[k + 5] = clip(a.vy / TOP_SPEED / 2) * 2; out[k + 6] = Exact.cos(m.f); out[k + 7] = Exact.sin(m.f); out[k + 8] = a.awareness; out[k + 9] = a.sees ? 1 : 0;
       if (m.b >= 0) { out[k + 10] = 1; out[k + 11] = Math.min(1, m.in); out[k + 12] = Math.min(1, m.r / 300); out[k + 13 + m.b] = 1; } const q = k + 13 + V.BLOWS.length; out[q + V.kindOf(a)] = 1; out[q + V.KINDS.length + m.m] = 1; let s = q + V.KINDS.length + V.MOOD_GROUPS.length; out[s++] = V.isMute(a); out[s++] = V.offBalance(this.sim, a) ? 1 : 0; out[s++] = V.floored(this.sim, a) ? 1 : 0; out[s++] = V.guarding(a) ? 1 : 0; out[s++] = a.armed ? 1 : 0; out[s] = V.bare(a) ? 1 : 0;
     }
   }

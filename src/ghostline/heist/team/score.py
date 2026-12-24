@@ -30,9 +30,11 @@ def play(pairs: Iterable[tuple[str, str]], setups: Sequence[dict[str, Any]], env
 
     import os
 
-    table = Table(envs, workers or os.cpu_count() or 1, judge=False, record=record)
+    pairs = list(pairs)
+    todo = [{"id": k * 1_000_000 + i, "runner": a, "team": b, "setup": s} for i, s in enumerate(setups) for k, (a, b) in enumerate(pairs)]
+    fast = sum(a.startswith("file:") for a, _ in pairs) * len(setups) >= 200  # making the runner's network fast takes a minute
+    table = Table(envs, workers or os.cpu_count() or 1, fast=fast, judge=False, record=record)
     try:
-        todo = [{"id": k * 1_000_000 + i, "runner": a, "team": b, "setup": s} for i, s in enumerate(setups) for k, (a, b) in enumerate(pairs)]
         total, done = len(todo), []
         # one stream of chance per worker, so that the result does not depend on their speed
         rngs = [np.random.default_rng([seed, i]) for i in range(len(table.workers))]

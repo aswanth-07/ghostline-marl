@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import fields
 
-from heist_team_common import BRAIN  # noqa: F401
+import heist_team_common  # noqa: F401
 
 from ghostline.heist.team.school import Config, run
 

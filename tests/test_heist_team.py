@@ -8,10 +8,12 @@ import shutil
 import numpy as np
 import pytest
 
+pytest.importorskip("torch")  # the two sides learn with it; without it there is nothing here to test
+
 from ghostline.heist.team import bridge
-from ghostline.heist.team.nets import GuardNet, Judge, Math, RunnerNet, choice_gradient
+from ghostline.heist.team.nets import GuardNet, Judge, Math, choice_gradient
 from ghostline.heist.team.nights import Nights, Plan
-from ghostline.heist.team.trainer import Config, Trainer, grown
+from ghostline.heist.team.trainer import Config, grown, run
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="Node plays the game")
 M = Math("numpy", 1)
@@ -58,26 +60,15 @@ def test_guard_gradient():
     assert _slope(lambda: _loss(net.forward(ctx, rows, can)[0], old, home, chosen, gain, can, w), net.params, net.backward(kept, grad), rng) < 1e-5
 
 
-def test_runner_and_judge_gradient():
+def test_judge_gradient():
     rng = np.random.default_rng(0)
-    net = _double(RunnerNet(M, 11, (4, 3), (8, 6), seed=2))
-    net.params[-2] += rng.standard_normal(net.params[-2].shape)
-    obs, can = rng.standard_normal((5, 11)), (rng.random((5, 7)) < 0.8).astype(float)
-    can[:, [0, 4]] = 1
-    lp, kept = net.forward(obs, can)
-    pull = rng.standard_normal(lp.shape) * can
-    grad = np.zeros_like(lp)
-    for a, b in ((0, 4), (4, 7)):  # d(sum pull * lp) by the logits
-        grad[:, a:b] = pull[:, a:b] - np.exp(lp[:, a:b]) * can[:, a:b] * pull[:, a:b].sum(-1, keepdims=True)
-    assert _slope(lambda: float((net.forward(obs, can)[0] * pull).sum()), net.params, net.backward(kept, grad), rng) < 1e-5
-
-    judge = _double(Judge(M, 11, (8, 6), seed=3))
+    judge, x = _double(Judge(M, 11, (8, 6), seed=3)), rng.standard_normal((5, 11))
     want, extra = rng.dirichlet(np.ones(3), 5), rng.standard_normal((5, 2))
-    out, kept = judge.forward(obs)
+    out, kept = judge.forward(x)
     assert np.allclose(np.exp(out[:, :3]).sum(1), 1)
     loss = lambda o: float(-(want * o[:, :3]).sum() + 0.5 * ((o[:, 3:] - extra) ** 2).sum())  # noqa: E731
     grad = np.concatenate([np.exp(out[:, :3]) - want, out[:, 3:] - extra], 1)
-    assert _slope(lambda: loss(judge.forward(obs)[0]), judge.params, judge.backward(kept, grad), rng) < 1e-5
+    assert _slope(lambda: loss(judge.forward(x)[0]), judge.params, judge.backward(kept, grad), rng) < 1e-5
 
 
 def test_weights_follow_their_columns():
@@ -91,8 +82,8 @@ def test_weights_follow_their_columns():
 def test_choosing_prefers_what_still_teaches():
     nights = Nights(Plan(choose=True, outside=1.0), 1, np.random.default_rng(1))
     for _ in range(60):
-        nights.result(0, {"runner": "live", "team": "script", "setup": {"building": {"seed": -1}}}, "escaped")
-        nights.result(0, {"runner": "live", "team": "search", "setup": {"building": {"seed": -1}}}, "caught")
+        nights.met("live", "script", "escaped")
+        nights.met("live", "search", "caught")
     met = [nights._outsider("guards") for _ in range(400)]
     assert met.count("search") > 3 * met.count("script")
 
@@ -117,25 +108,27 @@ def test_a_night_is_the_same_whoever_steps_beside_it():
     assert alone[5] == crowd[5] and alone[6] == crowd[6]
 
 
-@needs_node
-@pytest.mark.parametrize("pick", ["both", "turns", "chosen"])
-def test_a_stopped_run_goes_on_as_if_it_had_not(tmp_path, pick):
-    def config(name):
-        return Config(out=str(tmp_path / name), pick=pick, envs=6, workers=2, horizon=200, warm=1, turn=2, keep_every=2, decisions=10**9, batch=64, fresh=0.5, replay=500)
+def _config(path, pick, **more):
+    return Config(out=str(path), pick=pick, envs=6, workers=2, horizon=110, warm=1, turn=2, keep_every=2, decisions=10**9, batch=64, batch_runner=3, passes=1, fresh=0.5, replay=500, outside=0.5, fast=False, **more)
 
-    whole = Trainer(config("a"))
-    whole.run(6)
-    whole.close()
-    first = Trainer(config("b"))
-    first.run(3)
-    first.close()
-    second = Trainer(config("b"), resume=True)
-    assert second.update == 3
-    second.run(3)
-    second.close()
-    for side in ("runner", "guards"):
-        for x, y in zip(whole.live[side].get() + whole.mean[side], second.live[side].get() + second.mean[side]):
-            assert np.array_equal(x, y)
+
+def _saved(path):
+    with np.load(path / "state.npz") as data:
+        return {key: data[key] for key in data.files}
+
+
+@needs_node
+@pytest.mark.parametrize("pick, ranks", [("both", 1), ("chosen", 1), ("turns", 2)])
+def test_a_stopped_run_goes_on_as_if_it_had_not(tmp_path, pick, ranks):
+    """Weights, dice, nights in progress and what the runner remembers of them."""
+
+    run(_config(tmp_path / "a", pick, ranks=ranks), updates=4)
+    run(_config(tmp_path / "b", pick, ranks=ranks), updates=2)
+    run(_config(tmp_path / "b", pick, ranks=ranks), resume=True, updates=2)
+    whole, parts = _saved(tmp_path / "a"), _saved(tmp_path / "b")
+    assert whole.keys() == parts.keys() and any("old:" in key for key in whole)
+    for key, value in whole.items():
+        assert np.array_equal(value, parts[key]), key
     assert (tmp_path / "a" / "nights.jsonl").read_text() == (tmp_path / "b" / "nights.jsonl").read_text() != ""
     strip = lambda name: [{k: v for k, v in json.loads(line).items() if k not in ("minutes", "play", "learn")} for line in (tmp_path / name / "progress.jsonl").read_text().splitlines()]  # noqa: E731
     assert strip("a") == strip("b")
@@ -154,7 +147,7 @@ def test_an_exported_network_answers_in_javascript_as_it_does_here(tmp_path):
     s, rng = table.schema, np.random.default_rng(3)
     net = table.nets.fresh("guards", seed=4)
     net.params[10] *= 20
-    export("guards", net.get(), s, tmp_path / "team.json")
+    export(net.get(), s, tmp_path / "team.json")
     n = 40
     ctx, rows = rng.normal(size=(n, s["ctx"])).astype("<f4"), rng.normal(size=(n, s["rows"], s["row"])).astype("<f4")
     can = (rng.random((n, s["rows"])) < 0.6).astype(np.uint8)

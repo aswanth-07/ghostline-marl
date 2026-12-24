@@ -1,4 +1,4 @@
-"""Shared start for the heist_team scripts. They need NumPy and Node, nothing else."""
+"""Shared start for the heist_team scripts. They need NumPy, Node and PyTorch."""
 
 from __future__ import annotations
 
@@ -17,4 +17,3 @@ if importlib.util.find_spec("gymnasium") is None:  # only the older game in this
     package.__path__ = [str(ROOT / "src" / "ghostline")]
     sys.modules["ghostline"] = package
 
-BRAIN = ROOT / "web" / "arcade" / "src" / "heist" / "rl" / "brain.js"

@@ -1,7 +1,7 @@
-"""The three networks, with their own gradients, on NumPy or on PyTorch.
+"""The guards' network and the judge, with their own gradients, on NumPy or on PyTorch.
 
-``RunnerNet`` presses buttons from what the runner sees. ``GuardNet`` scores the
-choices one guard has, any number of them, with the same weights for every guard.
+``GuardNet`` scores the choices one guard has, any number of them, with the same
+weights for every guard. (The runner's network is in ``recall.py``.)
 ``Judge`` sees the whole building and says how likely each ending is; it exists
 only while training. Sizes always come from the game, never from here.
 
@@ -129,38 +129,6 @@ class Net:
                 raise ValueError(f"these weights are {v.shape}, the game now wants {tuple(p.shape)}")
             p[...] = self.math.take(np.asarray(v, np.float32))
         return self
-
-
-class RunnerNet(Net):
-    """What the runner sees -> move, pace, act. The shape of the released agent, so that one can be loaded."""
-
-    def __init__(self, math: Math, obs: int, heads: Sequence[int], hidden: Sequence[int] = (384, 384), seed: int = 0):
-        sizes = [obs, *hidden, sum(heads)]
-        self.heads, self.hidden = tuple(heads), tuple(hidden)
-        self.cuts = np.cumsum((0, *heads)).tolist()
-        super().__init__(math, [(f"l{i}", a, b, 0.01 if i == len(hidden) else 2**0.5) for i, (a, b) in enumerate(zip(sizes, sizes[1:]))], seed)
-
-    def forward(self, obs: Array, can: Array) -> tuple[Array, Any]:
-        kept, x, last = [obs], obs, len(self.params) // 2 - 1
-        for i in range(last + 1):
-            x = x @ self.params[2 * i] + self.params[2 * i + 1]
-            if i < last:
-                x = self.math.tanh(x)
-                kept.append(x)
-        for a, b in zip(self.cuts, self.cuts[1:]):
-            x[:, a:b] = self.math.log_softmax(x[:, a:b], can[:, a:b])
-        return x, kept
-
-    def backward(self, kept: Any, grad: Array) -> list[Array]:
-        out: list[Array] = [None] * len(self.params)
-        for i in reversed(range(len(kept))):
-            if i < len(kept) - 1:
-                y = kept[i + 1]
-                grad = grad * (1.0 - y * y)
-            out[2 * i], out[2 * i + 1] = kept[i].T @ grad, grad.sum(0)
-            if i:
-                grad = grad @ self.params[2 * i].T
-        return out
 
 
 class GuardNet(Net):

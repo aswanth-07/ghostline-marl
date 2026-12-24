@@ -60,6 +60,8 @@ class Nights:
     rng: np.random.Generator
     old: dict[str, list[int]] = field(default_factory=lambda: {"runner": [], "guards": []})
     count: int = 0
+    rank: int = 0  # of ``ranks`` processes that deal at the same time and never the same night
+    ranks: int = 1
     tables: dict[str, Record] = field(default_factory=dict)
     buildings: list[dict[str, dict[str, Any]]] = field(default_factory=list)
 
@@ -118,7 +120,7 @@ class Nights:
     def deal(self, worker: int, n: int) -> list[dict[str, Any]]:
         out = []
         for _ in range(n):
-            seed = self.plan.first_seed + self.count
+            seed = self.plan.first_seed + self.count * self.ranks + self.rank
             self.count += 1
             place, (runner, team) = self._building(worker, seed), self._cast()
             out.append({"id": seed, "runner": runner, "team": team, "setup": {"rung": 3 + place["difficulty"], "seed": seed, "building": {"seed": place["seed"], "difficulty": place["difficulty"]}}})
@@ -133,10 +135,15 @@ class Nights:
         place = self.buildings[worker].get(str(night["setup"]["building"]["seed"]))
         if place:
             place["n"], place["won"] = place["n"] * 0.9 + 1, place["won"] * 0.9 + away
-        if night["runner"] == "live" and night["team"] != "live":
-            self.tables.setdefault(f"guards|{night['team']}", Record()).add(away)
-        if night["team"] == "live" and night["runner"] != "live":
-            self.tables.setdefault(f"runner|{night['runner']}", Record()).add(1 - away)
+
+    def met(self, runner: str, team: str, outcome: str) -> None:
+        """How the ones who learn do against each outsider."""
+
+        away = float(outcome == "escaped")
+        if runner == "live" and team != "live":
+            self.tables.setdefault(f"guards|{team}", Record()).add(away)
+        if team == "live" and runner != "live":
+            self.tables.setdefault(f"runner|{runner}", Record()).add(1 - away)
 
     # ------------------------------------------------------------ keeping
     def get(self) -> dict[str, Any]:

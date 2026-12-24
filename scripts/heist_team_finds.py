@@ -10,7 +10,7 @@ import argparse
 import json
 
 import torch
-from heist_team_common import BRAIN  # noqa: F401
+import heist_team_common  # noqa: F401
 
 from ghostline.heist.team import bridge
 from ghostline.heist.team.finds import play, setups, table

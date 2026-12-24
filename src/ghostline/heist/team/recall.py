@@ -17,11 +17,12 @@ only way in is the row of senses.
 
 Playing goes one decision at a time (``Seats`` holds the memories), learning goes
 over whole stretches of a night at once (``Runner.stretch``). Both give the same
-numbers, which ``tests/test_heist_team.py`` checks.
+numbers, which ``tests/test_heist_recall.py`` checks.
 """
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any, Sequence
 
 import numpy as np
@@ -257,13 +258,33 @@ class Runner(nn.Module):
         lp, pads = self.choose(z, self.eight(obs[:, None], before[:, None], z, where, ties, there), can[:, None], before[:, None], None, noise[:, None])
         return lp[:, 0], pads[:, 0], last[0]
 
-    def speed_up(self) -> "Runner":
-        """Let PyTorch turn both ways through the network into machine code. The first call of each then takes half a minute."""
+    # ------------------------------------------------------------ keeping
+    @property
+    def params(self) -> list[Tensor]:
+        return list(self.parameters())
 
-        self.fast_glance, self.fast_ponder = torch.compile(self.glance, dynamic=True), torch.compile(self.ponder, dynamic=True)
+    def get(self) -> list[np.ndarray]:
+        return [p.detach().cpu().numpy().copy() for p in self.parameters()]
+
+    def set(self, values: Sequence[np.ndarray]) -> "Runner":
+        mine = self.params
+        if [tuple(p.shape) for p in mine] != [tuple(v.shape) for v in values]:
+            raise ValueError("these weights belong to a runner of another shape")
+        with torch.no_grad():
+            for p, v in zip(mine, values):
+                p.copy_(torch.as_tensor(np.asarray(v, np.float32)))
+        return self
+
+    def speed_up(self) -> "Runner":
+        """Let PyTorch turn both ways through the network into machine code. The first call of each takes half a minute, for all runners together."""
+
+        if not _FAST:
+            _FAST.update(glance=torch.compile(Runner.glance, dynamic=True), ponder=torch.compile(Runner.ponder, dynamic=True))
+        self.fast_glance, self.fast_ponder = partial(_FAST["glance"], self), partial(_FAST["ponder"], self)
         return self
 
 
+_FAST: dict[str, Any] = {}  # the machine code, shared by the runner who learns and all its earlier selves
 RECITE = 10  # for the nearest key, the vault and the nearest way out: seen already, and where from here; and how much of the building it has looked through
 
 
@@ -354,9 +375,15 @@ class Seats:
         self.visits[who, slot], self.patch[who, slot], self.there[who, slot] = visits, self.here[who], True
         self.fresh_words = (who, slot)
 
+    KEPT = ("mood", "at", "clock", "raw", "page_at", "time", "visits", "patch", "there", "score", "here", "before")
+
+    def tensors(self) -> dict[str, Tensor]:
+        """All there is to a memory. The pages in the network's own words follow from these (``Player.reread``)."""
+
+        return {name: getattr(self, name) for name in self.KEPT}
+
     def keep(self) -> dict[str, np.ndarray]:
-        names = ("mood", "at", "clock", "raw", "page_at", "time", "visits", "patch", "there", "score", "here", "before")
-        return {name: getattr(self, name).cpu().numpy() for name in names}
+        return {name: x.cpu().numpy().copy() for name, x in self.tensors().items()}
 
     def load(self, saved: dict[str, np.ndarray]) -> None:
         for name, value in saved.items():

@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field
@@ -31,11 +30,12 @@ from typing import Any
 
 import numpy as np
 import torch
-import torch.distributed as dist
 from torch import Tensor, nn
 from torch.nn import functional as F
 
 from . import bridge
+from .crew import Crew
+from .crew import run as together
 from .nights import SEEDS
 from .recall import Player, Runner, Stretch, _linear
 
@@ -171,8 +171,10 @@ class Whole:
 
 
 class School:
-    def __init__(self, c: Config, resume: bool = False, rank: int = 0, ranks: int = 1):
-        self.c, self.dev, self.rank, self.ranks = c, torch.device(c.device), rank, ranks
+    def __init__(self, c: Config, resume: bool = False, crew: Crew | None = None):
+        self.crew = crew or Crew()
+        rank, ranks = self.rank, self.ranks = self.crew.rank, self.crew.size
+        self.c, self.dev = c, torch.device(c.device)
         torch.set_num_threads(max(1, (os.cpu_count() or 1) // ranks))
         self.path = Path(c.out)
         self.path.mkdir(parents=True, exist_ok=True)
@@ -217,33 +219,15 @@ class School:
         for w in self.workers:
             w.close()
 
-    # ------------------------------------------------------------ together
-    def _mean(self, x: Tensor) -> Tensor:
-        if self.ranks > 1:
-            dist.all_reduce(x)
-            x /= self.ranks
-        return x
-
     def _step(self, net: nn.Module, opt: torch.optim.Optimizer, most: float) -> Tensor:
         """One step of the network that all processes take alike."""
 
-        grads = [p.grad for p in net.parameters() if p.grad is not None]
-        if self.ranks > 1:
-            flat = self._mean(torch.cat([g.flatten() for g in grads]))
-            for g, part in zip(grads, flat.split([g.numel() for g in grads])):
-                g.copy_(part.view_as(g))
+        self.crew.mean_of([p.grad for p in net.parameters() if p.grad is not None])
         norm = nn.utils.clip_grad_norm_(net.parameters(), most)
         if not bool(torch.isfinite(norm)):  # one such step would wipe out the whole network; the last saved state is still good
             raise FloatingPointError(f"the step after {self.played:,} decisions is not a number, so it was not taken")
         opt.step()
         return norm
-
-    def _all(self, thing: Any) -> list[Any]:
-        if self.ranks == 1:
-            return [thing]
-        out: list[Any] = [None] * self.ranks
-        dist.all_gather_object(out, thing)
-        return out
 
     # ------------------------------------------------------------ playing
     def _add(self, i: int, nights: list[dict[str, Any]]) -> None:
@@ -313,7 +297,7 @@ class School:
             run = step + fade[:, t] * c.trust * go * run
             gain[:, t] = run
         returns = gain + value[:, :-1]
-        m = self._mean(torch.stack([returns.mean(), (returns**2).mean(), gain.mean(), (gain**2).mean(), r["pay"].sum(1).mean()]))
+        m = self.crew.mean(torch.stack([returns.mean(), (returns**2).mean(), gain.mean(), (gain**2).mean(), r["pay"].sum(1).mean()]))
         spread = lambda a, b: (b - a * a).clamp(min=1e-12).sqrt()  # noqa: E731
         explained = 1 - spread(m[2], m[3]) ** 2 / spread(m[0], m[1]).clamp(min=1e-3) ** 2
         self.judge.follow(m[0], spread(m[0], m[1]))
@@ -355,7 +339,7 @@ class School:
         for p in self.players:
             p.reread()
         self.spent["learn"] += time.perf_counter() - t0
-        sums = self._mean(sums) / max(1, count)
+        sums = self.crew.mean(sums) / max(1, count)
         return dict(zip(("away", "clipped", "variety", "recite", "recite_off", "norm"), sums.tolist())) | {"judge_explains": float(explained), "pay": float(m[4])}
 
     # ------------------------------------------------------------ running
@@ -368,7 +352,7 @@ class School:
             minutes = (time.perf_counter() - began) / 60
             wants = {"ended": self.ended, "stop": minutes >= c.minutes or self.played >= c.decisions or (self.path / "STOP").exists(), "save": time.perf_counter() - saved > c.save_minutes * 60, "count": self.lessons.count}
             self.ended = []
-            everybody = self._all(wants)
+            everybody = self.crew.all(wants)
             for night in (x for one in everybody for x in one["ended"]):
                 self.last.append(night)
                 self.lessons.result(night["rung"], night["won"])
@@ -389,6 +373,10 @@ class School:
         part = self.path / "state.part"
         torch.save({"net": self.net.state_dict(), "shape": self.net.shape, "judge": self.judge.state_dict(), "opt": self.opt.state_dict(), "opt_judge": self.opt_judge.state_dict(), "level": self.lessons.level, "count": count, "update": self.update, "played": self.played, "spent": self.spent}, part)
         part.replace(self.path / "state.pt")
+        names = [f"{p['name']}/{row}/{c}" for p in self.schema["layout"] for row in range(p["rows"]) for c in p["columns"]]
+        with (self.path / "runner.part").open("wb") as file:  # the runner alone, as every other script reads it
+            np.savez(file, meta=json.dumps({"side": "runner", "columns": names, "played": self.played, "level": self.lessons.level}), **{f"w{i}": w for i, w in enumerate(self.net.get())})
+        (self.path / "runner.part").replace(self.path / "runner.npz")
 
     def read(self, path: str | Path) -> dict[str, Any]:
         saved = torch.load(path, map_location=self.dev, weights_only=True)
@@ -404,21 +392,13 @@ class School:
         self.update, self.played, self.spent = saved["update"], saved["played"], saved["spent"]
 
 
-def _one(rank: int, c: Config, resume: bool, ranks: int, meet: str) -> None:
-    if ranks > 1:
-        dist.init_process_group("gloo", init_method=f"file://{meet}", rank=rank, world_size=ranks)
-    school = School(c, resume, rank, ranks)
+def _go(team: Crew, c: Config, resume: bool) -> None:
+    school = School(c, resume, team)
     try:
         school.run()
     finally:
         school.close()
-        if ranks > 1:
-            dist.destroy_process_group()
 
 
 def run(c: Config, resume: bool = False) -> None:
-    ranks = c.ranks or (1 if c.device != "cpu" else max(1, min(c.workers, os.cpu_count() or 1)))
-    if ranks == 1:
-        return _one(0, c, resume, 1, "")
-    with tempfile.TemporaryDirectory() as room:
-        torch.multiprocessing.spawn(_one, (c, resume, ranks, f"{room}/meet"), ranks)
+    together(_go, (c, resume), c.ranks or (1 if c.device != "cpu" else max(1, min(c.workers, os.cpu_count() or 1))))
