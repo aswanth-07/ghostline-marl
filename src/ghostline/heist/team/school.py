@@ -374,6 +374,8 @@ class School:
                 self.last.append(night)
                 self.lessons.result(night["rung"], night["won"])
             go = not everybody[0]["stop"]
+            if not go and not self.rank:
+                (self.path / "STOP").unlink(missing_ok=True)
             if self.rank:
                 continue
             if self.update % 10 == 0:
