@@ -55,7 +55,7 @@ test('the same night ends the same in every browser', async () => {
     while (!sim.done) { sim.step(b.act(sim)); const p = sim.player; eat(p.x); eat(p.y); eat(p.facing); eat(p.energy); eat(p.light); for (const a of sim.actors) { eat(a.x); eat(a.y); eat(a.facing); eat(a.awareness); } }
     out.push(`${sim.outcome} ${sim.tick} ${sim.score} ${(h >>> 0).toString(36)}`);
   }
-  assert.deepEqual(out, ['escaped 7026 2133 rwp0x', 'escaped 9855 2685 13kbbew', 'escaped 16937 2554 aadunw', 'caught 5244 1460 zjdbhb']);
+  assert.deepEqual(out, ['escaped 7026 2133 rwp0x', 'escaped 9855 2685 7t0g0b', 'escaped 16937 2554 aadunw', 'caught 5244 1460 zjdbhb']);
 });
 test('a kept moment plays on exactly as it did', () => {
   const sim = night(5, 21), hands = (i) => press({ moveX: Math.sin(i / 40), moveY: Math.cos(i / 55), dash: i % 200 === 0, tool: i === 300 ? 'coin' : null });

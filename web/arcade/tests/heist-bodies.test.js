@@ -56,6 +56,11 @@ test('somebody who has gone quiet is looked for where they were meant to be, not
   assert.equal(sim.missing(b), null, 'not yet'); a.outAt = sim.tick - 60 * 200; const e = sim.missing(b); assert.equal(e.kind, 'seek'); assert.equal(e.x, a.dueX); assert.ok(a.sought); assert.equal(sim.missing(b), null, 'one goes, not all of them');
   sim.seek(b, a.id); assert.equal(b.mode, 'search'); assert.equal(b.seek, a.id); b.places = []; const seen = run(sim, 60 * 6); assert.ok(seen.some((q) => q.type === 'radio' || q.type === 'say')); assert.equal(sim.stats.reports > 0, true, 'and it goes out on the radio');
 });
+test('put to sleep from as far as a hand reaches, the next press takes hold of them', () => {
+  const { sim, p, a, spot: h } = night(deep), way = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => (k * Math.PI) / 4).find((q) => sim.world.clear(h.sx, h.sy, h.sx + Math.cos(q) * 44, h.sy + Math.sin(q) * 44, sim.shut)); assert.ok(way !== undefined);
+  p.x = h.sx; p.y = h.sy; p.vx = p.vy = 0; a.pocket = null; for (let i = 0; i < 6; i++) { a.x = p.x + Math.cos(way) * 30; a.y = p.y + Math.sin(way) * 30; a.facing = a.face = way; sim.step(NO_INPUT); } assert.equal(p.prompt?.kind, 'takedown'); press(sim); assert.equal(a.down, true); run(sim, 20);
+  assert.equal(p.prompt?.kind, 'drag', 'lying there with nothing to press'); press(sim); assert.equal(p.carrying, a.id);
+});
 test('shoved into an open skip, they stay there for a bit', () => {
   const { sim, p, a, spot: h } = night(deep); p.x = p.y = 30; p.hidden = true; const dx = h.x - h.sx, dy = h.y - h.sy, l = Math.hypot(dx, dy); a.x = h.sx; a.y = h.sy; enter(sim, a, 'routine', ''); reel(sim, a, dx / l, dy / l, 220, 40); const seen = run(sim, 20);
   assert.ok(seen.some((e) => e.type === 'dunk')); assert.equal(a.hide, h.id); run(sim, 60 * 7); assert.equal(a.down, false); assert.equal(a.hide, -1);

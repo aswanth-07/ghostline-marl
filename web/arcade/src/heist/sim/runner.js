@@ -188,7 +188,7 @@ function reach(sim, p) {
   for (const h of sim.hides) { if (h.actor >= 0 || h.blown > sim.tick) continue; const d = boxGap(h, p.x, p.y); if (d < 20) offer('hide', h.id, p.x + (h.x - p.x) * 0.01, p.y + (h.y - p.y) * 0.01, 0, d - 6, 99); }
   for (const v of sim.vents) offer('vent', v.id, v.x, v.y, 0.45, -16, REACH + 6);
   for (const s of sim.switches) offer('switch', s.id, s.x, s.y, 0, 6, REACH);
-  for (const a of sim.actors) if (a.down && !a.gone && !a.seat && a.hide < 0) offer('drag', a.id, a.x, a.y, 0, p.heat < 0.6 && hypot(a.x - p.x, a.y - p.y) < 20 ? -30 : 4, 26); // the one at your feet before the locker beside you, unless you need the locker
+  for (const a of sim.actors) if (a.down && !a.gone && !a.seat && a.hide < 0) offer('drag', a.id, a.x, a.y, 0, p.heat < 0.6 && (hypot(a.x - p.x, a.y - p.y) < 20 || sim.tick - a.outAt < 180) ? -30 : 4, 34); // the one at your feet, or just put to sleep, before the locker beside you, unless you need the locker
   if (p.weapon) for (const t of sim.things) if (WEAPON[t.kind] && t.kind !== p.weapon && t.state === 'down' && sim.tick >= t.until) offer('arm', t.id, t.x, t.y, 0, -20, REACH);
   const i = world.doorAt(p.x, p.y);
   if (i >= 0) { const d = sim.doors[i]; if (d.locked && d.lock === 'alarm') offer('pick', i, d.x, d.y, 2.2, 0, 34); else if (!d.locked) offer('door', i, d.x, d.y, 0, 12, 40); }

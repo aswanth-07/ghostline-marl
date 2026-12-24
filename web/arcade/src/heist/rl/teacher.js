@@ -64,12 +64,12 @@ export class Teacher {
     const { sim, eyes } = this.env, p = sim.player; if (p.hide < 0) { this.inside = 0; return; }
     if (++this.inside < 60 * WAIT && i.interact && p.burst <= 0) for (const m of eyes.seen.values()) if (m.m && V.isThreat(m.a) && eyes.time - m.t < 6 && Exact.hypot(m.x - p.x, m.y - p.y) < 420) { i.interact = false; break; }
   }
-  // Every tick: it watches all the time, and remembers a button it wanted in between.
+  // Every tick: it watches all the time, and remembers a button it wanted in between. Smoke and glue have no button here.
   look() {
     if (this.env.sim.done) return; this.steady(); const i = (this.now = this.bot.act(this.view)); this.sense(i);
     if (i.dash) this.dash = 10; else if (this.dash) this.dash--;
     if (i.interact) this.press = 7; else if (this.press) this.press--;
-    if (i.tool) { const p = this.env.sim.player; this.tool = { kind: i.tool, x: i.aimX - p.x, y: i.aimY - p.y, aimed: !!(i.aimX || i.aimY), t: 12 }; } else if (this.tool && --this.tool.t < 0) this.tool = null;
+    if (ACTS.includes(i.tool)) { const p = this.env.sim.player; this.tool = { kind: i.tool, x: i.aimX - p.x, y: i.aimY - p.y, aimed: !!(i.aimX || i.aimY), t: 12 }; } else if (this.tool && --this.tool.t < 0) this.tool = null;
   }
   // The same as a choice of buttons, without using anything up. For showing.
   get choice() { const i = this.now || this.look(); return [toward(i.moveX, i.moveY), i.dash ? 2 : i.sneak ? 1 : 0, i.interact ? 1 : 0]; }
