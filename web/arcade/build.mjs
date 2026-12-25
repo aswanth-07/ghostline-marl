@@ -424,7 +424,8 @@ function build() {
   new Script(brainCode, { filename: 'heist-brain.js' });
   const brainName = `heist-brain.${hash(brainCode).slice(0, 12)}.js`;
   writeFileSync(join(OUT, brainName), brainCode);
-  const heistCode = compact(`globalThis.GHOSTLINE_RELEASE=${JSON.stringify({ heistAudio: soundName, heistMind: mindName, heistBrain: brainName })};\n${link(join(HERE, 'src', 'heist', 'shell', 'main.js'))}`, true);
+  const late = new Map([[join(HERE, 'src', 'heist', 'render', 'duct.js'), '({ducts:(r)=>globalThis.GHOSTLINE_MIND?.ducts(r)})']]); // drawn by the second file, which is here before anybody reaches a vent
+  const heistCode = compact(`globalThis.GHOSTLINE_RELEASE=${JSON.stringify({ heistAudio: soundName, heistMind: mindName, heistBrain: brainName })};\n${link(join(HERE, 'src', 'heist', 'shell', 'main.js'), { stubs: late })}`, true);
   new Script(heistCode, { filename: 'heist.js' });
   const heistName = `heist.${hash(heistCode).slice(0, 12)}.js`;
   writeFileSync(join(OUT, heistName), heistCode);

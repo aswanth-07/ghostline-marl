@@ -8,8 +8,8 @@ export class Camera {
   kick(v) { this.trauma = min(1, max(this.trauma, v)); }
   // A shove in one direction that springs back.
   push(x, y) { this.vx += x * 26; this.vy += y * 26; }
-  update(dt, sim, opts, focus) {
-    this.t += dt; const p = sim.player, f = opts.focus; let tx, ty, k = 9;
+  update(dt, sim, opts, focus, who) {
+    this.t += dt; const p = who || sim.player, f = opts.focus; let tx, ty, k = 9;
     if (f) { tx = f.x; ty = f.y; k = 40; this.lx = this.ly = 0; }
     else {
       const v = hypot(p.vx || 0, p.vy || 0), go = min(1, v / 170); this.idle = v > 8 ? 0 : this.idle + dt; let lx = v > 8 ? ((p.vx || 0) / v) * go * 40 : cos(p.facing || 0) * 10, ly = v > 8 ? ((p.vy || 0) / v) * go * 30 : sin(p.facing || 0) * 8;

@@ -57,7 +57,7 @@ A dart in flight has a blue tail and a shadow. Blue is for being slowed, red is 
 **Nothing covers what matters.** Speech, prompts and marks look for a free place in a fixed order, and none may stand on the runner or on the mark of a coming blow. If there is no room, words give way.
 
 **The vault shows its nerves.** A half-round dial climbs from green to red while it is forced and flashes once it has called for help.
-**A duct is cut open.** The runner crawls in a lit strip of tin over a dark building, and sees only what the far grating shows.
+**A vent is one move.** The grating drops open, the runner leaps and dives in head first, hauls themselves arm over arm along a duct cut open like a doll's house, and climbs out into a crouch while the far grating falls shut. The rules only slide a point from one grating to the other in a set time. All of this is drawn over that in `render/duct.js`, from the game's own clock, so it changes nothing about how long a vent takes. Inside, the runner sees only what the far grating shows.
 
 ## Six buildings
 

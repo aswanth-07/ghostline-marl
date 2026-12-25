@@ -1,6 +1,6 @@
 // The heads-up display: small, in the corners, and quiet until something needs
 // saying. What happens in the world is shown in the world, not here.
-import { INK, clockText, ease, sentence, sentenceWidth } from './ui.js';
+import { INK, NAMES, clockText, ease, sentence, sentenceWidth } from './ui.js';
 import { textWidth } from './font.js';
 
 const ALARM = ['', 'They are looking around', 'They know someone is here', 'Full alarm'];
@@ -99,7 +99,17 @@ export class Coach {
 const goalText = (h, n) => (n?.kind === 'tuck' ? `Hide them: ${n.name.toLowerCase()}` : h.prize ? 'Get out' : h.keys < h.keysNeeded ? 'Take the key' : 'Open the vault');
 const chip = (ui, x, y, w, h = 15) => ui.box(x, y, w, h, INK.night, { alpha: 0.72 });
 
-const pips = (ui, x, y, w, g) => { if (!g.max) return; const n = Math.floor((w + 1) / g.max) - 1; for (let i = 0; i < g.max; i++) ui.rect(x + i * (n + 1), y, n, 3, i < g.ammo ? INK.gold : '#2a254f'); };
+const pips = (ui, x, y, w, g) => { if (!g.max) return; const n = Math.floor((w + 1) / g.max) - 1; for (let i = 0; i < g.max; i++) ui.rect(x + i * (n + 1), y, n, 3, i < g.ammo ? INK.gold : INK.night); };
+
+// A round button for the keyboard and the pad, all one piece: the picture on top and the key that works it in the bottom.
+// A bright key does something now; a dull one only picks the tool.
+const disc = (ui, cx, cy, r, color, from = -r) => { for (let j = from; j <= r; j++) { const w = Math.round(Math.sqrt((r + 0.4) ** 2 - j * j) - 0.5); ui.rect(cx - w, cy + j, w * 2 + 1, 1, color); } };
+function button(ui, cx, cy, glyph, key, edge, count, pick) {
+  const none = count === 0, y = cy - (key ? 9 : 5), x = cx - (count === undefined ? 4 : 7);
+  disc(ui, cx, cy, 12, edge || INK.edge); disc(ui, cx, cy, 11, edge ? INK.raised : INK.night);
+  ui.fade(none ? 0.35 : 1, () => { ui.icon(glyph, x, y); if (count !== undefined) ui.text(String(count), cx + 4, y + 2, { color: INK.white, shadow: '#05040e' }); });
+  if (key) { disc(ui, cx, cy, 11, none ? '#6e67a6' : pick ? '#a9a6d6' : '#fbf7ee', 3); ui.text(key, cx + 0.5, cy + 4, { align: 0.5, color: '#231c44' }); }
+}
 
 export function drawHud(ui, h, o) {
   const pad = 7, touch = ui.device === 'touch';
@@ -121,23 +131,19 @@ export function drawHud(ui, h, o) {
   for (let i = 0; i < h.maxHealth; i++) { const shake = o.hurt > 0 && !o.zapped && !ui.still ? Math.round(Math.sin(ui.t * 60 + i) * 1.5) : 0; ui.icon(i < h.health ? 'heart' : 'empty', hx + 4 + i * 11, hy + 3 + shake); }
   if (h.mend > 0.02) ui.rect(hx + 5 + h.health * 11, hy + 12, Math.ceil(8 * h.mend), 1, INK.mint); // the next heart, on its way back
   ui.rect(hx + 4, hy + 15, bw - 8, 4, '#2a254f'); ui.rect(hx + 4, hy + 15, (bw - 8) * h.energy, 4, h.energy < 0.15 ? INK.coral : h.slow ? INK.violet : INK.sky); ui.rect(hx + 4, hy + 15, (bw - 8) * h.energy, 1, '#ffffff', 0.5);
-  // Tools, bottom right.
+  // What you carry, bottom right, and sleep patches apart, since hands use them. An agent needs no keys.
+  const key = (name) => (o.watch ? '' : NAMES[ui.device][name]), n = h.tools.length, g = h.hands, by = ui.h - pad - 12, right = ui.w - pad - 13;
   if (!touch) {
-    let x = ui.w - pad;
-    for (let i = h.tools.length - 1; i >= 0; i--) {
-      const t = h.tools[i], on = i === o.tool; x -= 25;
-      ui.box(x, ui.h - pad - 23, 23, 23, on ? INK.raised : INK.night, { edge: on ? INK.mint : '', alpha: 0.85 });
-      ui.fade(t.count ? 1 : 0.35, () => { ui.icon(t.icon, x + 4, ui.h - pad - 19); ui.text(String(t.count), x + 20, ui.h - pad - 10, { align: 1, color: t.count ? INK.white : INK.dim }); });
-    }
+    let next = o.tool; for (let i = 0; i < n; i++) { next = (next + 1) % n; if (h.tools[next].count) break; }
+    h.tools.forEach((t, i) => { const on = i === o.tool, pick = ui.device === 'keys' && !o.watch ? String(i + 1) : i === next ? key('nextTool') : ''; button(ui, right - (n - 1 - i) * 26, by, t.icon, on ? key('tool') : pick, on ? INK.mint : '', t.count, !on); });
+    button(ui, right - n * 26 - 4, by, g.icon, key('strike'), g.max ? INK.gold : ''); pips(ui, right - n * 26 - 11, by + (o.watch ? 6 : -1), 15, g);
   }
-  // What is in your hands, and how much is left of it.
-  if (!touch) { const x = ui.w - pad - 25 * h.tools.length - 34, y = ui.h - pad - 23, g = h.hands; ui.box(x, y, 28, 23, g.max ? INK.raised : INK.night, { edge: g.max ? INK.gold : '', alpha: 0.85 }); ui.icon(g.icon, x + 9, y + (g.max ? 3 : 7)); pips(ui, x + 4, y + 16, 20, g); }
-  // Sleep patches: used by hand, so counted apart.
-  if (h.patches) { const y = touch ? hy + 26 : ui.h - pad - 15, x = touch ? pad : hx + bw + 4; chip(ui, x, y, 26); ui.icon('patch', x + 3, y + 3); ui.text(String(h.patches), x + 21, y + 4, { align: 1, color: INK.soft }); }
+  if (h.patches && !touch) button(ui, hx + bw + 17, by, 'patch', key('interact'), '', h.patches);
+  else if (h.patches) { const y = hy + 26; chip(ui, pad, y, 26); ui.icon('patch', pad + 3, y + 3); ui.text(String(h.patches), pad + 21, y + 4, { align: 1, color: INK.soft }); }
   // What the hands can do is written on the thing itself; only the shove is said here.
-  if (h.tip && !o.watch && !h.prompt?.loud) { const w = sentenceWidth(ui, h.tip) + 14, y = ui.h - (touch ? 60 : 34); ui.box((ui.w - w) / 2, y, w, 17, INK.night, { alpha: 0.72 }); sentence(ui, h.tip, ui.w / 2, y + 5, { align: 0.5, color: INK.soft }); }
+  if (h.tip && !o.watch && !h.prompt?.loud) { const w = sentenceWidth(ui, h.tip) + 14, y = ui.h - (touch ? 60 : 56); ui.box((ui.w - w) / 2, y, w, 17, INK.night, { alpha: 0.72 }); sentence(ui, h.tip, ui.w / 2, y + 5, { align: 0.5, color: INK.soft }); }
   if (h.prompt?.loud && !o.watch) {
-    const say = h.prompt.say, w = sentenceWidth(ui, say) + 18, x = Math.round((ui.w - w) / 2), y = ui.h - (touch ? 60 : 34);
+    const say = h.prompt.say, w = sentenceWidth(ui, say) + 18, x = Math.round((ui.w - w) / 2), y = ui.h - (touch ? 60 : o.coaching ? 81 : 58);
     ui.box(x, y, w, 21, INK.night, { edge: INK.coral, alpha: 0.88 }); sentence(ui, say, x + 9, y + 5);
   }
   // The edges warm up as someone makes you out. In a chase one thin line is enough: the floor has to stay readable.

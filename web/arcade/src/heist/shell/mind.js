@@ -3,6 +3,7 @@
 import { LAYOUT, VIEW } from '../rl/observe.js';
 import { Pilot } from '../rl/pilot.js';
 import { Senses } from '../render/senses.js';
-import { Guide } from './guide.js'; // no agent is told of it: it is only here because a person needs it no sooner
+import { ducts } from '../render/duct.js';
+import { Guide } from './guide.js'; // no agent is told of it: it is only here because a person needs it no sooner, like the picture of the ducts
 
-globalThis.GHOSTLINE_MIND = { Pilot, LAYOUT, VIEW, Senses, Guide };
+globalThis.GHOSTLINE_MIND = { Pilot, LAYOUT, VIEW, Senses, Guide, ducts };

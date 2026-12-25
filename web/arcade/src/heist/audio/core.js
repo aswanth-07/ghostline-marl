@@ -31,13 +31,13 @@ export class Core {
     let i = Math.floor(this.rand() * list.length); const before = this.turn.get(name); if (list.length > 1 && i === before) i = (i + 1) % list.length; this.turn.set(name, i); return list[i] || list.find(Boolean) || null;
   }
   setLevel(level) {
-    this.level = level; this.theme = KEYS[level.theme] ? level.theme : 'skyline'; this.key = KEYS[this.theme]; this.rand = random((level.seed || 0) ^ 0x5bd1); this.space = new Space(level); this.people.clear(); this.last.clear(); this.escape = false; this.over = null; this.seenAt = -99; this.tension = this.heat = 0; this.s = null; this.air = null;
+    this.level = level; this.theme = KEYS[level.theme] ? level.theme : 'skyline'; this.key = KEYS[this.theme]; this.rand = random((level.seed || 0) ^ 0x5bd1); this.space = new Space(level); this.people.clear(); this.last.clear(); this.escape = false; this.over = null; this.seenAt = this.ductAt = -99; this.tension = this.heat = 0; this.s = null; this.air = null;
     for (const v of this.mix.voices) if (v.on) v.stop(0.25, this.sr);
     const floors = [...new Set([...this.space.rooms.map((r) => r.floor), this.space.hall.floor])], feet = [];
     for (const f of floors) for (const g of ['sneak', 'walk', 'run']) feet.push(`foot/${f}/soft/${g}`);
     for (const f of floors) for (const g of ['walk', 'run']) feet.push(`foot/${f}/boot/${g}`); for (const f of floors) for (const g of ['walk', 'run']) feet.push(`foot/${f}/heel/${g}`);
     const sigs = ['sig/notice', 'sig/spot', 'sig/lost', 'sig/wary', 'sig/search', 'sig/calm', 'gain/key', 'gain/loot', 'hack/tick', 'hack/done', 'cam/notice', 'cam/lock', 'end/start', 'alarm/1', 'alarm/2', 'alarm/3', 'alarm/down', 'siren', 'vault', 'gain/exit', 'end/caught', 'end/escape', 'end/timeout', 'sig/near', 'tick', 'radio/on', 'radio/off'].map((n) => this.sig(n));
-    this.need([this.sig('end/start'), ...feet, 'cloth', 'jingle', 'dash', 'hide', 'unhide', 'dump/deep', 'dump/shut', 'dump/chute', 'dump/seat', 'pick', 'hack/start', 'hack/cancel', 'bump', 'throw', 'clink', 'door/slide_open', 'door/slide_close', 'door/swing_open', 'door/swing_close', 'door/locked', ...sigs, 'coins', 'paper', 'land', 'glass', 'switch', 'light/off', 'light/on', 'vent', 'whack', 'clack', 'hiss', 'splat', 'takedown', 'windup', 'strike', 'hit', 'cuffs', 'shutter', 'pulse', 'spark', 'servo', 'bark', 'collar', 'foot/claw', 'foot/servo', 'impact/clunk']);
+    this.need([this.sig('end/start'), ...feet, 'cloth', 'jingle', 'dash', 'hide', 'unhide', 'dump/deep', 'dump/shut', 'dump/chute', 'dump/seat', 'pick', 'hack/start', 'hack/cancel', 'bump', 'throw', 'clink', 'door/slide_open', 'door/slide_close', 'door/swing_open', 'door/swing_close', 'door/locked', ...sigs, 'coins', 'paper', 'land', 'glass', 'switch', 'light/off', 'light/on', 'vent', 'vent/out', 'whack', 'clack', 'hiss', 'splat', 'takedown', 'windup', 'strike', 'hit', 'cuffs', 'shutter', 'pulse', 'spark', 'servo', 'bark', 'collar', 'foot/claw', 'foot/servo', 'impact/clunk']);
     for (const p of this.parts) p.setLevel?.(level);
   }
   gate(key, gap) { if (this.time - (this.last.get(key) ?? -99) < gap) return false; this.last.set(key, this.time); return true; }
@@ -129,7 +129,7 @@ const EVENTS_HEARD = {
   glass_break(e, x, y) { this.at('glass', x, y, 1, { reach: 2.2, floor: -14, prio: 3 }); this.mix.duck([...SONG, ...LIFE], 5, 0.3); },
   light_off(e, x, y) { this.at('switch', x, y, 0); this.at('light/off', x, y, 0, { delay: 0.02, reach: 1.3 }); },
   light_on(e, x, y) { this.at('switch', x, y, 0); this.at('light/on', x, y, 0, { delay: 0.02, reach: 1.3 }); },
-  vent(e, x, y, mine) { if (mine) this.me('vent', 0); else this.at('vent', x, y, 1); },
+  vent(e, x, y, mine) { const out = this.time - this.ductAt < 5; this.ductAt = out ? -99 : this.time; const name = out ? 'vent/out' : 'vent'; if (mine) this.me(name, 0); else this.at(name, x, y, 1); }, // only the runner takes them: once going in, once coming out, five seconds at the most
   key() { this.me(this.sig('gain/key'), -1.5, { prio: 3, vary: 0, send: 0.3 }); this.mix.duck(SONG, 6, 0.7, 0.9); },
   loot() { this.me('coins', 0); this.me('paper', -3, { delay: 0.05 }); this.me(this.sig('gain/loot'), -1, { vary: 0, send: 0.25 }); },
   hack_start(e, x, y) { this.at('hack/start', x, y, 2, { prio: 2 }); },
