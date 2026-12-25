@@ -3,7 +3,7 @@
 import { ACTOR_RADIUS, DT, HZ } from '../contract.js';
 import { NOISE, PACE } from './tuning.js';
 import { blockDoor, fade, lightAt, pushDoor, secs, setRoomLight, shutDoor, turnTo, wrap } from './building.js';
-import { WEAPON, arm, canStrike, strike, striking } from './arms.js';
+import { DARTS, HITS, WEAPON, arm, canStrike, disarm, kit, strike, striking } from './arms.js';
 import { Exact } from '../level/exact.js';
 
 const { atan2, cos, hypot, sin } = Exact;
@@ -27,7 +27,7 @@ export function makeRunner(sim) {
     room: -1, sneaking: false, keys: 0, loot: 0,
     dash: 0, dashX: 0, dashY: 0, chain: 0, rolled: -999, recover: 0, stagger: 0, safe: 0, stride: 0, quiet: 0,
     wantDash: 0, wantUse: 0, usedDash: false, usedUse: false, usedTool: null, held: false,
-    prompt: null, hold: 0, holdKind: null, holdId: -1, hide: -1, hideT: 0, inX: 0, inY: 0, outX: 0, outY: 0, burst: 0,
+    prompt: null, hold: 0, holdKind: null, holdId: -1, hide: -1, hideT: 0, inX: 0, inY: 0, outX: 0, outY: 0, burst: 0, grab: 0, give: 0, grabBy: -1, jam: false,
     blow: '', blowT: 0, blowA: 0, struck: false, wantStrike: 0, usedStrike: false, mire: 1,
     crowd: 0, seen: 0, heat: 0, duct: null, slow: 0, mend: 0, ghost: 0,
   };
@@ -59,18 +59,19 @@ export function stepRunner(sim, input) {
   // What is in reach, and is a hand on it?
   p.sneaking = !!input.sneak;
   if (sim.tick % 3 === 0 || p.wantUse === BUFFER) p.prompt = reach(sim, p);
-  const busy = use(sim, p, input), shadow = busy && p.holdId >= POCKET; if (shadow) p.sneaking = true; // walk in their footsteps while you do it
-  if (busy && !shadow) { p.vx *= 1 - EASE_OUT; p.vy *= 1 - EASE_OUT; shift(sim, p, p.vx * DT, p.vy * DT, false); after(sim, p, 0); return; }
-  if (tool && !shadow) useTool(sim, p, tool, +input.aimX || 0, +input.aimY || 0);
+  const busy = use(sim, p, input), glide = busy && (p.holdKind === 'key' || p.holdKind === 'loot' || p.holdKind === 'arm'), shadow = busy && p.holdId >= POCKET && p.holdKind === 'loot'; if (shadow) p.sneaking = true; // walk in their footsteps while you do it
+  if (busy && !shadow && !glide) { p.vx *= 1 - EASE_OUT; p.vy *= 1 - EASE_OUT; shift(sim, p, p.vx * DT, p.vy * DT, false); after(sim, p, 0); return; }
+  if (tool && !busy) useTool(sim, p, tool, +input.aimX || 0, +input.aimY || 0);
 
   if (p.recover > 0) p.recover--;
 
-  const weight = p.carrying !== null ? PACE.drag : (p.sneaking ? PACE.sneak : PACE.walk) * (1 - 0.03 * Math.min(4, p.loot)) * (p.slow > 0 ? 0.58 : 1) * p.mire, pace = weight * push * (p.recover ? 0.75 : 1);
+  const weight = p.carrying !== null ? PACE.drag : (p.sneaking ? PACE.sneak : PACE.walk) * (1 - 0.03 * Math.min(4, p.loot)) * (p.slow > 0 ? 0.58 : 1) * p.mire, pace = weight * push * (glide && !shadow ? 0.45 : 1) * (p.recover ? 0.75 : 1);
   const ux = push > 0.01 ? mx / push : 0, uy = push > 0.01 ? my / push : 0, tx = ux * pace, ty = uy * pace;
   const k = push > 0.01 ? EASE_IN : EASE_OUT; p.vx += (tx - p.vx) * k; p.vy += (ty - p.vy) * k;
   if (push < 0.01 && p.vx * p.vx + p.vy * p.vy < 9) { p.vx = 0; p.vy = 0; }
   shift(sim, p, p.vx * DT, p.vy * DT, push > 0.1);
   const speed = hypot(p.vx, p.vy);
+  if (glide && !shadow) { orbit(sim, p); after(sim, p, speed); return; }
   if (push > 0.1) p.facing = turnTo(p.facing, atan2(my, mx), 0.34);
   if (p.carrying !== null) dragBody(sim, p);
   setPose(p, p.carrying !== null ? 'carry' : speed < 8 ? (p.sneaking ? 'peek' : 'idle') : p.sneaking ? 'sneak' : 'walk');
@@ -188,11 +189,16 @@ function reach(sim, p) {
   for (const h of sim.hides) { if (h.actor >= 0 || h.blown > sim.tick) continue; const d = boxGap(h, p.x, p.y); if (d < 20) offer('hide', h.id, p.x + (h.x - p.x) * 0.01, p.y + (h.y - p.y) * 0.01, 0, d - 6, 99); }
   for (const v of sim.vents) offer('vent', v.id, v.x, v.y, 0.45, -16, REACH + 6);
   for (const s of sim.switches) offer('switch', s.id, s.x, s.y, 0, 6, REACH);
-  for (const a of sim.actors) if (a.down && !a.gone && !a.seat && a.hide < 0) offer('drag', a.id, a.x, a.y, 0, p.heat < 0.6 && (hypot(a.x - p.x, a.y - p.y) < 20 || sim.tick - a.outAt < 180) ? -30 : 4, 34); // the one at your feet, or just put to sleep, before the locker beside you, unless you need the locker
+  for (const a of sim.actors) if (a.down && !a.gone && !a.seat && a.hide < 0) offer('drag', a.id, a.x, a.y, 0, p.heat < 0.6 && (hypot(a.x - p.x, a.y - p.y) < 20 || sim.tick - a.outAt < 180) ? -30 : 4, 34), belt(p, a, offer); // the one at your feet, or just put to sleep, before the locker beside you, unless you need the locker
   if (p.weapon) for (const t of sim.things) if (WEAPON[t.kind] && t.kind !== p.weapon && t.state === 'down' && sim.tick >= t.until) offer('arm', t.id, t.x, t.y, 0, -20, REACH);
   const i = world.doorAt(p.x, p.y);
   if (i >= 0) { const d = sim.doors[i]; if (d.locked && d.lock === 'alarm') offer('pick', i, d.x, d.y, 2.2, 0, 34); else if (!d.locked) offer('door', i, d.x, d.y, 0, 12, 40); }
   return best;
+}
+// What a sleeper has on the belt: first of all with empty hands or for something better, and after dragging them off when it is only different.
+function belt(p, a, offer) {
+  const k = kit(a); if (!k || (p.weapon === k && p.ammo >= (k === 'stun' ? DARTS : HITS))) return; const better = !p.weapon || p.weapon === k || k === 'stun';
+  offer('arm', POCKET + a.id, a.x, a.y, 0.4, better && p.heat < 0.9 ? -44 : -8, 34);
 }
 export function boxGap(h, x, y) {
   const c = cos(h.angle), s = sin(h.angle), u = Math.abs((x - h.x) * c + (y - h.y) * s) - h.w / 2, v = Math.abs((y - h.y) * c - (x - h.x) * s) - h.h / 2;
@@ -214,6 +220,11 @@ function use(sim, p, input) {
   p.wantUse = 0;
   if (q.need > 0) { p.holdKind = q.kind; p.holdId = q.id; if (q.kind === 'vault') sim.emit('hack_start', q.x, q.y, q.id, 0.2); return work(sim, p, q, input.sneak); }
   act(sim, p, q); return false;
+}
+// Taking something never nails your feet down: you keep moving round it for as long as your hand is on it.
+function orbit(sim, p) {
+  const q = p.prompt; if (!q) return; const dx = p.x - q.x, dy = p.y - q.y, d = hypot(dx, dy), far = REACH - 5; if (d <= far) return;
+  sim.world.resolve(q.x + dx / d * far, q.y + dy / d * far, ACTOR_RADIUS, sim.shut, sim.pane); p.x = sim.world.px; p.y = sim.world.py;
 }
 const letGo = (p) => { p.hold = 0; p.holdKind = null; p.holdId = -1; };
 // The vault can be done fast or it can be done quietly, and the good ones do a bit of both.
@@ -240,7 +251,7 @@ function act(sim, p, q) {
     case 'vent': crawl(sim, p, q.id); break;
     case 'drag': p.carrying = q.id; sim.actors[q.id].dragged = true; break;
     case 'drop': drop(sim, p); break;
-    case 'arm': { const t = sim.things.find((k) => k.id === q.id); if (t) arm(sim, p, t); break; }
+    case 'arm': { if (q.id >= POCKET) { disarm(sim, p, sim.actors[q.id - POCKET]); break; } const t = sim.things.find((k) => k.id === q.id); if (t) arm(sim, p, t); break; }
     case 'stash': case 'chute': case 'seat': { const a = sim.actors[p.carrying]; drop(sim, p); setPose(p, 'interact'); if (q.kind === 'stash') sim.stash(a, q.id); else if (q.kind === 'seat') sim.sit(a, q.id); else sim.drop(a, q.id); break; }
     case 'takedown': { p.tools.patch--; setPose(p, 'interact'); p.stagger = 16; p.vx = p.vy = 0; sim.knockOut(q.id); make(sim, p, NOISE.takedown, 'takedown'); break; }
   }
@@ -263,10 +274,14 @@ function inside(sim, p, input, mx, my, push) {
   const k = Math.min(1, p.hideT / 12); p.x = p.inX + (h.x - p.inX) * k * (2 - k); p.y = p.inY + (h.y - p.inY) * k * (2 - k);
   p.hidden = p.hideT >= 9; p.light = 0; p.prompt = p.hidden ? { kind: 'unhide', id: p.hide, x: h.x, y: h.y, need: 0 } : null;
   setPose(p, p.hidden && push > 0.3 ? 'peek' : 'hide'); if (push > 0.3) p.facing = turnTo(p.facing, atan2(my, mx), 0.2);
-  if (p.hideT > 12 && (p.wantUse || p.wantDash)) { const shove = p.burst > 0, id = p.hide; climbOut(sim, p, shove); if (shove) sim.shoved(id); }
+  if (p.grabBy >= 0) { // a hand on the door. Struggle too soon and they brace; push the moment it gives and you are past them, with no breath left
+    if (!--p.grab || !sim.held()) { p.grab = 0; p.grabBy = -1; p.burst = 0; }
+    else { if ((p.wantUse === BUFFER || p.wantDash === BUFFER) && p.grab > p.give + BUFFER) p.jam = true; p.burst = !p.jam && p.grab <= p.give ? p.grab : 0; if (!p.burst) return; }
+  }
+  if (p.hideT > 12 && (p.wantUse || p.wantDash)) { const shove = p.burst > 0, id = p.hide; climbOut(sim, p, shove); if (shove) { p.energy = Math.max(0, p.energy - DASH_COST * 2); sim.shoved(id); } }
 }
 export function climbOut(sim, p, fast) {
-  const id = p.hide; p.hide = -1; p.hidden = false; p.wantUse = 0; p.x = p.outX; p.y = p.outY; p.vx = p.vy = 0; p.burst = 0; setPose(p, 'idle');
+  const id = p.hide; p.hide = -1; p.hidden = false; p.wantUse = 0; p.x = p.outX; p.y = p.outY; p.vx = p.vy = 0; p.burst = p.grab = 0; p.grabBy = -1; setPose(p, 'idle');
   sim.world.resolve(p.x, p.y, ACTOR_RADIUS, sim.shut, sim.pane); p.x = sim.world.px; p.y = sim.world.py;
   p.light = lightAt(sim, p.x, p.y); p.room = sim.world.roomAt(p.x, p.y);
   sim.emit('unhide', p.x, p.y, id, fast ? 0.5 : 0.12); if (fast) p.safe = Math.max(p.safe, 26);

@@ -8,7 +8,7 @@ const EVERY = 6, METRE = 32, SOON = 5; // ticks between looks, floor to a metre,
 export const INKS = { key: '#ffd66b', vault: '#4ff0b8', exit: '#4ff0b8', tuck: '#ff9ee8' };
 export const PLACES = { chute: 'Chute', skip: 'Skip', hamper: 'Laundry cart', trunk: 'Trunk', soil_bin: 'Soil box', locker: 'Locker', seat: 'Seat', cabinet: 'Cabinet', cubicle: 'Cubicle', drape: 'Curtain', curtain: 'Curtain', clothes_rail: 'Coats', suit_rack: 'Suits', dust_sheet: 'Dust sheet', cart: 'Cart' }; // where a sleeper goes
 const EXTRA = { chute: 70, seat: 110 }; // a chute is loud and a seat fools nobody close by: worth a longer walk to a lid that shuts
-const LOOKED = '#ff6a5c', TREAD = { guard: '#ffb14a', staff: '#b9c8ff' }, LASTS = 110, STAFF = /^(worker|cleaner)$/, AFTER = /^(pursue|search|respond)$/; // a mark somebody is looking at; footsteps through a wall, and how many ticks they stay
+const LOOKED = '#ff6a5c', TREAD = { guard: '#ffb14a', staff: '#b9c8ff' }, LASTS = 110, STAFF = /^(worker|cleaner)$/, AFTER = /^(pursue|haul|search|respond)$/; // a mark somebody is looking at; footsteps through a wall, and how many ticks they stay
 const metres = (n) => Math.max(1, Math.round(n / METRE));
 
 export class Guide {

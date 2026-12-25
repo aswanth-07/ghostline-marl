@@ -5,6 +5,7 @@
 //   r.setLevel(level); r.ingest(events, sim); r.update(dt, view, opts); r.draw(ctx, W, H, view, opts);
 import { Actors, dirOf } from '../art/actors.js';
 import { bearingOf } from '../art/poses.js';
+import { kit } from '../sim/arms.js';
 import { FLAT, HUNG, propKind, propModel } from '../art/props.js';
 import { themeOf } from '../art/themes.js';
 import { THINGS, cameraModel, doorModel, leafModel, paneModel } from '../art/things.js';
@@ -193,6 +194,7 @@ export class HeistRenderer {
   }
   // Coins and phones, in the air or on the floor.
   tossed(g, K, sim, X, Y, on, t) {
+    for (const a of list(sim.actors)) { const kind = a.down && kit(a); if (kind && on(a.x, a.y, 40)) this.arms.thing(g, K, { id: a.id, kind, state: 'down', x: a.x + (a.id % 2 ? 10 : -10), y: a.y + 7 }, X, Y, t); } // what a sleeper has on them lies by their hand, until it is taken
     for (const q of [...list(sim.things), ...list(sim.darts), ...list(sim.shots)]) { if (q.state === 'spent' && q.kind !== 'coin' || !on(q.x, q.y, 20)) continue; if (SHOTS.test(q.kind)) { this.dart(g, K, q, X, Y); continue; } if (this.arms.thing(g, K, q, X, Y, t)) continue; const x = round(q.x) - X, y = round(q.y - (q.z || 0)) - Y, ringing = q.state === 'ring', j = ringing && floor(t * 30) % 2 ? 1 : 0; g.fillStyle = '#0c0a24'; g.globalAlpha = 0.3; g.fillRect(x - 2, round(q.y) - Y, 5, 2); g.globalAlpha = 1; g.fillStyle = '#1c1024'; if (q.kind === 'coin') { const f = q.state === 'air' ? floor(t * 18) % 4 : 0, k = [2, 1, 0, 1][f]; g.fillRect(x - k - 1, y - 5, k * 2 + 3, 5); g.fillStyle = '#ffc84c'; g.fillRect(x - k, y - 4, k * 2 + 1, 3); g.fillStyle = '#fff4c8'; g.fillRect(x - k, y - 4, 1, 1); K.fillStyle = '#ffffff'; K.globalAlpha = 0.7; K.fillRect(x - k, y - 4, k * 2 + 1, 3); K.globalAlpha = 1; } else { g.fillRect(x - 3 + j, y - 9, 6, 9); g.fillStyle = ringing ? '#9cf0ff' : '#3c74a4'; g.fillRect(x - 2 + j, y - 8, 4, 6); if (ringing) { K.fillStyle = '#ffffff'; K.fillRect(x - 2 + j, y - 8, 4, 6); } } }
   }
   // A stun dart: a bright bolt with a long blue tail, a glow round it and its shadow on the floor.
@@ -212,7 +214,8 @@ export class HeistRenderer {
     if (open) { L.globalCompositeOperation = 'lighter'; L.globalAlpha = 0.7; L.drawImage(this.lights.disc(44, '#3cf0a4', 5), x - 44, y - 44); L.globalAlpha = 1; L.globalCompositeOperation = 'source-over'; }
   }
   // Two eyes looking out of wherever the runner has hidden.
-  peek(sim, p) { const h = list(sim.hides)[p.hide], q = h && (this.byProp.get(h.prop) || h); if (!q) return null; const it = this.byProp.get(h.prop), y = it ? south(it, it.x) : q.y + 8, shut = this.time % 3.4 < 0.12, z = it ? round(it.tallness * 0.62) : 14; return { x: q.x, y: y + 0.6, at: y - z, s: this.model(`eyes${shut}`, () => ({ render: () => { const px = new Uint32Array(77), gl = new Uint32Array(77); for (let y = 0; y < 7; y++) for (let x = 0; x < 11; x++) if ((y > 0 && y < 6) || (x > 0 && x < 10)) px[y * 11 + x] = 0xff2a0e12; for (const x of [2, 3, 7, 8]) for (let y = shut ? 4 : 2; y < 5; y++) px[y * 11 + x] = gl[y * 11 + x] = 0xffd0fa93; return { w: 11, h: 7, ox: -5, oy: -3, px, glow: gl.map((v) => (v ? 0xffffffff : 0)) }; } })) }; }
+  peek(sim, p) { const red = p.grabBy >= 0 || list(sim.actors).some((a) => a.hideId === p.hide && !a.down && !a.gone); // red eyes: somebody knows
+    const h = list(sim.hides)[p.hide], q = h && (this.byProp.get(h.prop) || h); if (!q) return null; const it = this.byProp.get(h.prop), y = it ? south(it, it.x) : q.y + 8, shut = this.time % 3.4 < 0.12, z = it ? round(it.tallness * 0.62) : 14; return { x: q.x, y: y + 0.6, at: y - z, s: this.model(`eyes${shut}${red}`, () => ({ render: () => { const px = new Uint32Array(77), gl = new Uint32Array(77); for (let y = 0; y < 7; y++) for (let x = 0; x < 11; x++) if ((y > 0 && y < 6) || (x > 0 && x < 10)) px[y * 11 + x] = 0xff2a0e12; for (const x of [2, 3, 7, 8]) for (let y = shut ? 4 : 2; y < 5; y++) px[y * 11 + x] = gl[y * 11 + x] = red ? 0xff5c4aff : 0xffd0fa93; return { w: 11, h: 7, ox: -5, oy: -3, px, glow: gl.map((v) => (v ? 0xffffffff : 0)) }; } })) }; }
   // Hiding places near a runner in need wear a green edge; one where they were found stays red until it may be used again.
   // With somebody in tow, everything that would take them lights up.
   rims(sim, p, opts) {
@@ -253,7 +256,7 @@ export class HeistRenderer {
   }
   stance(a, me, w, sim) {
     const p = a.pose || 'idle', look = p === 'walk' || p === 'run' ? a.facing : a.facing + (a.glance || 0), beast = a.kind === 'hound' || a.kind === 'drone';
-    if (me) { if (p === 'interact' && a.holdKind === 'vent') return ['dive', look]; const b = p === 'carry' && list(sim.actors)[a.carrying]; return b ? ['haul', atan2(b.y - a.y, b.x - a.x)] : [p === 'shoot' && a.blowT <= 8 ? 'aim' : p === 'dash' && a.dash > 0 ? 'roll' : p, look]; }
+    if (me) { if (p !== 'stunned') w.flung = 0; else if (w.flung ||= a.stagger > 18) return ['fall', look + PI]; if (p === 'interact' && a.holdKind === 'vent') return ['dive', look]; const b = p === 'carry' && list(sim.actors)[a.carrying]; return b ? ['haul', atan2(b.y - a.y, b.x - a.x)] : [p === 'shoot' && a.blowT <= 8 ? 'aim' : p === 'dash' && a.dash > 0 ? 'roll' : p, look]; }
     if (a.seat) return ['sit', a.facing]; if (w.lies && (a.down || p === 'down')) return [!beast && this.time - w.lies.t < 0.42 ? 'fall' : 'down', w.lies.at]; if (w.lies && p === 'rise') return [p, w.lies.at]; if (p === 'windup' && !beast && a.attack === 'swing' && (a.vx || 0) ** 2 + (a.vy || 0) ** 2 > 900) return ['stalk', look]; if (p === 'sit' && a.mode === (beast ? 'sleep' : 'cower')) return beast ? ['nap', (9 + a.id % 4) * PI / 8] : ['cower', a.facing]; if (w.seat?.on && RESTING.has(p)) return ['sit', a.facing]; if (p === 'type' && !w.seat?.on) return ['work', look]; return [this.blows.pose(a), look];
   }
   // The scarf goes with the neck of whoever wears it, `z` up from the floor; and by its colour it shows how hunted they are.

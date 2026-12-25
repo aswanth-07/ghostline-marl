@@ -20,8 +20,9 @@ const idle = (a) => (a.kind === 'guard' || a.kind === 'captain') && !a.down && !
 
 export function report(sim, r) {
   const by = r.by >= 0 ? sim.actors[r.by] : null; if (by && (by.mute || jammed(sim, by.x, by.y))) return false;
-  const last = sim.lastReport; if (last && sim.tick - last.tick < 150 && last.kind === r.kind && hypot(last.x - r.x, last.y - r.y) < 160) return true;
-  if (last && r.kind === 'seen' && last.kind === 'seen' && sim.tick - last.tick < 480 && hypot(last.x - r.x, last.y - r.y) < 280) { last.x = r.x; last.y = r.y; sim.alarm.quiet = 0; belief(sim, r.x, r.y); return true; } // everyone knows already
+  const hide = r.hide ?? (by ? by.hideId : -1), fresh = hide >= 0 && !sim.actors.some((a) => a !== by && a.hideId === hide && !a.down); if (hide >= 0) sim.tip(hide, by, 900);
+  const last = sim.lastReport; if (!fresh && last && sim.tick - last.tick < 150 && last.kind === r.kind && hypot(last.x - r.x, last.y - r.y) < 160) return true;
+  if (!fresh && last && r.kind === 'seen' && last.kind === 'seen' && sim.tick - last.tick < 480 && hypot(last.x - r.x, last.y - r.y) < 280) { last.x = r.x; last.y = r.y; sim.alarm.quiet = 0; belief(sim, r.x, r.y); return true; } // everyone knows already
   const T = sim.T, room = roomOf(sim, r.x, r.y); sim.lastReport = { ...r, room, tick: sim.tick }; sim.radioAt = sim.tick; sim.stats.reports++;
   if (by) { const key = r.kind === 'odd' ? 'call_odd' : r.kind === 'running' ? 'call_run' : r.kind === 'down' ? 'call_down' : r.kind === 'vault' || r.kind === 'theft' ? 'call_vault' : 'call_seen'; if (r.kind !== 'theft') sim.say(by, key, { room: sim.roomName(room), name: r.who || by.name }, true); else sim.say(by, 'hm_gone', null, true); }
   sim.emit('radio', by ? by.x : r.x, by ? by.y : r.y, r.by, 0.5);

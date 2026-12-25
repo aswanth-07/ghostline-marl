@@ -97,7 +97,7 @@ function sidestep(sim, a, ux, uy) {
 // Nobody walks through anybody. People on their rounds give way; people on the
 // hunt keep an arm's length by running a little to the side, and one who has lost
 // their feet takes whoever is in the way with them.
-const HUNTING = { pursue: 1, strike: 1, chase: 1, reel: 1, respond: 1, sidestep: 1, arm: 1 };
+const HUNTING = { pursue: 1, strike: 1, chase: 1, reel: 1, respond: 1, sidestep: 1, arm: 1, haul: 1 };
 export function mingle(sim) {
   const n = sim.actors.length;
   for (let i = 0; i < n; i++) { const a = sim.actors[i]; if (a.gone || a.down) continue; const ha = HUNTING[a.mode] === 1;

@@ -136,7 +136,7 @@ export function stepLights(sim) {
 export function makeCameras(sim, share) {
   const all = sim.level.cameras, want = Math.min(all.length, Math.floor(sim.T.cameras * sim.scale * share + sim.rand() * (share > 0 ? 1 : 0)));
   const pick = all.map((c) => ({ c, k: sim.rand() + (sim.valueNear(c.x, c.y) ? 0.35 : 0) })).sort((a, b) => b.k - a.k || a.c.id - b.c.id).slice(0, want).map((q) => q.c).sort((a, b) => a.id - b.id);
-  sim.cameras = pick.map((c, i) => ({ ...c, id: i, mount: c.id, look: c.facing, cone: 0.42, t: sim.rand() * 20, hold: 0, awareness: 0, sees: false, lock: false, off: 0, call: 0, sayAt: 0 }));
+  sim.cameras = pick.map((c, i) => ({ ...c, id: i, mount: c.id, look: c.facing, cone: 0.42, t: sim.rand() * 20, hold: 0, awareness: 0, sees: false, lock: false, off: 0, call: 0, sayAt: 0, hide: -1 }));
 }
 export function stepCameras(sim) {
   const p = sim.player, T = sim.T;
@@ -160,8 +160,8 @@ export function stepCameras(sim) {
     if (!sees && c.awareness > 0) c.hold = 20;
     if (c.awareness >= 1 && !c.lock) { c.lock = true; c.call = sim.tick + secs(T.cameraCall); sim.emit('camera_lock', c.x, c.y, i, 0.8); sim.stats.cameraLocks++; }
     if (c.awareness < 0.4) c.lock = false;
-    if (sees && c.lock) { c.seenX = p.x; c.seenY = p.y; }
-    if (c.call && sim.tick >= c.call) { c.call = 0; sim.report({ kind: 'camera', x: c.seenX, y: c.seenY, vx: 0, vy: 0, sure: 0.85, by: -1 }); }
+    if (sees && c.lock) { c.seenX = p.x; c.seenY = p.y; c.hide = p.hide; }
+    if (c.call && sim.tick >= c.call) { c.call = 0; sim.report({ kind: 'camera', x: c.seenX, y: c.seenY, vx: 0, vy: 0, sure: 0.85, by: -1, hide: c.hide }); }
   }
 }
 

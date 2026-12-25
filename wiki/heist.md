@@ -77,6 +77,9 @@ A few things worth knowing:
 - Every attack shows on the floor before it lands: a wedge for a swing, a lane for a lunge or a leaping dog, a line for a stun dart. It fills until the blow falls. Dash out of it, or straight through it: nothing can hit you for the first fifth of a second.
 - Red marks cost a heart. Blue marks are darts, which only slow your legs.
 - Guards run a little faster than you walk, so walking away does not work. Doors, corners, lockers, ducts and the pulse do.
+- A locker hides you only while nobody knows. A guard who saw you climb in comes over, takes the handle and pulls you out, for a heart. Press in the moment the door gives and you push past, for two dashes of energy; press too soon and they hold it shut.
+- Hit a shut locker (Strike, with nobody in reach) and it slams: a guard who has lost you goes to look in it. Coins and ringing phones draw alarmed guards too. The same guard believes each trick less every time.
+- Somebody asleep has a baton or a stun gun you can take. They wake up without it.
 - Hearts come back while nobody sees or hunts you, fastest inside a locker.
 - Near people, a hiding place you can use wears a green edge. One where you were found wears a red edge and stays no use for 16 to 52 seconds, longer at a higher difficulty. Whoever found you looks in more of them for the rest of the night.
 - An alarm calms down after 10 to 15 quiet seconds, until the vault is open.

@@ -43,9 +43,13 @@ function mark(sim, p, at, reach, arc) {
 export function strike(sim, p, mx, my, push, input) {
   const ax = +input.aimX || 0, ay = +input.aimY || 0, aimed = ax !== 0 || ay !== 0; let at = aimed ? atan2(ay - p.y, ax - p.x) : push > 0.2 ? atan2(my, mx) : p.facing, kind = kindOf(p);
   if (kind === 'stun' && mark(sim, p, at, 36, 1.3)) kind = 'shove'; // no room to raise it
-  const B = ARMS[kind], a = mark(sim, p, at, kind === 'stun' ? B.reach : B.reach + 22, aimed ? 0.5 : 1.3);
+  let B = ARMS[kind]; const a = mark(sim, p, at, kind === 'stun' ? B.reach : B.reach + 22, aimed ? 0.5 : 1.3);
+  const box = a ? null : sim.hides.find((h) => h.blown <= sim.tick && h.actor < 0 && hypot(h.sx - p.x, h.sy - p.y) < 36);
+  if (box) { // nobody to hit, and a locker to hand: slam it, and be somewhere else when they come to look
+    kind = 'shove'; at = atan2(box.y - p.y, box.x - p.x); sim.stats.slams++; sim.emit('door_close', box.x, box.y, box.id, 1, 'locker'); p.noise = 1; sim.noise(box.sx, box.sy, NOISE.slam, 'slam');
+  }
   if (a) { const t = kind === 'stun' ? hypot(a.x - p.x, a.y - p.y) / SHOT * 0.85 + 0.13 : 0.07; at = atan2(a.y + a.vy * t - p.y, a.x + a.vx * t - p.x); }
-  p.blow = kind; p.blowT = 0; p.blowA = at; p.struck = false; p.wantStrike = 0; p.dash = 0; p.recover = 0; p.sneaking = false; p.energy -= B.cost; p.prompt = null; sim.stats.strikes++;
+  p.blow = kind; p.blowT = 0; p.blowA = at; p.struck = false; p.wantStrike = 0; p.dash = 0; p.recover = 0; p.sneaking = false; B = ARMS[kind]; p.energy -= B.cost; p.prompt = null; sim.stats.strikes++;
   sim.emit(kind === 'stun' ? 'raise' : 'swing', p.x, p.y, -1, kind === 'stun' ? 0.3 : 0.25, kind);
 }
 // One tick of it: where the body wants to go. True while the hands are busy.
@@ -159,6 +163,12 @@ export const wants = (a, t) => (a.kind === 'guard' || a.kind === 'sentry' || a.k
 export function arm(sim, p, t) {
   if (p.weapon && p.weapon !== t.kind) lay(sim, p.weapon, p.ammo, p.x, p.y, cos(p.facing + 2.6) * 24, sin(p.facing + 2.6) * 24);
   p.ammo = p.weapon === t.kind ? Math.min(t.kind === 'baton' ? HITS : DARTS, p.ammo + t.ammo) : t.ammo; p.weapon = t.kind; sim.emit('arm', t.x, t.y, -1, 0.2, t.kind === 'stun' ? `Stun gun, ${p.ammo} left` : 'A baton. Good for a few blows'); drop(sim, t.id);
+}
+// Somebody sound asleep has no use for theirs. One thing off the belt, and the belt is empty when they wake.
+export const kit = (a) => (a.down && !a.gone && !a.seat && a.hide < 0 && (a.kind === 'guard' || a.kind === 'sentry' || a.kind === 'captain') ? (a.armed ? 'stun' : a.bare ? null : 'baton') : null);
+export function disarm(sim, p, a) {
+  const kind = kit(a); if (!kind) return; const ammo = kind === 'stun' ? Math.max(1, Math.min(DARTS, Math.floor(sim.T.charge + sim.rand()))) : HITS;
+  a.armed = false; a.bare = a.floored = true; sim.stats.disarms++; arm(sim, p, { id: -1, kind, ammo, x: a.x, y: a.y });
 }
 // Their own weapon on the floor, close enough to go for?
 export function gear(sim, a) { let best = null, bd = 95; for (const t of sim.things) if (WEAPON[t.kind] && t.state === 'down' && wants(a, t)) { const d = hypot(t.x - a.x, t.y - a.y); if (d < bd && sim.world.clear(a.x, a.y, t.x, t.y, sim.shut)) { bd = d; best = t; } } return best; }
