@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import json
 import shutil
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-pytest.importorskip("torch")  # the two sides learn with it; without it there is nothing here to test
+torch = pytest.importorskip("torch")  # the two sides learn with it; without it there is nothing here to test
 
 from ghostline.heist.team import bridge
-from ghostline.heist.team.nets import GuardNet, Judge, Math, choice_gradient
+from ghostline.heist.team.guards import DOING, FREE, Guards, Lesson, Minds
+from ghostline.heist.team.crew import Crew
+from ghostline.heist.team.nets import Adam, Judge, Math
 from ghostline.heist.team.nights import Nights, Plan
-from ghostline.heist.team.trainer import Config, grown, run
+from ghostline.heist.team.trainer import CASTS, WORTH, Config, Trainer, grown, run
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="Node plays the game")
 M = Math("numpy", 1)
@@ -39,25 +42,89 @@ def _double(net):
     return net
 
 
-def _loss(lp, old, home, chosen, gain, can, w):
-    p, ok = np.exp(lp) * can, lp * can
-    ratio = np.exp(((lp - old) * chosen).sum(-1))
-    return float((-gain * ratio).sum() + w[0] * (p * (ok - old * can)).sum() + w[1] * (p * (ok - home * can)).sum() + w[2] * (p * ok).sum())
+def _guards(seed=0, loud=True):
+    """A small team's network whose memory has something to say."""
+
+    math = Math("cpu")
+    torch.set_grad_enabled(True)
+    net = Guards(math, 7, 5, 12, 10, seed=seed)
+    if loud:
+        with torch.no_grad():
+            net.tell_w.normal_(0, 0.3, generator=torch.Generator().manual_seed(seed))
+            net.score_w.mul_(20)
+    return net
 
 
-def test_guard_gradient():
-    rng = np.random.default_rng(0)
-    net = _double(GuardNet(M, 7, 5, 12, 10, seed=1))
-    ctx, rows, can = rng.standard_normal((6, 7)), rng.standard_normal((6, 9, 5)), (rng.random((6, 9)) < 0.7).astype(float)
-    can[:, 0] = 1
-    net.params[10] += rng.standard_normal(net.params[10].shape)
-    old, home = (M.log_softmax(rng.standard_normal((6, 9)), can) for _ in range(2))
-    picked = np.array([rng.choice(np.flatnonzero(c)) for c in can])
-    chosen, gain, w = np.eye(9)[picked], rng.standard_normal(6), (0.1, 0.05, 0.02)
-    lp, kept = net.forward(ctx, rows, can)
-    push = -gain * np.exp(((lp - old) * chosen).sum(-1))
-    grad, _, _ = choice_gradient(M, lp, old, home, chosen, push, can, *w)
-    assert _slope(lambda: _loss(net.forward(ctx, rows, can)[0], old, home, chosen, gain, can, w), net.params, net.backward(kept, grad), rng) < 1e-5
+def _questions(rng, n, choices=9):
+    ctx, rows = rng.standard_normal((n, 7)).astype(np.float32), rng.standard_normal((n, choices, 5)).astype(np.float32)
+    can = rng.choice(3, (n, choices), p=(0.3, 0.6, 0.1)).astype(np.uint8)
+    can[:, 0] = FREE
+    return ctx, rows, can
+
+
+def _night(net, rng, asks=40, nights=3, seats=4, minds=None, play=None):
+    """Questions to a few guards of a few nights in any order, as the trainer writes them down."""
+
+    minds, out = minds or Minds(nights, 7, 5), []
+    minds.room(seats)
+    for _ in range(asks):
+        who = rng.permutation(nights)[: rng.integers(1, nights + 1)]
+        seat, (ctx, rows, can) = rng.integers(seats, size=len(who)), _questions(rng, len(who))
+        picked, lp, at = minds.step(net, who, seat, ctx, rows, can, rng.gumbel(size=can.shape), True)
+        out += [{"at": at[k], "rows": rows[k], "can": can[k], "picked": picked[k], "lp": lp[k], "truth": np.zeros(2), "gain": 0.0} for k in range(len(who))]
+    return minds, out
+
+
+def test_what_a_guard_is_doing_already_is_no_choice_of_its_own():
+    """Its odds go to carrying on, so weights from before play as they did: there, taking it changed nothing."""
+
+    net, rng = _guards(1), np.random.default_rng(0)
+    ctx, rows, can = (torch.from_numpy(x) for x in _questions(rng, 50))
+    h = torch.zeros(50, net.MEMORY)
+    apart, joined = net.answer(ctx, rows, (can > 0).to(torch.uint8), h).exp(), net.answer(ctx, rows, can, h).exp()
+    doing = can == DOING
+    assert doing.any() and torch.allclose(joined[:, 0], apart[:, 0] + (apart * doing).sum(1), atol=1e-5)
+    assert (joined[doing] == 0).all() and torch.allclose((joined * (can == FREE))[:, 1:], (apart * ~doing)[:, 1:], atol=1e-5)
+
+
+def test_weights_from_before_guards_remembered_play_as_they_did():
+    old, new, rng = _guards(1, loud=False), _guards(2), np.random.default_rng(0)
+    new.set(old.get()[: Guards.OLD])
+    ctx, rows, can = (torch.from_numpy(x) for x in _questions(rng, 20))
+    assert torch.equal(new.answer(ctx, rows, can, torch.randn(20, new.MEMORY)), old.answer(ctx, rows, can, torch.zeros(20, new.MEMORY)))
+
+
+def test_learning_goes_over_a_guards_night_as_it_was_played():
+    """The same memory and the same odds as at the table, also after a guard's night was put away and taken out again."""
+
+    net, rng = _guards(3), np.random.default_rng(1)
+    minds, first = _night(net, rng)
+    kept = Minds(3, 7, 5)
+    kept.load(minds.keep())
+    assert np.array_equal(kept.h, minds.h) and np.array_equal(kept.last, minds.last)
+    before = kept.h.copy()
+    kept.reread(net)
+    assert np.abs(kept.h - before).max() < 1e-5
+    minds.clear(np.array([1]))
+    assert not minds.h[1].any() and minds.h[0].any() and not minds.stories[1]
+    _, then = _night(net, rng, minds=minds)
+    lesson = Lesson(first + then)
+    part = lesson.part(np.arange(lesson.n))
+    lp, _ = lesson.read(net, part)
+    assert len(part["asks"]) == len(first + then) and sorted(part["asks"].tolist()) == list(range(len(first + then)))
+    assert float((lp - part["lp"]).abs().max().detach()) < 1e-3
+    wiped = net.answer(part["x"][part["who"], part["place"]][:, :7], part["rows"], part["can"], torch.zeros(len(part["who"]), net.MEMORY))
+    assert float((wiped - part["lp"]).abs().max().detach()) > 0.1  # and the memory matters to them
+
+
+def test_every_weight_of_the_guards_learns():
+    net, rng = _guards(3), np.random.default_rng(1)
+    _, asks = _night(net, rng)
+    lesson = Lesson(asks)
+    lp, h = lesson.read(net, lesson.part(np.arange(lesson.n)))
+    (-lp.gather(1, torch.from_numpy(lesson.picked[lesson.order])[:, None]).sum() + (net.guess(h) - 1).square().sum()).backward()
+    for name, p in net.named_parameters():
+        assert p.grad is not None and float(p.grad.abs().max()) > 0, name
 
 
 def test_judge_gradient():
@@ -69,6 +136,72 @@ def test_judge_gradient():
     loss = lambda o: float(-(want * o[:, :3]).sum() + 0.5 * ((o[:, 3:] - extra) ** 2).sum())  # noqa: E731
     grad = np.concatenate([np.exp(out[:, :3]) - want, out[:, 3:] - extra], 1)
     assert _slope(lambda: loss(judge.forward(x)[0]), judge.params, judge.backward(kept, grad), rng) < 1e-5
+
+
+def _trainer(net, **more):
+    """A trainer without a game, to look at one part of it."""
+
+    t = Trainer.__new__(Trainer)
+    t.c, t.crew, t.math, t.rng, t.update = Config(warm=0, **more), Crew(), M, np.random.default_rng(5), 0
+    t.live, t.anchor, t.adam = {"guards": net}, {"guards": net}, {"guards": Adam(net)}
+    return t
+
+
+def test_a_guard_learns_what_only_a_memory_can_tell():
+    """A sign at the first question of a night says which of two choices will be right at the fifth."""
+
+    math = Math("cpu")
+    torch.set_grad_enabled(True)
+    net, rng, n = Guards(math, 7, 5, 32, 24, seed=1), np.random.default_rng(2), 64
+    t = _trainer(net, batch_guards=512, anchor=0.0, guess=0.0)
+    rows = np.zeros((n, 3, 5), np.float32)
+    rows[:, 1, 0] = rows[:, 2, 1] = 1
+
+    def night(wipe):
+        minds, sign = Minds(n, 7, 5), rng.integers(2, size=n)
+        minds.room(1)
+        for k in range(5):
+            ctx, can = np.zeros((n, 7), np.float32), np.full((n, 3), FREE, np.uint8)
+            can[:, 1:] = FREE if k == 4 else 0
+            if k == 0:
+                ctx[:, 0], ctx[:, 1] = sign, 1 - sign
+            if wipe:
+                minds.h[:] = 0
+            picked, lp, at = minds.step(net, np.arange(n), np.zeros(n, np.int64), ctx, rows, can, rng.gumbel(size=can.shape), True)
+        return picked == 1 + sign, [{"at": at[i], "rows": rows[i], "can": can[i], "picked": picked[i], "lp": lp[i], "truth": np.zeros(2), "gain": 1.0 if picked[i] == 1 + sign[i] else -1.0} for i in range(n)]
+
+    for _ in range(25):
+        t._learn_guards(Lesson(night(False)[1]), 3e-3)
+    assert night(False)[0].mean() > 0.9 and night(True)[0].mean() < 0.75
+
+
+def test_what_a_moment_was_worth_when_the_night_ends():
+    """Against the sum written out: an ending is worth what it is worth, and nothing leaks in from the next night."""
+
+    rng, size, n, steps = np.random.default_rng(4), 6, 3, 9
+    t = Trainer.__new__(Trainer)
+    t.c, t.math, t.judge = Config(), M, Judge(M, size + len(CASTS), (8,), seed=2)
+    t.style = rng.normal(size=(4, 2)).astype(np.float32) * 0.1
+    end = np.full((steps, n), -1, np.int8)
+    end[4, 0], end[8, 1], end[2, 2], end[6, 2] = 0, 1, 2, 1
+    roll = SimpleNamespace(whole=rng.normal(size=(steps + 1, n, size)).astype(np.float32), cast=np.zeros((steps + 1, n, len(CASTS)), np.float32), signals=rng.normal(size=(steps, n, 4)).astype(np.float32), end=end, on=np.ones((steps + 1, n), bool))
+    out = t._judge([roll])
+    seen = t.judge.forward(np.concatenate([roll.whole, roll.cast], 2).reshape(-1, size + len(CASTS)))[0].reshape(steps + 1, n, -1)
+    chance, style, reward = np.exp(seen[..., :3]), seen[..., 3:], roll.signals @ t.style
+    for k in range(steps):
+        for i in range(n):
+            last = next((x for x in range(k, steps) if end[x, i] >= 0), None)
+            stop = steps - 1 if last is None else last
+            for s, (side, look) in enumerate((("runner", 0.97), ("guards", 0.99))):
+                value = lambda x: chance[x, i] @ WORTH[side] + style[x, i, s]  # noqa: B023, E731
+                total = 0.0
+                for x in range(k, stop + 1):
+                    over = x == last
+                    then = WORTH[side][end[x, i]] if over else chance[x + 1, i] @ WORTH[side] + 0.99 * style[x + 1, i, s]
+                    total += look ** (x - k) * (reward[x, i, s] + then - value(x))
+                assert abs(total - out[side][k, i]) < 1e-4
+            if k == last:
+                assert out["target"][k, i].tolist() == np.eye(3)[end[k, i]].tolist() and np.allclose(out["style"][k, i], reward[k, i], atol=1e-6)
 
 
 def test_weights_follow_their_columns():
@@ -86,6 +219,13 @@ def test_choosing_prefers_what_still_teaches():
         nights.met("live", "search", "caught")
     met = [nights._outsider("guards") for _ in range(400)]
     assert met.count("search") > 3 * met.count("script")
+
+
+def test_some_nights_have_nobody_in_the_building():
+    dealt = Nights(Plan(difficulty=(0.5, 3.5), quiet=0.2), 1, np.random.default_rng(1)).deal(0, 2000)
+    quiet = [n["setup"] for n in dealt if n["setup"]["rung"] == 3]
+    assert 0.1 < len(quiet) / len(dealt) < 0.3 and min(q["building"]["difficulty"] for q in quiet) == 1
+    assert all(n["setup"]["rung"] == 3 + n["setup"]["building"]["difficulty"] for n in dealt if n["setup"]["rung"] != 3)
 
 
 @needs_node
@@ -109,7 +249,7 @@ def test_a_night_is_the_same_whoever_steps_beside_it():
 
 
 def _config(path, pick, **more):
-    return Config(out=str(path), pick=pick, envs=4, workers=2, horizon=64, warm=1, turn=2, keep_every=2, decisions=10**9, batch=64, batch_runner=3, passes=1, fresh=0.5, replay=500, outside=0.5, fast=False, try_roll=0.5, **more)
+    return Config(out=str(path), pick=pick, envs=4, workers=2, horizon=64, warm=1, turn=2, keep_every=2, decisions=10**9, batch=64, batch_runner=3, passes=1, fresh=0.5, replay=500, outside=0.5, fast=False, try_roll=0.5, quiet=0.2, **more)
 
 
 def _saved(path):
@@ -178,24 +318,29 @@ def test_an_exported_network_answers_in_javascript_as_it_does_here(tmp_path):
     table.close()
     s, rng = table.schema, np.random.default_rng(3)
     net = table.nets.fresh("guards", seed=4)
-    net.params[10] *= 20
+    with torch.no_grad():
+        net.score_w.mul_(20)
+        net.tell_w.normal_(0, 0.1, generator=torch.Generator().manual_seed(1))
     export(net.get(), s, tmp_path / "team.json")
     n = 40
-    ctx, rows = rng.normal(size=(n, s["ctx"])).astype("<f4"), rng.normal(size=(n, s["rows"], s["row"])).astype("<f4")
-    can = (rng.random((n, s["rows"])) < 0.6).astype(np.uint8)
-    can[:, 0] = 1
+    ctx, rows = rng.normal(size=(n, s["ctx"])).astype("<f4") / 2, rng.normal(size=(n, s["rows"], s["row"])).astype("<f4") / 2
+    can = rng.choice(3, (n, s["rows"]), p=(0.4, 0.5, 0.1)).astype(np.uint8)
+    can[:, 0] = FREE
     (tmp_path / "x.bin").write_bytes(ctx.tobytes() + rows.tobytes() + can.tobytes())
     script = f"""
 import {{ readFileSync }} from 'node:fs'; import {{ TeamNet }} from '{(find_worker().parent / "team" / "net.js").as_uri()}';
 const net = new TeamNet(JSON.parse(readFileSync('{tmp_path.as_posix()}/team.json'))), n = {n}, C = {s["ctx"]}, R = {s["row"]}, K = {s["rows"]};
 const raw = new Uint8Array(readFileSync('{tmp_path.as_posix()}/x.bin')).slice().buffer, ctx = new Float32Array(raw, 0, n * C), rows = new Float32Array(raw, 4 * n * C, n * K * R), can = new Uint8Array(raw, 4 * n * (C + K * R));
-const out = []; for (let i = 0; i < n; i++) out.push([...net.score(ctx, rows, can, i)].map((v) => (v === -Infinity ? null : v))); console.log(JSON.stringify(out));
+const out = [], team = {{ know: {{ byId: [{{}}, {{}}] }} }}; // two guards take turns
+for (let i = 0; i < n; i++) {{ const row = net.choose(ctx.subarray(i * C, (i + 1) * C), rows.subarray(i * K * R, (i + 1) * K * R), can.subarray(i * K, (i + 1) * K), team, i % 2), all = net.odds.reduce((a, b) => a + b, 0); out.push([row, [...net.odds].map((p) => p / all), [...team.know.byId[i % 2].mind.h]]); }} console.log(JSON.stringify(out));
 """
     (tmp_path / "run.mjs").write_text(script)
     out = json.loads(__import__("subprocess").run([find_node(), str(tmp_path / "run.mjs")], capture_output=True, text=True, check=True).stdout)
-    theirs = np.array([[-1e9 if v is None else v for v in row] for row in out])
-    theirs -= np.where(can, theirs, -np.inf).max(1, keepdims=True)
-    lp, _ = net.forward(ctx, rows, can.astype(np.float32))
-    mine = lp - np.where(can, lp, -np.inf).max(1, keepdims=True)
-    assert np.abs((mine - theirs)[can.astype(bool)]).max() < 0.25
-    assert (mine.argmax(1) == np.where(can, theirs, -np.inf).argmax(1)).mean() > 0.9
+    minds, same = Minds(2, s["ctx"], s["row"]), 0
+    minds.room(1)
+    for i, (row, odds, h) in enumerate(out):
+        picked, lp, _ = minds.step(net, np.array([i % 2]), np.array([0]), ctx[i : i + 1], rows[i : i + 1], can[i : i + 1], 0.0, False)
+        assert np.abs(np.exp(lp[0]) - odds).max() < 0.05 and np.abs(minds.h[i % 2, 0] - h).max() < 0.05
+        same += picked[0] == row
+        minds.last[i % 2, 0] = rows[i, row]  # go on from the same answer
+    assert same > 0.9 * n

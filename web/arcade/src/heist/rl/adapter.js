@@ -1,6 +1,7 @@
 // The one place that knows how the sim spells its live state. Everything else
 // in heist/rl reads the game through these few functions, so a renamed field in
 // heist/sim is a one-line change here and nowhere else.
+import { ACTOR_RADIUS } from '../contract.js';
 import { canRoll } from '../sim/runner.js';
 import { ARMS, canStrike } from '../sim/arms.js';
 import { veiled } from '../sim/building.js';
@@ -47,6 +48,17 @@ export const patches = (sim) => sim.player.tools.patch ?? 0;
 export const timeLeft = (sim) => sim.goal.left;
 export const holdProgress = (sim) => sim.player.hold || 0;
 export const buttonHeld = (sim) => sim.player.usedUse; // quick things need the button let go first
+export const isQuick = (sim) => { const q = sim.player.prompt; return !!q && !(q.need > 0); };
+export const reeling = (sim) => sim.player.stagger > 0;
+// Would a step that way move me at all? Furniture and walls I am up against can
+// hold me in a corner. A door may give way, and near the end of a wall the legs
+// find the way round it by themselves (sim/runner.js, shift).
+const ROUND = [7, -7, 13, -13, 19, -19];
+export function wayGoes(sim, ux, uy) {
+  const p = sim.player, w = sim.world, meets = (x, y, r) => w.resolve(x, y, r, sim.shut, sim.pane); if (p.duct || p.hide >= 0 || p.dash > 0 || !meets(p.x + ux * 2.5, p.y + uy * 2.5, ACTOR_RADIUS)) return true;
+  if (w.touchDoor >= 0 || Math.abs(w.px - p.x) + Math.abs(w.py - p.y) > 0.25) return true;
+  return ROUND.some((o) => !meets(p.x - uy * o, p.y + ux * o, ACTOR_RADIUS - 1) && !meets(p.x - uy * o + ux * 9, p.y + ux * o + uy * 9, ACTOR_RADIUS - 1));
+}
 export const promptOf = (sim) => { const q = sim.player.prompt; return !q ? -1 : q.kind === 'loot' && q.id >= 1000 ? PROMPTS.length - 1 : (PROMPT_OF[q.kind] ?? -1); }; // 1000 and up is a hand in someone's pocket
 // Seconds of holding still to go, at the pace of the hands right now. The vault keeps
 // what is already done, and sneaking hands take longer there and make far less noise.

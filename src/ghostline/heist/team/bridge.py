@@ -34,7 +34,7 @@ class Worker(base._Worker):
         self.mask, self.status = np.zeros((n, s["mask"]), np.uint8), np.zeros(n, np.uint8)
         self.advice = np.full((n, 3), 255, np.uint8)  # what the tutor would press, where there is one
         self.heading = np.zeros((n, 4), np.float32)  # and where it would be going, from its own sketch
-        self.who = np.zeros(0, np.uint32)
+        self.who, self.seat, self.truth = np.zeros(0, np.uint32), np.zeros(0, np.uint32), np.zeros((0, 2), np.float32)  # which night, which of its guards, and where the runner is in their picture (for an exercise only)
         self.ctx, self.rows, self.can = np.zeros((0, s["ctx"]), np.float32), np.zeros((0, s["rows"], s["row"]), np.float32), np.zeros((0, s["rows"]), np.uint8)
         self.ends: list[dict[str, Any]] = []
 
@@ -57,7 +57,7 @@ class Worker(base._Worker):
             at += out.nbytes
             return out
 
-        self.who = take(np.uint32, k)
+        self.who, self.seat, self.truth = take(np.uint32, k), take(np.uint32, k), take(np.float32, k, 2)
         self.ctx, self.rows, self.can = take(np.float32, k, s["ctx"]), take(np.float32, k, s["rows"], s["row"]), take(np.uint8, k, s["rows"])
         self.ends = json.loads(tail[at:]) if at < len(tail) else []
 

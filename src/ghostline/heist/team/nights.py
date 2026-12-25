@@ -32,6 +32,7 @@ class Plan:
     outside: float = 0.24  # share of nights against somebody who does not learn, split evenly between the sides
     learn: tuple[str, ...] = ("runner", "guards")
     difficulty: tuple[float, float] = (2.0, 6.0)
+    quiet: float = 0.0  # share of buildings with nobody in them: the long nights in which a runner has only its memory to go by
     fresh: float = 0.3  # share of nights in a building nobody has seen yet
     recent: int = 32  # buildings each worker keeps going back to
     choose: bool = False
@@ -99,6 +100,8 @@ class Nights:
         if len(known) < 4 or self.rng.random() < plan.fresh:
             low, high = plan.difficulty
             place = {"seed": seed, "difficulty": round(float(self.rng.uniform(low, high)), 3), "n": 0.0, "won": 0.0}
+            if plan.quiet and self.rng.random() < plan.quiet:
+                place |= {"quiet": True, "difficulty": max(1.0, place["difficulty"])}
             if len(known) >= plan.recent:
                 keys = list(known)
                 # out goes the oldest, or the one with least left to teach
@@ -123,7 +126,8 @@ class Nights:
             seed = self.plan.first_seed + self.count * self.ranks + self.rank
             self.count += 1
             place, (runner, team) = self._building(worker, seed), self._cast()
-            out.append({"id": seed, "runner": runner, "team": team, "setup": {"rung": 3 + place["difficulty"], "seed": seed, "building": {"seed": place["seed"], "difficulty": place["difficulty"]}}})
+            rung = 3 if place.get("quiet") else 3 + place["difficulty"]
+            out.append({"id": seed, "runner": runner, "team": team, "setup": {"rung": rung, "seed": seed, "building": {"seed": place["seed"], "difficulty": place["difficulty"]}}})
         return out
 
     @staticmethod

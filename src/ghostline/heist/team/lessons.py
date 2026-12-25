@@ -13,9 +13,11 @@ import subprocess
 from typing import Any
 
 import numpy as np
+import torch
 
 from .. import bridge as base
-from .nets import Adam, GuardNet, Math
+from .guards import DOING, FREE, Guards
+from .nets import Adam
 
 FIRST = 2_000_000  # nights of its own, away from training, checking and the final test
 
@@ -49,38 +51,37 @@ def collect(schema: dict[str, Any], nights: int, team: str = "rule", procs: int 
     return [*out, np.arange(len(out[3])) >= sum(cut)]
 
 
-def teach(net: GuardNet, lessons: list[np.ndarray], passes: int = 8, batch: int = 512, lr: float = 2e-3, doubt: float = 0.05, seed: int = 0, say: Any = print) -> dict[str, float]:
+def teach(net: Guards, lessons: list[np.ndarray], passes: int = 8, batch: int = 512, lr: float = 2e-3, doubt: float = 0.05, seed: int = 0, say: Any = print) -> dict[str, float]:
     """Copy the answers, with a little ``doubt`` spread over the other choices so that there is something left to try."""
 
-    math: Math = net.math
     ctx, rows, can, picked, aside = lessons
+    picked = np.where(can[np.arange(len(can)), picked] == DOING, 0, picked)  # to go on with it is to carry on
     learn, check = np.flatnonzero(~aside), np.flatnonzero(aside)
-    rng, adam = np.random.default_rng(seed), Adam(net)
+    rng, adam, dev = np.random.default_rng(seed), Adam(net), net.params[0].device
+    take = lambda x: torch.from_numpy(np.ascontiguousarray(x)).to(dev)  # noqa: E731
 
-    def read(at: np.ndarray) -> list[Any]:
-        ok = can[at].astype(np.float32)
-        want = doubt * ok / ok.sum(1, keepdims=True)
-        want[np.arange(len(at)), picked[at]] += 1 - doubt
-        return [math.take(x) for x in (ctx[at].astype(np.float32), rows[at].astype(np.float32), ok, want)]
+    def answers(at: np.ndarray) -> torch.Tensor:
+        """The questions stand alone here, so the memory is left out of it."""
+
+        c, r, ok = (take(x) for x in (ctx[at].astype(np.float32), rows[at].astype(np.float32), can[at]))
+        return net.answer(c, r, ok, c.new_zeros(len(at), net.MEMORY))
 
     def right() -> float:
-        def job(p: slice) -> np.ndarray:
-            c, r, ok, _ = read(check[p])
-            return math.give(net.forward(c, r, ok)[0]).argmax(1) == picked[check[p]]
-
-        return float(math.each(job, len(check)).mean())
+        with torch.no_grad():
+            return float(np.mean([m for at in np.array_split(check, max(1, len(check) // 2048)) for m in answers(at).argmax(1).cpu().numpy() == picked[at]]))
 
     steps, n = passes * (len(learn) // batch), 0
     for k in range(passes):
         order = rng.permutation(learn)
         for i in range(0, len(order) - batch + 1, batch):
-            c, r, ok, want = read(order[i : i + batch])
-
-            def job(p: slice) -> tuple[list[Any], np.ndarray]:
-                lp, kept = net.forward(c[p], r[p], ok[p])
-                return net.backward(kept, (math.exp(lp) * ok[p] - want[p]) / batch), np.zeros(1)
-
-            adam.step(math.spread(job, batch)[0], lr * (1 - 0.9 * n / steps))
+            at = order[i : i + batch]
+            free = (can[at] == FREE).astype(np.float32)
+            want = doubt * free / free.sum(1, keepdims=True)
+            want[np.arange(batch), picked[at]] += 1 - doubt
+            net.zero_grad()
+            (-(take(want) * answers(at)).sum() / batch).backward()
+            with torch.no_grad():
+                adam.step([w.grad if w.grad is not None else torch.zeros_like(w) for w in net.params], lr * (1 - 0.9 * n / steps))
             n += 1
         if say:
             say(f"after {k + 1} of {passes}: answers as the teacher does {100 * right():.1f}% of the time")

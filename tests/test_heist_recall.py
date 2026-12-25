@@ -63,6 +63,19 @@ def test_learning_goes_over_what_playing_did(nights):
     assert float((said - again).abs().max()) < 2e-5
 
 
+def test_every_weight_of_the_runner_learns(nights):
+    net = Runner(nights.schema, seed=1)
+    player = Player(net, N)
+    _walk(nights, player, 300, 0)
+    _, pressed = _walk(nights, player, 120, 1, record=True)
+    stretch = player.seats.tape.cut()
+    said, variety = net.stretch(stretch, pressed)
+    (said.sum() + variety.sum()).backward()
+    never = [f"eight.{part}.{i}." for i, (at, rows, cols, _) in enumerate(net.eight.fields) for part in ("turned", "plain") if not bool(stretch.obs[..., at : at + rows * cols : cols].any())]  # say, no dart flew by
+    idle = [name for name, p in net.named_parameters() if p.grad is None or not float(p.grad.abs().max()) > 0]
+    assert len(never) <= 4 and all(name.startswith(("recite", *never)) for name in idle), idle  # the recital is an exercise of its own
+
+
 def test_a_new_night_starts_from_nothing(nights):
     net = Runner(nights.schema, seed=2)
     used, new = Player(net, N), Player(net, N)

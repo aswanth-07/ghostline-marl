@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 
-from .nets import GuardNet
+from .guards import Guards
 
 
 def _text(x: np.ndarray) -> str:
@@ -28,9 +28,9 @@ def layers(weights: list[np.ndarray]) -> list[dict[str, Any]]:
 
 
 def export(weights: list[np.ndarray], schema: dict[str, Any], path: str | Path, **meta: Any) -> None:
-    """A team for ``rl/team/net.js``. A path ending in .js gets a module that exports BRAIN."""
+    """A team for ``rl/team/net.js``, without what only training needs. A path ending in .js gets a module that exports BRAIN."""
 
-    file = {"ghostline": "heist-team", "version": 1, "ctx": schema["ctx_names"], "row": schema["row_names"], "habit": GuardNet.HABIT, "layers": layers(weights), **meta}
+    file = {"ghostline": "heist-team", "version": 1, "ctx": schema["ctx_names"], "row": schema["row_names"], "habit": Guards.HABIT, "layers": layers(weights[: Guards.OLD + 6]), **meta}
     text = json.dumps(file)
     Path(path).write_text(f"export const BRAIN = {text};\n" if Path(path).suffix == ".js" else text)
 

@@ -5,6 +5,8 @@
 // trainer's plays it. One step is a tenth of a second. It takes the runners'
 // buttons and the answers of the guards who were asked, and says who is asked
 // next: at most one guard a night, so a team is a plain list of choices in time.
+// `seat` says which guard it is, so that each can have a memory of their own, and
+// `truth` where the runner is in their picture, which only an exercise may see.
 //
 // With `hold` above 1 a network's runner that has nothing to react to (nobody and
 // nothing new in sight, no sound, no wall in its way) keeps its buttons as they are
@@ -15,12 +17,13 @@
 // and where it would be going (`heading`, from its own sketch of what was in sight).
 import { HeistEnv } from '../env.js';
 import { OBS_SIZE } from '../observe.js';
-import { MASK_SIZE, mayPress } from './hands.js';
+import { ACTION_SIZES, MASK_SIZE, mayPress } from './hands.js';
 import { plan } from '../tasks.js';
 import { CTX, ROW, ROWS, TeamMind } from './mind.js';
 import { RUNNERS_BY_SENSE, TEAMS, runner } from './players.js';
 import { Life, SIGNALS } from './life.js';
 import { WHOLE, whole } from './whole.js';
+import { pictured } from './observe.js';
 import { SENSE_SIZE, Senses } from './sense.js';
 import { Looked } from './looked.js';
 
@@ -49,7 +52,7 @@ export class TeamBatch {
     this.n = envs; this.Sim = Sim; this.bank = bank; this.judge = judge; this.record = record; this.nights = [];
     this.slots = Array.from({ length: envs }, () => { const env = new HeistEnv({ Sim, bank, ...options }), senses = new Senses(); return { env, senses, both: new Both(env.eyes, senses), old: null, looked: new Looked(), life: new Life(), team: null, play: null, night: null, ask: -1, answers: [], pad: [0, 0, 0], took: 1 }; });
     this.obs = new Float32Array(envs * SENSE_SIZE); this.mask = new Uint8Array(envs * MASK_SIZE); this.whole = new Float32Array(envs * WHOLE); this.signals = new Float32Array(envs * SIGNAL); this.status = new Uint8Array(envs);
-    this.ctx = new Float32Array(envs * CTX); this.rows = new Float32Array(envs * ROWS * ROW); this.can = new Uint8Array(envs * ROWS); this.who = new Uint32Array(envs); this.asked = 0; this.ends = [];
+    this.ctx = new Float32Array(envs * CTX); this.rows = new Float32Array(envs * ROWS * ROW); this.can = new Uint8Array(envs * ROWS); this.who = new Uint32Array(envs); this.seat = new Uint32Array(envs); this.truth = new Float32Array(envs * 2); this.asked = 0; this.ends = [];
   }
   // Nights to play, in order; whoever finishes takes the next one.
   add(list) { this.nights.push(...list); }
@@ -72,8 +75,8 @@ export class TeamBatch {
     env.clock.limit = Math.max(1, env.limit); env.clock.left = Math.max(0, env.limit - (env.sim.time - env.startTime)); s.senses.write(this.obs, i * SENSE_SIZE, null, null, env.clock);
   }
   _show(i) {
-    const s = this.slots[i]; mayPress(s.env, s.senses, this.mask, i * MASK_SIZE); if (this.judge) whole(s.env, s.looked, this.whole, i * WHOLE, this.obs, i * SENSE_SIZE);
-    this.status[i] |= s.play ? 0 : RUNS; if (s.ask >= 0) { this.status[i] |= ASKED; const k = this.asked++; this.who[k] = i; s.team.observe(s.ask, this.ctx, this.rows, this.can, k); }
+    const s = this.slots[i]; mayPress(s.env, s.senses, this.mask, i * MASK_SIZE); if (s.tutor) this._possible(i); if (this.judge) whole(s.env, s.looked, this.whole, i * WHOLE, this.obs, i * SENSE_SIZE);
+    this.status[i] |= s.play ? 0 : RUNS; if (s.ask >= 0) { this.status[i] |= ASKED; const k = this.asked++; const { heads, byId } = s.team.know, p = s.env.sim.player; this.who[k] = i; this.seat[k] = heads.indexOf(byId[s.ask]); this.truth.set(pictured(byId[s.ask].stood, p.x, p.y), k * 2); s.team.observe(s.ask, this.ctx, this.rows, this.can, k); }
   }
   // pads: 3 bytes a night; answers: one byte a night, the row for the guard who was asked there.
   step(pads, answers) {
@@ -96,6 +99,8 @@ export class TeamBatch {
     this.status[i] |= (s.took - 1) * TOOK; if (!env.done) this._ask(i, a[0]);
   }
   _ask(i, did) { const { tutor } = this.slots[i]; if (tutor) { this.advice.set(tutor(did), i * 3); if (tutor.heading) this.heading.set(tutor.heading(), i * 4); } }
+  // A tutor teaches no press that does nothing: what is off the list right now becomes the first thing that is on it.
+  _possible(i) { for (let h = 0, at = i * MASK_SIZE; h < 3; at += ACTION_SIZES[h++]) { const said = this.advice[i * 3 + h]; if (said < 255 && !this.mask[at + said]) this.advice[i * 3 + h] = this.mask.subarray(at, at + ACTION_SIZES[h]).indexOf(1); } }
   _play(s, a) { const { env } = s; env.decide(a[0], a[1], a[2]); while (!env.tick()); env.settle(); }
   _end(i, s) {
     const { env, night } = s, e = env.summary(), end = { env: i, id: night.id, runner: night.runner, team: night.team, outcome: e.outcome, difficulty: e.difficulty, seed: e.seed, building: e.building, length: e.length, seconds: e.seconds, limit: e.limit, goals: e.goals, goals_total: e.goals_total, alarm: e.alarm, spotted: e.spotted, life: s.life.summary(), orders: this._orders(s) };

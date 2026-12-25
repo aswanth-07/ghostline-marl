@@ -11,7 +11,8 @@ in one thing each, so that a comparison says something:
 
 The runner is the one of ``recall.py``: it is told nothing about the building and
 learns over whole stretches of a night with the memory it had at the time. The
-guards know their own building and answer one question at a time (``nets.py``).
+guards know their own building, answer one question at a time and each remember
+their own night (``guards.py``).
 
 On a processor ``ranks`` processes each play and study their own nights and agree
 on every step (``crew.py``). Everything needed to go on is in the run's folder: a
@@ -37,7 +38,8 @@ from torch.nn import functional as F
 from . import bridge
 from .crew import Crew
 from .crew import run as together
-from .nets import Adam, GuardNet, Judge, Math, choice_gradient
+from .guards import Guards, Lesson, Minds
+from .nets import Adam, Judge, Math
 from .nights import Nights, Plan, Score, played_by_python
 from .recall import Player, Runner, Stretch
 from .school import Whole
@@ -62,7 +64,7 @@ class Config:
     fast: bool = True  # compile the runner's network (a minute at the start, several times faster after it)
     horizon: int = 128
     seed: int = 1
-    device: str = "numpy"  # what the guards and the judge learn on: numpy or cuda. The runner always needs PyTorch
+    device: str = "numpy"  # what the judge learns on: numpy or cuda. The two sides always need PyTorch
     runner_from: str | None = None  # a saved runner; without one it starts from nothing
     guards_from: str | None = None
     judge_from: str | None = None
@@ -70,6 +72,7 @@ class Config:
     learn: tuple[str, ...] = ("runner", "guards")
     difficulty: tuple[float, float] = (2.0, 6.0)
     outside: float = 0.24
+    quiet: float = 0.0  # share of buildings with nobody in them
     fresh: float = 0.3
     turn: int = 25  # updates before the sides swap, with pick = turns
     # learning
@@ -89,6 +92,7 @@ class Config:
     last_pull: float = 0.1
     anchor: float = 0.05  # how hard the guards are pulled towards where the run began, fading as 1 / n^0.3
     recite: float = 0.1  # the runner's exercise: say where the things it has seen are
+    guess: float = 0.1  # the guards' exercise: say where the runner is by now
     variety_runner: float = 0.005
     variety_guards: float = 0.01
     try_roll: float = 0.0  # in training only: how often the learning runner is made to roll in the last moment before a blow lands, fading to none by halfway
@@ -144,7 +148,7 @@ class Networks:
 
     def __init__(self, math: Math, schema: dict[str, Any], fast: bool = False):
         self.math, self.schema, self.fast = math, schema, fast
-        self.legs = math if math.torch else Math("cpu")  # the runner's
+        self.legs = math if math.torch else Math("cpu")  # what the two sides think with
         torch.set_grad_enabled(True)
         names = columns(schema["layout"])
         self.blows = np.array([k for k, name in enumerate(names) if name.startswith("blows/")])  # a blow it can see coming would land there
@@ -162,7 +166,7 @@ class Networks:
             net.math = self.legs
             return net.speed_up() if self.fast else net
         wide, deep = (like[0].shape[1], like[4].shape[1]) if like else (128, 96)
-        return GuardNet(self.math, s["ctx"], s["row"], wide, deep, seed)
+        return Guards(self.legs, s["ctx"], s["row"], wide, deep, seed)
 
     def read(self, side: str, path: str | Path) -> list[np.ndarray]:
         weights, meta = read_weights(path)
@@ -170,8 +174,11 @@ class Networks:
             if meta.get("columns") != self.names["runner"]:
                 raise ValueError(f"the runner in {path} has other senses than the game now gives")
             return weights
-        weights = grown(weights, meta.get("ctx"), self.names["ctx"])
-        return [*weights[:4], *grown(weights[4:], meta.get("row"), self.names["row"])]
+        ctx, row = (meta.get(k) for k in ("ctx", "row"))
+        body, memory = weights[: Guards.OLD], weights[Guards.OLD :]
+        body = [*grown(body[:4], ctx, self.names["ctx"]), *grown(body[4:], row, self.names["row"])]
+        both = lambda c, r: [f"ctx/{n}" for n in c] + [f"row/{n}" for n in r]  # noqa: E731
+        return body + (grown(memory, both(ctx, row), both(self.names["ctx"], self.names["row"])) if memory else [])
 
     def write(self, side: str, path: str | Path, weights: list[np.ndarray], **meta: Any) -> None:
         about = {"columns": self.names["runner"]} if side == "runner" else {"ctx": self.names["ctx"], "row": self.names["row"]}
@@ -257,6 +264,8 @@ class Table:
         self.waiting: list[list[dict[str, Any]]] = [[] for _ in self.workers]
         self.playing: list[list[dict[str, Any] | None]] = [[None] * w.n for w in self.workers]
         self.benches: list[dict[str, Bench]] = [{} for _ in self.workers]
+        self.minds = [Minds(w.n, self.schema["ctx"], self.schema["row"]) for w in self.workers]
+        self.told: list[list[Any]] = [[] for _ in self.workers]  # where in their stories the learning guards stood when they were last asked
 
     def close(self) -> None:
         for w in self.workers:
@@ -277,6 +286,16 @@ class Table:
         for env in np.flatnonzero(w.status & bridge.BEGUN):
             seats[env] = self.waiting[i].pop(0)
         return ended
+
+    def refill(self, i: int) -> None:
+        """New nights for places that ran dry. The others go on, also those whose night began a moment ago."""
+
+        w = self.workers[i]
+        was = w.status & bridge.BEGUN
+        w.start()
+        w.ends = []
+        for env in np.flatnonzero((w.status & bridge.BEGUN) & ~was):
+            self.playing[i][env] = self.waiting[i].pop(0)
 
     def bench(self, i: int, name: str) -> Bench:
         """``live`` always has a chair for every night, because learning goes over all of them in one piece."""
@@ -314,15 +333,20 @@ class Table:
         for name, envs in groups.items():
             mine = np.array(envs, np.int64)
             pads[mine], lp_pads[mine] = self.bench(i, name).step(w, mine, noise)
+        minds = self.minds[i]
+        minds.clear(np.flatnonzero(w.status & bridge.BEGUN))
+        self.told[i] = [None] * len(w.who)
         if len(w.who):
-            noise = rng.gumbel(size=lp_answers.shape).astype(np.float32) if sample else 0.0
+            noise = rng.gumbel(size=lp_answers.shape).astype(np.float32) if sample else np.zeros_like(lp_answers)
+            minds.room(int(w.seat.max()) + 1)
             groups = {}
             for k, env in enumerate(w.who):
                 groups.setdefault(seats[env]["team"], []).append(k)
             for name, ks in groups.items():
-                lp, _ = self.nets.seat("guards", name).forward(self.math.take(w.ctx[ks]), self.math.take(w.rows[ks]), self.math.take(w.can[ks].astype(np.float32)))
-                lp_answers[ks] = self.math.give(lp)
-            answers[w.who] = (lp_answers + noise).argmax(1)
+                nights = w.who[ks].astype(np.int64)
+                answers[nights], lp_answers[ks], at = minds.step(self.nets.seat("guards", name), nights, w.seat[ks].astype(np.int64), w.ctx[ks], w.rows[ks], w.can[ks], noise[ks], name == "live")
+                for k, place in zip(ks, at):
+                    self.told[i][k] = place
         return pads, answers, lp_pads, lp_answers
 
 
@@ -335,7 +359,7 @@ class Rollout:
         self.signals, self.end = np.zeros((t, n, len(s["signals"])), np.float32), np.full((t, n), -1, np.int8)
         self.on, self.learns, self.led = np.zeros((t + 1, n), bool), np.zeros((t, n), bool), np.zeros((t, n), bool)  # a night is being played; the runner in it is learning; its hand was led
         self.pads, self.lp = np.zeros((t, n, 3), np.uint8), np.zeros((t, n, s["mask"]), np.float32)
-        self.asks: list[tuple[Any, ...]] = []  # (t, envs, ctx, rows, can, picked, lp)
+        self.asks: list[dict[str, Any]] = []  # what the learning guards were asked and what they said (guards.Lesson)
         self.stretch: Stretch | None = None  # what the runner saw, and its notebook at every moment
 
 
@@ -402,7 +426,7 @@ class Trainer:
             self.judge.set(grown(weights, meta.get("columns"), columns(self.schema["whole_layout"]) + list(CASTS)))
         self.judge_adam = Adam(self.judge)
         self.memory = Memory(c.replay // crew.size, self.schema["whole"] + len(CASTS), c.envs // crew.size)
-        plan = Plan(learn=tuple(c.learn), outside=c.outside, fresh=c.fresh, difficulty=tuple(c.difficulty), choose=c.pick == "chosen")
+        plan = Plan(learn=tuple(c.learn), outside=c.outside, quiet=c.quiet, fresh=c.fresh, difficulty=tuple(c.difficulty), choose=c.pick == "chosen")
         if not c.runner_from:
             plan.runners = tuple(n for n in plan.runners if n != "start")
         if c.against:
@@ -416,7 +440,7 @@ class Trainer:
                 self.style[names.index(name), k] = value
         self.update = self.played = 0
         self.seconds = {"play": 0.0, "learn": 0.0}
-        self.scores = {k: Score() for k in ("both", "runner", "guards")}
+        self.scores = {k: Score() for k in ("both", "runner", "guards", "quiet")}
         self.ended: list[dict[str, Any]] = []
         self.leaving: list[tuple[str, str]] = []
         self.stopping = False
@@ -475,9 +499,9 @@ class Trainer:
                 w.send_step(pads, answers)
                 r.pads[t], r.lp[t], r.led[t] = pads, lp_pads, table.led[i]
                 r.learns[t] = [n is not None and n["runner"] == "live" for n in seats]
-                ks = [k for k, env in enumerate(w.who) if seats[env]["team"] == "live"]
-                if ks:
-                    r.asks.append((t, w.who[ks].astype(np.int64), w.ctx[ks], w.rows[ks], w.can[ks], answers[w.who[ks]].astype(np.int64), lp_answers[ks]))
+                for k, (env, place) in enumerate(zip(w.who.tolist(), table.told[i])):
+                    if place is not None:
+                        r.asks.append({"t": t, "env": env, "at": place, "rows": w.rows[k], "can": w.can[k], "picked": answers[env], "lp": lp_answers[k], "truth": w.truth[k]})
         for i, r in enumerate(rolls):
             r.stretch = table.bench(i, "live").player.seats.tape.cut()
         self.played += round(self.crew.numbers(sum(r.on[:-1].sum() for r in rolls))[0] * self.crew.size)
@@ -485,7 +509,7 @@ class Trainer:
         self.ended = []
         for row in everybody:
             self.nights.met(row["runner"], row["team"], row["outcome"])
-            self.scores["both" if row["runner"] == row["team"] == "live" else "runner" if row["runner"] == "live" else "guards"].last.append(row["outcome"])
+            self.scores["quiet" if row.get("quiet") else "both" if row["runner"] == row["team"] == "live" else "runner" if row["runner"] == "live" else "guards"].last.append(row["outcome"])
         if not self.crew.rank:
             with (self.out / "nights.jsonl").open("a") as file:
                 file.write("".join(json.dumps(row) + "\n" for row in everybody))
@@ -497,14 +521,14 @@ class Trainer:
                 nights = self.nights.deal(i, max(short, 0) + empty)
                 table.add(i, nights)
                 if empty:
-                    w.start()
-                    table.follow(i)
+                    table.refill(i)
                 w.stock([Nights.for_game(n)["setup"] for n in nights])
         return rolls
 
     def _ended(self, i: int, night: dict[str, Any], e: dict[str, Any]) -> None:
         self.nights.result(i, night, e["outcome"])
-        self.ended.append({"update": self.update, "runner": night["runner"], "team": night["team"], **{k: e[k] for k in ("outcome", "difficulty", "seed", "length", "life")}, "orders": e["orders"]})
+        quiet = {"quiet": True} if night["setup"]["rung"] == 3 else {}
+        self.ended.append({"update": self.update, "runner": night["runner"], "team": night["team"], **quiet, **{k: e[k] for k in ("outcome", "difficulty", "seed", "length", "life")}, "orders": e["orders"]})
 
     def _batches(self, order: np.ndarray, size: int) -> list[np.ndarray]:
         """``order`` cut into batches: as many as the others make, so that every step is taken together."""
@@ -596,36 +620,42 @@ class Trainer:
         mean = total / max(1, n)
         return np.clip((gain - mean) / (max(squares / max(1, n) - mean**2, 0) ** 0.5 + 1e-6), -5, 5).astype(np.float32)
 
-    def _learn_guards(self, data: dict[str, np.ndarray], gain: np.ndarray, lr: float) -> dict[str, float]:
-        """``data``: what was seen, what was allowed, what was picked and the log-probabilities at the time."""
+    def _learn_guards(self, lesson: Lesson, lr: float) -> dict[str, float]:
+        """Every guard's night again from its beginning, with the memory as these weights would have it, learning from the new questions."""
 
-        c, m, net = self.c, self.math, self.live["guards"]
-        gain = self._scaled(gain)
+        c, net = self.c, self.live["guards"]
+        free = lesson.free
+        gain = np.zeros(len(free), np.float32)
+        gain[free] = self._scaled(lesson.gain[free] if len(free) else gain)
+        lesson.gain = gain
         pull = c.anchor / max(1, self.update - c.warm + 1) ** 0.3
-        stats, count = np.zeros(3), 0
-        seen = lambda net, rows: net.forward(m.take(data["ctx"][rows]), m.take(data["rows"][rows]), m.take(data["can"][rows].astype(np.float32)))  # noqa: E731
-        anchor = m.each(lambda part: m.give(seen(self.anchor["guards"], part)[0]), len(gain))
+        n = max(1, round(self.crew.numbers(int(free.sum()))[0] * self.crew.size / c.batch_guards))
+        sums, count = np.zeros(4), 0
         for _ in range(c.passes_guards):
-            for pick in self._batches(self.rng.permutation(len(gain)), c.batch_guards):
-
-                def job(part: slice) -> tuple[list[Any], np.ndarray]:
-                    rows = pick[part]
-                    lp, kept = seen(net, rows)
-                    can, old, home = m.take(data["can"][rows].astype(np.float32)), m.take(data["lp"][rows]), m.take(anchor[rows])
-                    chosen = np.zeros(data["can"][rows].shape, np.float32)
-                    chosen[np.arange(len(rows)), data["picked"][rows]] = 1
-                    chosen, g = m.take(chosen), m.take(gain[rows])
-                    ratio = m.exp(((lp - old) * chosen).sum(-1))
-                    inside = m.real(((g > 0) & (ratio < 1 + c.clip)) | ((g <= 0) & (ratio > 1 - c.clip)))
-                    grad, away, mixed = choice_gradient(m, lp, old, home, chosen, -g * ratio * inside, can, c.last_pull, pull, c.variety_guards)
-                    return net.backward(kept, grad), np.array([float(away.sum()), float(mixed.sum()), float((1 - inside).sum())], np.float64)
-
-                grads, s = self._together(*m.spread(job, len(pick)), len(pick))
-                self.adam["guards"].step(grads, lr)
-                stats += s
+            for stories in np.array_split(self.rng.permutation(lesson.n), n):
+                net.zero_grad()
+                s, on = torch.zeros(4), torch.zeros(1)
+                if len(stories):
+                    part = lesson.part(stories)
+                    on, old = part["on"], part["lp"]
+                    with torch.no_grad():
+                        home, _ = lesson.read(self.anchor["guards"], part)
+                    lp, h = lesson.read(net, part)
+                    now, then = (x.gather(1, part["picked"][:, None])[:, 0] for x in (lp, old))
+                    ratio, g, p = torch.exp(now - then), part["gain"], lp.exp()
+                    push = -(torch.minimum(g * ratio, g * ratio.clamp(1 - c.clip, 1 + c.clip)) * on).sum()
+                    away, far = (((p * (lp - x)).sum(-1) * on).sum() for x in (old, home))
+                    mixed = -((p * lp).sum(-1) * on).sum()
+                    guess = (F.smooth_l1_loss(net.guess(h), part["truth"], beta=0.2, reduction="none").sum(-1) * on).sum()
+                    (push + c.last_pull * away + pull * far - c.variety_guards * mixed + c.guess * guess).backward()
+                    s = torch.stack((away, mixed, (((ratio - 1).abs() > c.clip) * on).sum(), guess)).detach().cpu()
+                grads, s = self._together([w.grad if w.grad is not None else torch.zeros_like(w) for w in net.params], s.double().numpy(), float(on.sum()))
+                with torch.no_grad():
+                    self.adam["guards"].step(grads, lr)
+                sums += s
                 count += 1
-        away, mixed, clipped = stats / max(1, count)
-        return {"guards_away": away, "guards_variety": mixed, "guards_clipped": clipped, "guards_choices": len(gain) * self.crew.size}
+        away, mixed, clipped, guess = sums / max(1, count)
+        return {"guards_away": away, "guards_variety": mixed, "guards_clipped": clipped, "guards_guess": guess, "guards_choices": int(free.sum()) * self.crew.size}
 
     def _learn_runner(self, rolls: list[Rollout], gain: np.ndarray, lr: float) -> dict[str, float]:
         """Over whole stretches of a night, with the notebook the runner had at every moment."""
@@ -678,17 +708,11 @@ class Trainer:
         if "runner" in sides:
             log |= self._learn_runner(rolls, j["runner"], c.lr_runner * fade)
         if "guards" in sides:
-            first, asks, gains = 0, [], []
+            first, asks = 0, []
             for r in rolls:
-                for t, envs, *rest in r.asks:
-                    asks.append(rest)
-                    gains.append(j["guards"][t, first + envs])
+                asks += [{**a, "gain": j["guards"][a["t"], first + a["env"]]} for a in r.asks]
                 first += r.on.shape[1]
-            s = self.schema
-            ctx, rows, can, picked, lp = (np.concatenate(x) for x in zip(*asks)) if asks else (np.zeros((0, *shape), np.float32) for shape in ((s["ctx"],), (s["rows"], s["row"]), (s["rows"],), (), (s["rows"],)))
-            gain = np.concatenate(gains) if asks else np.zeros(0, np.float32)
-            real = can.sum(1) > 1  # someone with one thing to do had no choice to learn from
-            log |= self._learn_guards({"ctx": ctx[real], "rows": rows[real], "can": can[real], "picked": picked[real].astype(np.int64), "lp": lp[real]}, gain[real], c.lr_guards * fade)
+            log |= self._learn_guards(Lesson(asks, self.nets.legs.device), c.lr_guards * fade)
         for side in sides:
             for mean, now in zip(self.mean[side], self.live[side].get()):
                 mean += (1 - c.average) * (now - mean)
@@ -703,11 +727,13 @@ class Trainer:
         return log
 
     def _tidy(self) -> None:
-        """Old notes in the words of the network as it is now; earlier selves who are not dealt again go once their last night is over."""
+        """Old notes and memories as the networks of now would have them; earlier selves who are not dealt again go once their last night is over."""
 
         for benches in self.table.benches:
             for bench in benches.values():
                 bench.player.reread()
+        for minds in self.table.minds:
+            minds.reread(self.live["guards"])
         busy = {(side, night["runner" if side == "runner" else "team"]) for nights in (*self.table.playing, *self.table.waiting) for night in nights if night for side in WORTH}
         for side, name in list(self.leaving):
             if (side, name) not in busy:
@@ -772,7 +798,7 @@ class Trainer:
             with part(key).open("wb") as file:
                 np.savez(file, **{f"{name}/{i}": v for name, values in groups.items() for i, v in enumerate(values)})
 
-        own = {"memory": self.memory.get()}
+        own = {"memory": self.memory.get()} | {f"minds/{i}": minds.keep() for i, minds in enumerate(self.table.minds)}
         benches: list[dict[str, Any]] = []
         for i, seats in enumerate(self.table.benches):
             benches.append({})
@@ -837,6 +863,8 @@ class Trainer:
             for name, fields_ in seats.items():
                 at, free, *values = own[f"bench/{i}/{name}"]
                 self.table.bench(i, name).load({"at": at, "free": free, "seats": dict(zip(fields_, values))})
+        for i, minds in enumerate(self.table.minds):
+            minds.load(own[f"minds/{i}"])
         for w, g in zip(self.table.workers, mine["games"]):
             w.send_load(g)
         for w in self.table.workers:

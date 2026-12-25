@@ -29,7 +29,7 @@ export class Know {
   // Ten times a second, after the sim has stepped.
   tick() {
     const { sim, air, heads } = this, now = sim.tick;
-    for (const a of sim.actors) if (ON_DUTY[a.kind] && !this.byId[a.id]) { const h = { id: a.id, a, on: air, live: true, likely: new Float32Array(this.n).fill(0.05), ft: a.ft, sureAt: NEVER, asked: NEVER, wants: NEVER, mode: '', since: -1, heard: 0, bx: 0, by: 0, bk: null, saw: false, post: '', last: '', postEnd: NEVER, calledAt: NEVER, hand: 0, limp: false }; heads.push(h); this.byId[a.id] = h; if (a.ft > 0) this.think(h); }
+    for (const a of sim.actors) if (ON_DUTY[a.kind] && !this.byId[a.id]) { const h = { id: a.id, a, on: air, live: true, likely: new Float32Array(this.n).fill(0.05), ft: a.ft, sureAt: NEVER, asked: NEVER, wants: NEVER, mode: '', since: -1, heard: 0, bx: 0, by: 0, bk: null, saw: false, post: '', last: '', postEnd: NEVER, calledAt: NEVER, hand: 0, limp: false, stood: null, stoodBefore: null }; heads.push(h); this.byId[a.id] = h; if (a.ft > 0) this.think(h); }
     for (const h of heads) { h.a = sim.actors[h.id]; const live = onAir(sim, h.a); if (live !== h.live) { if (live) { merge(h.on, air); h.on = air; } else h.on = copy(air); h.live = live; } }
     for (const h of heads) if (h.live) air.mates[h.id] = this.note(h.a);
     for (const h of heads) { // somebody in plain sight needs no radio

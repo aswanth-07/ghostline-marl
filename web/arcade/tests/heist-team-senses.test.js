@@ -10,7 +10,7 @@ import { generateLevel } from '../src/heist/level/index.js';
 import { Geometry } from '../src/heist/rl/geom.js';
 import { HeistEnv, LevelBank } from '../src/heist/rl/env.js';
 import { HANDS, MASK_SIZE, mayPress } from '../src/heist/rl/team/hands.js';
-import { OBS_SIZE } from '../src/heist/rl/observe.js';
+import { MOVES, OBS_SIZE } from '../src/heist/rl/observe.js';
 import { runner } from '../src/heist/rl/team/players.js';
 import { SENSES, SENSE_SIZE, Senses, senseSlot } from '../src/heist/rl/team/sense.js';
 
@@ -145,4 +145,20 @@ test('the new buttons do what they say: a blow is on offer only with a guard in 
     felled += sim.stats.floored + sim.stats.trips + sim.stats.parries;
   }
   assert.ok(blows > 20 && clouds > 2 && puddles > 1 && felled > 2, `${blows} blows, ${clouds} smoke, ${puddles} glue, ${felled} guards put off their feet`);
+});
+
+test('a way is off the list only when pushing that way gets the runner nowhere', () => {
+  const R = rng(43), mask = new Uint8Array(MASK_SIZE); let off = 0, open = 0, held = 0;
+  for (const seed of [100047, 730002, 730004, 730006]) {
+    const env = new HeistEnv({ Sim: HeistSim, bank }).reset({ rung: 3, seed }), { sim } = env, eyes = new Senses(); eyes.reset(sim, env.geo); let way = 1;
+    const goes = (m) => { const keep = sim.snapshot(), p = sim.player, { x, y } = p; p.vx = p.vy = 0; for (let i = 0; i < 6; i++) sim.step({ moveX: MOVES[m][0], moveY: MOVES[m][1] }); const far = Math.hypot(sim.player.x - x, sim.player.y - y); sim.restore(keep); return far; };
+    for (let t = 0; t < 1500 && !env.done; t++) {
+      eyes.look(); mayPress(env, eyes, mask, 0); assert.equal(mask[0], 1);
+      const shut = [1, 2, 3, 4, 5, 6, 7, 8].filter((m) => !mask[m]); assert.ok(shut.length < 8, 'nowhere left to go');
+      for (const m of shut) { off++; assert.ok(goes(m) < 3, `building ${seed}, moment ${t}: way ${m} does lead somewhere`); }
+      if (t % 25 === 0) for (let m = 1; m < 9; m++) if (mask[m]) { open++; if (goes(m) < 0.5) held++; }
+      if (R() < 0.05 || !mask[way]) { const free = [1, 2, 3, 4, 5, 6, 7, 8].filter((m) => mask[m]); way = free[Math.floor(R() * free.length)]; } env.decide(way, 0, 0); while (!env.tick()); env.settle();
+    }
+  }
+  assert.ok(off > 300 && held < open * 0.06, `${off} ways off the list; of ${open} on it ${held} led nowhere`);
 });

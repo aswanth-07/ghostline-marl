@@ -100,7 +100,7 @@ export function setRoomLight(sim, room, on, x, y, mine) {
   for (const l of sim.lights) if (l.room === room) { setLamp(sim, l, on); l.until = 0; }
   sim.roomLit[room] = on ? 1 : 0; for (const s of sim.switches) if (s.room === room) s.on = on;
   sim.emit(on ? 'light_on' : 'light_off', x, y, room, 0.2);
-  if (on) sim.clearEvidence('light', room); else if (mine) { const h = sim.world.heart[room]; sim.addEvidence('light', room, h.x, h.y, 0.4); }
+  if (on) sim.clearEvidence('light', room); else if (mine) { const h = sim.world.heart[room] || { x, y }; sim.addEvidence('light', room, h.x, h.y, 0.4); }
 }
 // e to the power of -x, for x from 0 to about 10.
 export function fade(x) { const y = -x / 64; let v = 1 + y * (1 + y / 2 * (1 + y / 3 * (1 + y / 4 * (1 + y / 5 * (1 + y / 6 * (1 + y / 7)))))); for (let i = 0; i < 6; i++) v *= v; return v; }

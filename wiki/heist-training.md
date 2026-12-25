@@ -1,6 +1,6 @@
 ---
 title: How both sides learn
-updated: 2026-12-24
+updated: 2026-12-25
 status: active
 ---
 
@@ -91,8 +91,9 @@ A margin is about 8 points either way.
 | Wiped every 20 seconds | 88% | 239 | 92% | 3.1 |
 | Search script, same senses | 95% | 99 | 84% | 0.9 |
 
-So the memory shortens the way back and saves time. It does not yet win more heists: with its memory kept, the runner
-sometimes walks the same circle until time is up, and a wipe breaks the circle.
+So the memory shortens the way back and saves time. It does not yet win more heists in an empty building: with its
+memory kept, the runner sometimes gets stuck until time is up, and a wipe sets it free. What that is, and what was done
+about it, is under [the review](#the-review-before-the-long-run).
 
 ## What the evidence says
 
@@ -200,6 +201,68 @@ stronger runner. It still lets most chances go by.
 the runner finds worth doing. **This is a lesson from a rule, and results have to say so.** The rule sees only what the
 runner sees: a blow in plain view, and the time until it lands.
 
+## The review before the long run
+
+25 December 2026. Both networks were gone through part by part: what each choice does, whether learning reaches every
+weight, what each side remembers, and whether anything unseen gets in. Start nets, 240 nights a line at settings 1 to 3,
+so a line is good to about 6 points either way.
+
+**What each choice is worth.** Taken away for the whole night, one at a time, runner got away / caught / out of time:
+
+| Runner without | | Guards without | |
+|---|---|---|---|
+| nothing taken away, twice | 22 / 77 / 2, 25 / 74 / 1 | going to look at a spot | **36 / 61 / 2** |
+| **its strike** | **5 / 94 / 1** | hiding in wait | 28 / 70 / 2 |
+| coin, ringer, pulse, smoke, glue | 23 / 76 / 1 | calling for help | 26 / 73 / 0 |
+| rolling | 23 / 75 / 2 | posts | 26 / 72 / 2 |
+| sneaking | 27 / 72 / 1 | fetching a weapon | 25 / 73 / 2 |
+| the recurrent layer (wiped at every moment) | 19 / 80 / 1 | listening | 25 / 73 / 2 |
+| **the notebook** (wiped at every moment) | **0 / 100 / 0** | shutting doors | 24 / 75 / 1 |
+
+Every button and every order changes the night when it is used, so none was thrown out. The throwing tools, the roll and
+sneaking do not change results *yet*: the runner has not learned to use them. That is for the long run to show.
+
+**What did nothing, and is gone now** (`hands.js`, `observe.js`):
+
+- A tool pressed in the middle of a strike or in a duct, the action button while reeling or still held down. Off the list.
+- Walking against something that holds you in place, 1 press in 40. Off the list, but only where the body already
+  touches it. It is something the runner feels, not something it is told, and a test checks that no way that leads anywhere is lost.
+- The guards could choose "what I am doing already" beside "carry on", which is the same thing twice, in half of all
+  questions. The two are one choice now, with their chances added up.
+
+**The guards had no memory of their own.** They were asked about 145 times a night and began from nothing each time.
+Now each guard has a recurrent memory of 96 numbers, empty when a night begins, which also hears what that guard chose last
+(`guards.py`). Learning goes over the whole night from its beginning. In training only there is an exercise: say where the
+runner is by now, as a guess from memory. A small test shows the memory works: a guard sees a sign, and five questions later
+has to act on it. It learns that to more than nine in ten, and is back at guessing when its memory is wiped. Six new
+numbers tell a guard how long ago it was asked and how it has moved since, all of which it knows. Old guards still fit:
+they keep every weight, play the same as before, and start with an empty memory.
+
+**Why the runner went round in circles.** It does not. In 14 of 60 empty buildings time ran out, and in those it saw
+about 50 places in the first minute and then no more than 5 a minute. It was stuck: pressing for minutes against the
+corner between two pieces of furniture with the key in plain sight, waiting at a locked door without a key, or creeping
+about lockers with nobody there. With the useless pushes off the list 10 of 60 run out, on the same weights. The rest is
+lack of practice: with guards about, a night is over in under two minutes on average, so it hardly ever lives through a
+long one. The long run therefore leaves one building in eight empty (`--quiet`).
+
+**What was in order:** credit at the end of a night, checked against adding it up by hand; memory carried through a night,
+wiped between nights, and gone over in learning exactly as it was played; every weight of both networks gets a share of
+the learning, checked by a test; no pay for camping or for the clock (1 night in 60 ends that way); and nothing unseen in
+the runner's numbers.
+
+**Does the new version learn as well as the old one?** Yes, within what this can tell. Both trained for 800,000 moves from
+the same start, then every runner met every team on 240 nights at settings 1 to 3. Got away / caught / out of time:
+
+| Runner | team: script | old version | new version |
+|---|---|---|---|
+| old version | 30 / 68 / 1 | 20 / 77 / 3 | 21 / 77 / 2 |
+| new version | 26 / 72 / 2 | 23 / 74 / 2 | 21 / 78 / 2 |
+
+Over all three teams both runners get away on 23% of nights, give or take 4 points. The new guards catch 77.1%, the old
+ones 75.6%, which is no proven difference either: 800,000 moves are too few for a new memory to pay off. The new runner
+rolls through more blows, 0.22 a minute against 0.14, but is also hit a little more, 1.36 times against 1.27. A move costs about a third more time to learn from, because
+the guards' nights are now gone over whole.
+
 ## Run it
 
 ```
@@ -224,6 +287,6 @@ lessons, checks and final scores use separate seeds (`nights.py`); the final one
 - **QMIX, QPLEX and other value mixing:** made for teams that all move every step with one shared reward and a scripted enemy; no answer to an opponent who learns.
 - **HAPPO, MAT, Sable:** one network hands out everybody's moves in order. Our guards must decide alone, from what each knows, or it stops being fair. The game already asks one guard at a time, so each sees what mates have chosen, which is what these methods add.
 - **Looking ahead during play (search):** 1.26 s a move on a graphics card for Stratego; we have a few milliseconds in a browser.
-- **Recurrent and attention networks for the guards:** the game keeps each guard's memory, by the rules; a plain network matched attention at a fifth of the cost in a comparable card game. [2607.06854] The runner does have a memory network, see above.
+- **Attention networks for the guards:** a plain network matched attention at a fifth of the cost in a comparable card game. [2607.06854] Since the review each guard has a small recurrent memory, see above.
 - **World models, large models, evolution alone:** far beyond four cores.
 - **Muon and other new optimisers:** thin evidence for small networks learning from noisy rewards.

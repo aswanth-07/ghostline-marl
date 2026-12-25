@@ -1,9 +1,8 @@
-"""The guards' network and the judge, with their own gradients, on NumPy or on PyTorch.
+"""The judge, with its own gradients, on NumPy or on PyTorch, and the steps every network takes.
 
-``GuardNet`` scores the choices one guard has, any number of them, with the same
-weights for every guard. (The runner's network is in ``recall.py``.)
 ``Judge`` sees the whole building and says how likely each ending is; it exists
-only while training. Sizes always come from the game, never from here.
+only while training. The runner's network is in ``recall.py``, the guards' in
+``guards.py``. Sizes always come from the game, never from here.
 
 The same few lines run on both libraries: ``Math("numpy")`` splits a batch over
 the processor's cores, ``Math("cuda")`` hands it whole to a graphics card.
@@ -50,9 +49,6 @@ class Math:
     def zeros(self, like: Array) -> Array:
         return np.zeros_like(like) if self.torch is None else self.torch.zeros_like(like)
 
-    def tanh(self, x: Array) -> Array:
-        return np.tanh(x) if self.torch is None else self.torch.tanh(x)
-
     def relu(self, x: Array) -> Array:
         return np.maximum(x, 0.0) if self.torch is None else self.torch.relu(x)
 
@@ -70,14 +66,6 @@ class Math:
 
     def real(self, x: Array) -> Array:
         return x.astype(np.float32) if self.torch is None else x.float()
-
-    def log_softmax(self, logits: Array, can: Array) -> Array:
-        """Over the last axis, among what is allowed. What is not allowed gets a log-probability of -1e4."""
-
-        z = logits * can - 1e4 * (1.0 - can)
-        z = z - self.top(z)
-        z = z - self.log(self.exp(z).sum(-1, keepdims=True))
-        return z * can - 1e4 * (1.0 - can)
 
     def split(self, n: int) -> list[slice]:
         parts = min(self.threads, max(1, n // 64))
@@ -129,49 +117,6 @@ class Net:
                 raise ValueError(f"these weights are {v.shape}, the game now wants {tuple(p.shape)}")
             p[...] = self.math.take(np.asarray(v, np.float32))
         return self
-
-
-class GuardNet(Net):
-    """One guard's moment and the choices open to them -> how good each one looks.
-
-    Every choice goes through the same weights, so a new kind of choice or more
-    of them changes nothing but the size of a row. ``habit`` is a head start for
-    the first choice, carrying on: a fresh team plays close to the script.
-    """
-
-    HABIT = 2.5
-
-    def __init__(self, math: Math, ctx: int, row: int, wide: int = 128, deep: int = 96, seed: int = 0):
-        self.sizes = {"ctx": ctx, "row": row, "wide": wide, "deep": deep}
-        super().__init__(math, [("moment", ctx, wide, 2**0.5), ("more", wide, wide, 2**0.5), ("choice", row, deep, 2**0.5), ("both", wide, deep, 1.0), ("mix", deep, 64, 2**0.5), ("score", 64, 1, 0.1)], seed)
-
-    def forward(self, ctx: Array, rows: Array, can: Array) -> tuple[Array, Any]:
-        relu, p = self.math.relu, self.params
-        a = relu(ctx @ p[0] + p[1])
-        b = relu(a @ p[2] + p[3])
-        c = relu(rows @ p[4] + p[5] + (b @ p[6] + p[7])[:, None, :])
-        d = relu(c @ p[8] + p[9])
-        z = (d @ p[10])[..., 0]
-        z[:, 0] += self.HABIT + p[11][0]
-        return self.math.log_softmax(z, can), (ctx, rows, a, b, c, d)
-
-    def backward(self, kept: Any, grad: Array) -> list[Array]:
-        ctx, rows, a, b, c, d = kept
-        p, real, flat = self.params, self.math.real, lambda x: x.reshape(-1, x.shape[-1])
-        out: list[Array] = [None] * 12
-        g = grad[..., None]
-        out[10], out[11] = flat(d).T @ flat(g), grad[:, 0].sum(0, keepdims=True) if self.math.torch is None else grad[:, 0].sum(0, keepdim=True)
-        g = (g @ p[10].T) * real(d > 0)
-        out[8], out[9] = flat(c).T @ flat(g), flat(g).sum(0)
-        g = (g @ p[8].T) * real(c > 0)
-        out[4], out[5] = flat(rows).T @ flat(g), flat(g).sum(0)
-        g = g.sum(1)
-        out[6], out[7] = b.T @ g, g.sum(0)
-        g = (g @ p[6].T) * real(b > 0)
-        out[2], out[3] = a.T @ g, g.sum(0)
-        g = (g @ p[2].T) * real(a > 0)
-        out[0], out[1] = ctx.T @ g, g.sum(0)
-        return out
 
 
 class Judge(Net):
@@ -233,24 +178,3 @@ class Adam:
         for x, v in zip((*self.m, *self.v), values):
             x[...] = self.net.math.take(v)
         self.t = int(values[-1])
-
-
-def choice_gradient(math: Math, lp: Array, old: Array, anchor: Array | None, picked: Array, push: Array, can: Array, last: float, pull: float, variety: float) -> tuple[Array, Array, Array]:
-    """The gradient of one categorical choice with respect to its logits.
-
-    ``push`` is the derivative of the policy loss by the log-probability of what
-    was picked. ``last`` weighs the pull towards the policy that played, ``pull``
-    the one towards the anchor, ``variety`` the reward for keeping options open.
-    Returns the gradient, the divergence from the old policy and the variety.
-    """
-
-    p, ok = math.exp(lp) * can, lp * can
-    grad = push[..., None] * (picked - p)
-    away = ((ok - old * can) * p).sum(-1, keepdims=True)
-    grad = grad + last * p * ((ok - old * can) - away)
-    if anchor is not None and pull:
-        d = ok - anchor * can
-        grad = grad + pull * p * (d - (d * p).sum(-1, keepdims=True))
-    mixed = -(p * ok).sum(-1, keepdims=True)
-    grad = grad + variety * p * (ok + mixed)
-    return grad, away[..., 0], mixed[..., 0]

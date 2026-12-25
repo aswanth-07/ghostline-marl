@@ -22,7 +22,7 @@ for (let n = 0; n < nights; n++) {
   const seed = first + n * every, R = rng((seed ^ 0x7ea) >>> 0), teacher = TEAMS[team](seed); env.reset({ rung: 3 + difficulty[0] + R() * (difficulty[1] - difficulty[0]), seed });
   const mind = new TeamMind({ choose(ctx, rows, mask, t, id) {
     const pick = teacher.choose(ctx, rows, mask, t, id); record[put(mask, put(rows, put(ctx, 0)))] = pick; send(record); if (R() >= slip) return pick;
-    let k = 0; for (let i = 0; i < ROWS; i++) k += mask[i]; let u = Math.floor(R() * k); for (let i = 0; i < ROWS; i++) if (mask[i] && u-- === 0) return i; return pick;
+    let k = 0; for (let i = 0; i < ROWS; i++) k += mask[i] ? 1 : 0; let u = Math.floor(R() * k); for (let i = 0; i < ROWS; i++) if (mask[i] && u-- === 0) return i; return pick;
   } }).attach(env.sim);
   const name = runners[n % runners.length], play = name === 'trained' ? () => trained.act(env, R) : runner(name, env, seed, seen), watch = env.onTick; env.onTick = (e) => { if (watch) watch(e); mind.after(); };
   while (!env.done) { if (name !== 'trained') env.observe(seen); const a = play(); env.decide(a[0], a[1], a[2]); while (!env.tick()); env.settle(); } env.onTick = null;

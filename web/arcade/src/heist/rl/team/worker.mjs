@@ -7,7 +7,7 @@
 //   B  JSON list of setups: draw their buildings ahead of time (no reply)
 // Arrays: obs f32[n*OBS] whole f32[n*WHOLE] signals f32[n*SIGNAL] heading f32[n*4] mask u8[n*M]
 // status u8[n] advice u8[n*3], then padding to 4 bytes, uint32 asked, who u32[asked],
-// ctx f32[asked*CTX] rows f32[asked*ROWS*ROW] can u8[asked*ROWS], then JSON of the nights that ended.
+// seat u32[asked] truth f32[asked*2] ctx f32[asked*CTX] rows f32[asked*ROWS*ROW] can u8[asked*ROWS], then JSON of the nights that ended.
 import { readSync, writeSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { ACTION_SIZES, HANDS, MASK_SIZE } from './hands.js';
@@ -39,10 +39,10 @@ json({ game: game.name, node: process.version, obs: SENSE_SIZE, layout: SENSES, 
 const fixed = [batch.obs, batch.whole, batch.signals, batch.heading, batch.mask, batch.status, batch.advice], size0 = fixed.reduce((s, a) => s + a.byteLength, 0), pad = (4 - (size0 % 4)) % 4;
 let reply = Buffer.alloc(0), busy = 0;
 function arrays() {
-  const k = batch.asked, info = Buffer.from(batch.ends.length ? JSON.stringify(batch.ends) : ''), size = 4 + size0 + pad + 4 + k * (4 + CTX * 4 + ROWS * ROW * 4 + ROWS) + info.length;
+  const k = batch.asked, info = Buffer.from(batch.ends.length ? JSON.stringify(batch.ends) : ''), size = 4 + size0 + pad + 4 + k * (16 + CTX * 4 + ROWS * ROW * 4 + ROWS) + info.length;
   if (reply.length < size) reply = Buffer.alloc(size * 2); let at = 4; reply.writeUInt32LE(size - 4, 0); const put = (a, bytes) => { reply.set(new Uint8Array(a.buffer, a.byteOffset, bytes), at); at += bytes; };
   for (const a of fixed) put(a, a.byteLength); at += pad; reply.writeUInt32LE(k, at); at += 4;
-  put(batch.who, k * 4); put(batch.ctx, k * CTX * 4); put(batch.rows, k * ROWS * ROW * 4); put(batch.can, k * ROWS); info.copy(reply, at); send(reply.subarray(0, size));
+  put(batch.who, k * 4); put(batch.seat, k * 4); put(batch.truth, k * 8); put(batch.ctx, k * CTX * 4); put(batch.rows, k * ROWS * ROW * 4); put(batch.can, k * ROWS); info.copy(reply, at); send(reply.subarray(0, size));
 }
 const calls = {
   nights({ list }) { batch.add(list); json({ waiting: batch.nights.length }); },

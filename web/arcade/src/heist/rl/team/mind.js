@@ -11,7 +11,7 @@
 import { ON_DUTY, listening } from '../../sim/orders.js';
 import { Know, groupOf } from './know.js';
 import { ROWS, optionsFor } from './options.js';
-import { CTX, ROW, observe } from './observe.js';
+import { CTX, ROW, observe, viewpoint } from './observe.js';
 
 export const EVERY = 6; // the team is looked at ten times a second, and at most one guard is asked each time
 const AGAIN = 72, STALE = 150; // ticks: never sooner than this, and always after this
@@ -37,7 +37,7 @@ export class TeamMind {
     if (!ON_DUTY[a.kind] || wait < AGAIN || !listening(sim, a) || !this.alert(h)) return false;
     return wait >= STALE || a.mode !== h.mode || a.since !== h.since || a.sees !== h.saw || h.on.heard !== h.heard || a.fkind !== h.bk || Math.abs(a.fx - h.bx) + Math.abs(a.fy - h.by) > 120;
   }
-  settle(h) { const a = h.a; h.asked = this.sim.tick; h.wants = -99999; h.mode = a.mode; h.since = a.since; h.saw = a.sees; h.heard = h.on.heard; h.bk = a.fkind; h.bx = a.fx; h.by = a.fy; }
+  settle(h) { const a = h.a; h.stoodBefore = h.stood; h.stood = viewpoint(this.know, h); h.asked = this.sim.tick; h.wants = -99999; h.mode = a.mode; h.since = a.since; h.saw = a.sees; h.heard = h.on.heard; h.bk = a.fkind; h.bx = a.fx; h.by = a.fy; }
 
   observe(id, ctx, rows, mask, at = 0) { observe(this.know, this.know.byId[id], this.options, ctx, rows, mask, at); }
   // Take the answer. A row that cannot be done now counts as carrying on.

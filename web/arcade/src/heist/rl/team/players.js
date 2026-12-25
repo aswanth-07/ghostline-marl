@@ -23,7 +23,7 @@ export const TEAMS = {
   script: null,
   rule: () => RULE,
   // whatever comes to mind, half of the time
-  random: (seed) => { const R = rng((seed ^ 0x51a7) >>> 0); return { choose: (c, r, mask) => { if (R() < 0.5) return 0; let n = 0; for (let i = 0; i < ROWS; i++) n += mask[i]; let u = Math.floor(R() * n); for (let i = 0; i < ROWS; i++) if (mask[i] && u-- === 0) return i; return 0; } }; },
+  random: (seed) => { const R = rng((seed ^ 0x51a7) >>> 0); return { choose: (c, r, mask) => { if (R() < 0.5) return 0; let n = 0; for (let i = 0; i < ROWS; i++) n += mask[i] ? 1 : 0; let u = Math.floor(R() * n); for (let i = 0; i < ROWS; i++) if (mask[i] && u-- === 0) return i; return 0; } }; },
   // everybody straight at them, always
   swarm: () => ({ choose: (c, r, mask) => first(mask, chase, 3) || first(mask, call, 1) || first(mask, point + 1, 1) || first(mask, point, 1) || first(mask, hide, 1) || first(mask, room, 1) }),
   // chase whoever is in view, and otherwise stand in every doorway and way out there is
