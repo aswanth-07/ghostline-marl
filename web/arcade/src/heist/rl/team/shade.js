@@ -98,7 +98,7 @@ export function manners(habits = MANNERS) {
       if (!nav.blocked) {
         // a baton or a stun gun on the floor nearby is worth the few steps
         if (H.arm && !o[S.baton] && !o[S.stun] && !go[2]) for (let i = 0, k = F.arms.at; i < F.arms.rows && o[k]; i++, k += F.arms.cols) { const u = X + o[k + 1] * VIEW, v = Y + o[k + 2] * VIEW; if (Exact.hypot(u - X, v - Y) > 150) break; const steps = sneak((c) => { const [x, y] = spot(c); return Exact.hypot(u - x, v - y) < 11; }, true); if (steps && steps.length && steps.length < 24 && steps.every((c) => risk[c] < 3)) return soft(walk(steps)); }
-        waited = Math.max(0, waited - 0.5); if (!go[0] || go[1] || go[2]) return go; const s = soft(go[0]); return s[1] ? s : go; // the very same `go` where it has nothing to add
+        waited = Math.max(0, waited - 0.5); return go[0] && !go[1] && !go[2] ? soft(go[0]) : go;
       }
       waited++; const near = folk.filter((q) => q.kind !== CAMERA && now - q.t < 5).sort((a, b) => dist(a) - dist(b)), q = near[0];
       // a camera in the way, and nothing but the camera: its eye goes out for a while

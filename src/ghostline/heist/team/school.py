@@ -86,7 +86,7 @@ class Config:
     led: float = 0.0  # share of the nights, at first, in which the tutor presses the buttons: whole heists in empty buildings
     watch: float = 0.0  # decisions at the very start in which the runner only watches: it is led through every night and tries for nothing but to press what the tutor does
     hard: bool = False  # the tutor leads nights with guards too, and a night is as likely to be of one rung as of another, from the whole heist in an empty building up to the hardest on offer; for a tutor who can fight ("fighter")
-    whisper: str = ""  # on the nights the runner plays itself the tutor says what it would press: "" never, so only led nights teach by example; "fights" only when somebody is after the runner; "all" always, which made it dither
+    whisper: str = ""  # on the nights the runner plays itself the tutor says what it would press: "" never, so only led nights teach by example; "fights" only when somebody is after the runner, and from a tutor who would rather not be seen ("shade") also when to use a tool, press a button or go on tiptoe, but never which way to go; "all" always, which made it dither
     pay: dict[str, float] = field(default_factory=lambda: {"goal": 0.5, "escaped": 1.0, "caught": -1.0, "timeout": -0.5, "newly seen": 1.0, "hearts lost": -0.1, "idle": -0.003, "walk covered": 0.0, "a tenth of a second": 0.0})
     save_minutes: float = 5.0
 
@@ -319,6 +319,7 @@ class School:
                 r["advice"][:, t] = torch.from_numpy(w.advice.astype(np.int64))
                 if c.whisper == "fights":
                     r["advice"][torch.from_numpy(~self.led[i] & (w.pressing == 0)), t] = 255
+                    r["advice"][torch.from_numpy(~self.led[i] & (w.pressing == 2)), t, 0] = 255
                 r["heading"][:, t] = torch.from_numpy(w.heading)
                 noise = -torch.log(-torch.log(torch.rand(w.n, p.mask, generator=self.gen).clamp(1e-9, 1 - 1e-7)))
                 led = torch.from_numpy(self.led[i] & (w.advice < 255).all(1))
@@ -375,8 +376,8 @@ class School:
         share = whole[..., self.whole.share]
         cuts, sums, count = self.net.cuts, torch.zeros(8, device=self.dev), 0
         hint, advice = 1.0 if watching else c.tutor_worth * self._tutor(), r["advice"]
-        told = ((advice < 255).all(-1) & (torch.tensor(bool(c.whisper), device=self.dev) | ~r["own"])).float()
-        advised = advice * told[..., None].long() + torch.tensor(cuts[:-1], device=self.dev)
+        told = ((advice < 255) & (torch.tensor(bool(c.whisper), device=self.dev) | ~r["own"])[..., None]).float()  # for the way, the pace and the hands
+        advised = advice * told.long() + torch.tensor(cuts[:-1], device=self.dev)
         index = r["pads"] + torch.tensor(cuts[:-1], device=self.dev)
         for _ in range(c.passes):
             for pick in torch.randperm(n, generator=self.gen).to(self.dev).split(max(1, c.batch // self.ranks)):
@@ -396,7 +397,7 @@ class School:
                 ok = seen[pick]
                 recite = F.binary_cross_entropy_with_logits(said[..., :3], ok.float()) + (F.smooth_l1_loss(said[..., 3:9].unflatten(-1, (3, 2)), where[pick], beta=0.2, reduction="none").sum(-1) * ok).sum() / ok.sum().clamp(min=1) + F.mse_loss(said[..., 9], share[pick])
                 loss = c.recite * recite if watching else push - c.variety * variety + c.recite * recite
-                follow = -(torch.gather(lp, -1, advised[pick]).clamp(min=-12).sum(-1) * told[pick]).sum() / told[pick].sum().clamp(min=1)
+                follow = -(torch.gather(lp, -1, advised[pick]).clamp(min=-12) * told[pick]).sum() / told[pick].amax(-1).sum().clamp(min=1)
                 on, there = r["heading"][pick].split((1, 3), -1)
                 ahead = (F.smooth_l1_loss(self.ahead(z), there.clamp(-3, 3), beta=0.2, reduction="none").sum(-1, keepdim=True) * on).sum() / on.sum().clamp(min=1)
                 if hint:

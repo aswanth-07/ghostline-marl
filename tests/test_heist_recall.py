@@ -176,6 +176,16 @@ def test_a_tutor_who_can_fight_whispers_on_nights_with_guards(tmp_path):
         assert 0 < told < 0.7 < (r["advice"] < 255).all(-1).float().mean()
     finally:
         school.close()
+    school = School(Config(out=str(tmp_path / "c"), envs=4, workers=1, ranks=1, fast=False, horizon=48, batch=4, start=str(tmp_path / "a" / "runner.npz"), tutor="shade", watch=1e4, whisper="fights", hard=True, level=6.0, seen_first=0.25))
+    try:
+        school.led = [np.zeros_like(x) for x in school.led]
+        said = school.play()
+        said = {**said, "own": torch.ones_like(said["own"])}
+        way, pace = said["advice"][..., 0] < 255, said["advice"][..., 1:] < 255
+        assert bool((pace.all(-1) == pace.any(-1)).all()) and way.float().mean() < 0.5 < pace[..., 0].float().mean()  # it says how to go and what to press, and leaves the way to the runner
+        assert school.learn(said)["off_the_tutor"] > 0
+    finally:
+        school.close()
 
 
 BROWSER = """

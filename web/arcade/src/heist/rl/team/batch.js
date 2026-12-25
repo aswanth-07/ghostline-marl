@@ -15,7 +15,7 @@
 // With `tutor` a runner by the same senses says at every decision of a network's
 // runner what it would press there itself (`advice`, 255 where it says nothing)
 // where it would be going (`heading`, from its own sketch of what was in sight), and
-// whether its word is about somebody who is after it and not about the way (`pressing`).
+// what its word is about (`pressing`): 1 somebody who is after it, 2 the way but with a pace and hands that keep it unseen, 0 the way alone.
 import { HeistEnv } from '../env.js';
 import { OBS_SIZE } from '../observe.js';
 import { ACTION_SIZES, MASK_SIZE, mayPress } from './hands.js';
@@ -99,7 +99,7 @@ export class TeamBatch {
     }
     this.status[i] |= (s.took - 1) * TOOK; if (!env.done) this._ask(i, a[0]);
   }
-  _ask(i, did) { const { tutor } = this.slots[i]; if (tutor) { this.advice.set(tutor(did), i * 3); this.pressing[i] = tutor.pressing ? 1 : 0; if (tutor.heading) this.heading.set(tutor.heading(), i * 4); } }
+  _ask(i, did) { const { tutor } = this.slots[i]; if (tutor) { this.advice.set(tutor(did), i * 3); this.pressing[i] = +tutor.pressing; if (tutor.heading) this.heading.set(tutor.heading(), i * 4); } }
   // A tutor teaches no press that does nothing: what is off the list right now becomes the first thing that is on it.
   _possible(i) { for (let h = 0, at = i * MASK_SIZE; h < 3; at += ACTION_SIZES[h++]) { const said = this.advice[i * 3 + h]; if (said < 255 && !this.mask[at + said]) this.advice[i * 3 + h] = this.mask.subarray(at, at + ACTION_SIZES[h]).indexOf(1); } }
   _play(s, a) { const { env } = s; env.decide(a[0], a[1], a[2]); while (!env.tick()); env.settle(); }

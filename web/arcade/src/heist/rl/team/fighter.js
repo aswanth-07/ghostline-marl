@@ -32,7 +32,7 @@ export const HABITS = Object.freeze({ meet: [0.05, 0.26], through: 0.1, reach: 5
 export function fighter(habits = HABITS, quiet = null) {
   const H = { ...HABITS, ...habits };
   return (seed, o) => {
-    const still = quiet && quiet(seed, o), nav = explorer(false, still && still.make)(seed, o); let did = 0, hot = 0, inside = 0;
+    const still = quiet && quiet(seed, o), nav = explorer(false, still && still.make)(seed, o); let did = 0, hot = 0, inside = 0, about = 1;
     const room = (m, need) => o[S.wall + ((m - 1) * 4) * F.walls.cols] * VIEW > need;
     const people = () => { const out = []; for (let i = 0; i < F.people.rows; i++) { const k = F.people.at + i * F.people.cols; if (!o[k]) break; if (o[k + P.staff] || (o[k + P.out] && !o[k + P.floor])) continue; const x = o[k + P.x] * VIEW, y = o[k + P.y] * VIEW; out.push({ k, x, y, d: Exact.hypot(x, y), man: !o[k + P.hound] && !o[k + P.drone], open: o[k + P.open] > 0, floor: o[k + P.floor] > 0, hunts: o[k + P.hunts] > 0, blow: o[k + P.blow] > 0, soon: o[k + P.soon], far: o[k + P.far] * 300, swing: o[k + P.swing] > 0, dart: o[k + P.dart] > 0 }); } return out; };
     // the way to roll: past them if there is room, or else across
@@ -40,7 +40,7 @@ export function fighter(habits = HABITS, quiet = null) {
     const wits = (go) => {
       if (o[S.duct] || o[S.haul]) return go; const near = people(), hunters = near.filter((q) => q.hunts || q.blow), hurt = o[S.health] < H.heal;
       hot = hunters.length ? 40 : Math.max(0, hot - 1);
-      if (o[S.hidden]) { inside++; const quietly = still && still.lurk(), stay = !o[S.opened] && inside < 600 && (hurt || hot > 0 || quietly); return stay ? [0, 0, 0] : [0, 0, o[S.down] ? 0 : 1]; } inside = 0; if (still && !hot) return still.calm(go, nav);
+      if (o[S.hidden]) { inside++; const quietly = still && still.lurk(), stay = !o[S.opened] && inside < 600 && (hurt || hot > 0 || quietly); return stay ? [0, 0, 0] : [0, 0, o[S.down] ? 0 : 1]; } inside = 0; if (still && !hot) { const a = still.calm(go, nav); about = a[2] > 1 ? 1 : 2; return a; }
       // what is on its way to me, and when does it arrive?
       let first = null, soon = 9; for (const q of near) if (q.blow && q.d < q.far + 30) { const t = q.soon + (q.swing ? 0 : q.dart ? q.d / DART : Math.max(0, q.d - 24) / RUSH); if (t < soon) { soon = t; first = q; } }
       if (o[S.dart] && o[S.passes] > -0.02 && o[S.passes] < soon) { soon = o[S.passes]; first = { x: o[S.dart + 1], y: o[S.dart + 2], flying: true }; }
@@ -63,7 +63,8 @@ export function fighter(habits = HABITS, quiet = null) {
       return go;
     };
     // `real`: the move that was really made since the last call, for when somebody else plays
-    const act = (real = did) => { did = real; const go = nav(did, hot > 0), a = wits(go); act.pressing = a !== go; did = a[0]; return a; };
-    act.pressing = false; act.heading = nav.heading; return act; // pressing: what it said last is about somebody who is after it, not about the way
+    const act = (real = did) => { did = real; about = 1; const go = nav(did, hot > 0), a = wits(go); act.pressing = about > 1 ? 2 : a !== go ? 1 : 0; did = a[0]; return a; };
+    act.pressing = 0; act.heading = nav.heading; return act;
+    // pressing: what it said last is 1 about somebody who is after it, or a tool; 2 about the way, but its pace and its hands say how to stay unseen; 0 about the way alone
   };
 }

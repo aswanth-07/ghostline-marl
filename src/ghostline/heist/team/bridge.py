@@ -33,7 +33,7 @@ class Worker(base._Worker):
         self.signals = np.zeros((n, len(s["signals"])), np.float32)
         self.mask, self.status = np.zeros((n, s["mask"]), np.uint8), np.zeros(n, np.uint8)
         self.advice = np.full((n, 3), 255, np.uint8)  # what the tutor would press, where there is one
-        self.pressing = np.zeros(n, np.uint8)  # 1 where that is about somebody who is after it, and not about the way
+        self.pressing = np.zeros(n, np.uint8)  # 1 where that is about somebody who is after it, or a tool to throw; 2 where only the pace and the hands are; 0 where it is about the way
         self.heading = np.zeros((n, 4), np.float32)  # and where it would be going, from its own sketch
         self.who, self.seat, self.truth = np.zeros(0, np.uint32), np.zeros(0, np.uint32), np.zeros((0, 2), np.float32)  # which night, which of its guards, and where the runner is in their picture (for an exercise only)
         self.ctx, self.rows, self.can = np.zeros((0, s["ctx"]), np.float32), np.zeros((0, s["rows"], s["row"]), np.float32), np.zeros((0, s["rows"]), np.uint8)
