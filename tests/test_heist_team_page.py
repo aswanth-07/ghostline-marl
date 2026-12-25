@@ -49,6 +49,12 @@ def test_a_run_becomes_the_files_the_page_reads(tmp_path: Path) -> None:
     assert len(team["layers"]) == 18 and "early" not in made and "early" not in team  # the guess at the end is for training only
     assert "EARLY = false" in (tmp_path / "out" / "early.js").read_text(encoding="utf-8")
 
+    # The runner on the page is from before it looked at people from close up; a new one brings that along.
+    write(tmp_path / "runner.npz", [*arrays, [256, 4], [4], [32, 85], [32], [32, 8], [24, 32], [24], [64, 48], [64]], columns=names)
+    assert put(tmp_path, tmp_path / "out").returncode == 0
+    made = page("runner.js", tmp_path / "out")
+    assert made["shape"] == {**runner["shape"], "close": 32} and made["tensors"]["close.out.weight"]["shape"] == [64, 48] and not any(name.startswith("recite") for name in made["tensors"])
+
     # Guards from before the last few numbers were added still play; the new numbers say nothing to them.
     write(tmp_path / "guards.npz", [[len(guards["ctx"]) - 6, wide], *body[1:]], ctx=guards["ctx"][6:], row=guards["row"])
     done = put(tmp_path, tmp_path / "out", "--early")

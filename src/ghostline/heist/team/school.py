@@ -498,7 +498,8 @@ class School:
                 self.net.set([file[f"w{i}"] for i in range(sum(name[0] == "w" for name in file.files))])
             return {}
         saved = torch.load(path, map_location=self.dev, weights_only=True)
-        self.net.load_state_dict(saved["net"])
+        close = {name: x for name, x in self.net.state_dict().items() if name.startswith("close.")}  # a runner from before it had the close look gets one that says nothing yet
+        self.net.load_state_dict({**close, **saved["net"]})
         self.already = tuple(saved.get("steady", (1.0, 1.0, 1.0)))
         self.judge.load_state_dict(saved["judge"])
         if "ahead" in saved:

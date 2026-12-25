@@ -41,6 +41,23 @@ class Level {
   run(x) { const n = x.length; let m = 0, s = 0; for (let i = 0; i < n; i++) m += x[i]; m /= n; for (let i = 0; i < n; i++) s += (x[i] - m) * (x[i] - m); s = Math.sqrt(s / n + 1e-5); for (let i = 0; i < n; i++) x[i] = ((x[i] - m) / s) * this.w[i] + this.bias[i]; return x; }
 }
 
+// A close look at everybody in sight, one by one: the same senses, with what lies near magnified.
+class Close {
+  constructor(L) { this.who = L('close.who'); this.turned = L('close.turned'); this.next = L('close.next'); this.out = L('close.out'); this.f = part('people'); const c = (n) => this.f.columns.indexOf(n); this.pairs = PAIRS.filter(([a]) => c(a) >= 0).map((p) => p.map(c)); this.soon = c('seconds until the blow'); this.me = part('hands').at + part('hands').cols; this.ahead = new Float32Array(this.turned.a); }
+  meet(obs) { // what is the same whichever way it walks
+    const { f, me } = this; this.people = []; for (let r = 0; r < f.rows; r++) { const at = f.at + r * f.cols; if (!obs[at]) continue; const [a, b] = this.pairs[0], x = obs[at + a], y = obs[at + b], far = Math.sqrt(x * x + y * y), k = 8 / Math.max(1, far * 2), soon = obs[at + this.soon];
+      this.people.push({ at, x: x * k, y: y * k, plain: Float32Array.from(this.who.run(obs.subarray(at, at + f.cols), obs.subarray(0, me), [far, Math.min(4, far * 8), Math.min(4, soon * 4), Math.min(4, soon * 10)])) }); }
+  }
+  run(obs, c, s) { // for one way to walk
+    const n = this.next.b, both = new Float32Array(2 * n).fill(-1, n), { ahead } = this;
+    for (const p of this.people) {
+      const turn = (x, y, k) => { ahead[k] = x * c + y * s; ahead[k + 1] = y * c - x * s; }; this.pairs.forEach(([a, b], q) => turn(obs[p.at + a], obs[p.at + b], 2 * q)); turn(p.x, p.y, 2 * this.pairs.length);
+      const h = this.turned.run(ahead); for (let i = 0; i < h.length; i++) h[i] += p.plain[i]; const e = swish(this.next.run(swish(h))); for (let i = 0; i < n; i++) { both[i] += e[i] / 2; if (e[i] > both[n + i]) both[n + i] = e[i]; }
+    }
+    return this.out.run(both);
+  }
+}
+
 export class Recall {
   constructor(file, random = null) {
     if (file.ghostline !== 'heist-runner') throw new Error('this is not a trained runner');
@@ -51,6 +68,7 @@ export class Recall {
     this.look = [L('look.0'), N('look.1'), L('look.3'), N('look.4')]; this.gruX = new Linear(t['gru.weight_ih_l0'], t['gru.bias_ih_l0']); this.gruH = new Linear(t['gru.weight_hh_l0'], t['gru.bias_hh_l0']);
     this.note = [L('write.0'), L('write.2'), N('write.3')]; this.asks = [L('asks.0'), L('asks.1')]; this.keys = [L('keys.0'), L('keys.1')]; this.says = [L('says.0'), L('says.1')]; this.mix = [L('mix.0'), N('mix.1')]; this.act = L('act');
     this.first = L('eight.first'); this.also = L('eight.also'); this.second = L('eight.second'); this.level = N('eight.level'); this.turned = FIELDS.map((_, i) => L(`eight.turned.${i}`)); this.plain = FIELDS.map((_, i) => L(`eight.plain.${i}`)); this.each = this.plain[0].b;
+    this.close = t['close.out.weight'] ? new Close(L) : null; // a runner from before it looked closely at people has none
     this.go = L('step'); this.then = L('then'); this.stay = read(t.keep);
     this.fields = FIELDS.map((f) => { const p = part(f); return { ...p, pairs: PAIRS.filter(([a]) => p.columns.includes(a)).map(([a, b]) => [p.columns.indexOf(a), p.columns.indexOf(b)]) }; });
     this.mood = new Float32Array(mood); this.before = new Float32Array(MASK_SIZE); this.found = [0, 1].map(() => new Float32Array(heads * (this.V + TIES) + counts * (1 + TIES))); this.where = [0, 1].map(() => new Float32Array(this.N * TIES));
@@ -97,8 +115,9 @@ export class Recall {
   }
   // The same yardstick for each of the eight ways, turned so that this way is always "ahead".
   eight(obs, z) {
-    const { before, pages, lies, where, first, each } = this, walls = part('walls'), sight = part('sight').at, danger = part('danger').at, blows = part('blows').at, also = this.also.run(z), n = walls.rows, x = new Float32Array(first.a), ahead = new Float32Array(10), of = this.fields.map((f, i) => { // what does not turn is worked out once
+    const { before, pages, lies, where, first, each, close } = this, walls = part('walls'), sight = part('sight').at, danger = part('danger').at, blows = part('blows').at, also = this.also.run(z), n = walls.rows, x = new Float32Array(first.a), ahead = new Float32Array(10), of = this.fields.map((f, i) => { // what does not turn is worked out once
       const rows = []; for (let r = 0; r < f.rows; r++) rows.push(obs[f.at + r * f.cols] ? Float32Array.from(this.plain[i].run(obs.subarray(f.at + r * f.cols, f.at + (r + 1) * f.cols))) : null); return rows; });
+    close?.meet(obs);
     for (let w = 0; w < 8; w++) {
       const c = COS[w], s = SIN[w], turn = (a, b, k) => { x[k] = a * c + b * s; x[k + 1] = b * c - a * s; }; let k = 0; x.fill(0);
       for (let j = -4; j <= 4; j++) { const r = walls.at + ((w * (n / 8) + j + n) % n) * walls.cols; for (let q = 0; q < walls.cols; q++) x[k++] = obs[r + q]; } for (let j = -4; j <= 4; j++) x[k++] = obs[sight + ((w * (n / 8) + j + n) % n)];
@@ -109,7 +128,7 @@ export class Recall {
         const o = p * TIES, cos = lies[o + 2] * c + lies[o + 3] * s, d = lies[o + 6] * 1000; let band = 0; while (band < 3 && d >= BANDS[band + 1]) band++;
         for (let q = 0; q < 2; q++) { const near = exp((q ? 20 : 4) * (cos - 1)) / 4, at = k + q * 12 + band * 3; x[at] += near; x[at + 1] += near * lies[o + 9]; x[at + 2] += near * lies[o + 11]; }
       }
-      const a = first.run(x); for (let i = 0; i < a.length; i++) a[i] += also[i]; this.ways[w].set(swish(this.level.run(this.second.run(swish(a)))));
+      const a = first.run(x), near = close?.run(obs, c, s); for (let i = 0; i < a.length; i++) a[i] += also[i] + (near ? near[i] : 0); this.ways[w].set(swish(this.level.run(this.second.run(swish(a)))));
     }
     return this.ways;
   }

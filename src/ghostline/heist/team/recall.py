@@ -12,6 +12,9 @@ Everything it knows about the building it has to have seen, and to have kept:
            step count. The network leafs through them by what they show and by how
            far back along its own steps they lie, twice for every decision.
 
+Who is around it is looked at person by person from close up (``Close``): in a
+fight a hand's breadth and a tenth of a second decide.
+
 A new night starts with an empty notebook. Nothing in here reads the game: the
 only way in is the row of senses.
 
@@ -102,8 +105,8 @@ class Eight(nn.Module):
         self.second = _linear(wide, wide)
         self.level = nn.LayerNorm(wide)
 
-    def forward(self, obs: Tensor, before: Tensor, z: Tensor, where: Tensor, ties: Tensor, there: Tensor) -> Tensor:
-        """obs (E,T,S), before (E,T,buttons), z (E,T,Z), where (E,T,N,TIES), ties (E,T,K,TIES), there (E,T,K) -> (E,T,8,wide)."""
+    def forward(self, obs: Tensor, before: Tensor, z: Tensor, where: Tensor, ties: Tensor, there: Tensor, near: Tensor) -> Tensor:
+        """obs (E,T,S), before (E,T,buttons), z (E,T,Z), where (E,T,N,TIES), ties (E,T,K,TIES), there (E,T,K), near (E,T,8,wide) -> (E,T,8,wide)."""
 
         turn = self.turn
         parts = [obs[..., self.rays], obs[..., self.feel], torch.einsum("etpc,wac->etwpa", obs[..., self.own], turn).flatten(3), before[..., self.last]]
@@ -121,16 +124,55 @@ class Eight(nn.Module):
         kind = torch.stack((torch.ones_like(d), ties[..., 9], ties[..., 11]), -1)
         weight = (band[..., None] * kind[..., None, :]).flatten(3)  # (E,T,K,bands * 3)
         parts.append(torch.einsum("etcwk,etkf->etwcf", cone, weight).flatten(3) / 4)
-        x = F.silu(self.first(torch.cat(parts, -1)) + self.also(z)[:, :, None])
+        x = F.silu(self.first(torch.cat(parts, -1)) + self.also(z)[:, :, None] + near)
         return F.silu(self.level(self.second(x)))
+
+
+class Close(nn.Module):
+    """A close look at everybody in sight, one by one, for each of the eight ways to walk.
+
+    ``Eight`` hears of people as it does of doors and lockers, in one glance and
+    all of them added up. That will do to walk round somebody. In a fight it
+    was a blur: whether to step in, step back, meet a blow or roll through it
+    hangs on several things about one person at once, all within an arm's
+    length. So here every person gets two layers of their own, together with
+    what the runner feels in its own body, and what lies near is magnified. The
+    numbers are the very same senses.
+    """
+
+    NEAR = 8.0  # how much closer it looks
+
+    def __init__(self, senses: Senses, wide: int, first: int = 32):
+        super().__init__()
+        p, second = senses.parts["people"], first * 3 // 4
+        self.at, self.rows, self.cols = p["at"], p["rows"], p["cols"]
+        self.pairs = [[p["columns"].index(a), p["columns"].index(b)] for a, b in Eight.PAIRS if a in p["columns"]]
+        self.soon, self.me = p["columns"].index("seconds until the blow"), senses.parts["hands"]["at"] + senses.parts["hands"]["cols"]  # its body and its hands come first in the row of senses
+        self.who = _linear(self.cols + self.me + 4, first)
+        self.turned = nn.Linear(2 * len(self.pairs) + 2, first, bias=False)
+        self.next = _linear(first, second)
+        self.out = _linear(2 * second, wide)
+        nn.init.zeros_(self.out.weight)  # it starts out saying nothing, so a runner that learned without it plays as before
+
+    def forward(self, obs: Tensor, turn: Tensor) -> Tensor:
+        """obs (E,T,S), turn (8, along or across, x or y) -> (E,T,8,wide)"""
+
+        x = obs[..., self.at : self.at + self.rows * self.cols].unflatten(-1, (self.rows, self.cols))
+        place, soon, here = x[..., self.pairs[0]], x[..., self.soon : self.soon + 1], x[:, :, None, :, :1]
+        far = torch.sqrt((place * place).sum(-1, keepdim=True))
+        near = place * self.NEAR / (far * self.NEAR / 4).clamp(min=1)
+        plain = self.who(torch.cat((x, obs[..., : self.me][:, :, None].expand(-1, -1, self.rows, -1), far, (far * self.NEAR).clamp(max=4), (soon * 4).clamp(max=4), (soon * 10).clamp(max=4)), -1))
+        ahead = torch.einsum("etrpc,wac->etwrpa", torch.cat((x[..., self.pairs], near[..., None, :]), -2), turn).flatten(4)
+        each = F.silu(self.next(F.silu(plain[:, :, None] + self.turned(ahead)))) * here
+        return self.out(torch.cat((each.sum(3) / 2, (each - 1000 * (1 - here)).amax(3).clamp(min=-1)), -1))
 
 
 class Runner(nn.Module):
     """Senses and memory -> move, pace, act."""
 
-    def __init__(self, schema: dict[str, Any], wide: int = 256, mood: int = 192, page: int = 48, heads: int = 4, counts: int = 6, seed: int = 0):
+    def __init__(self, schema: dict[str, Any], wide: int = 256, mood: int = 192, page: int = 48, heads: int = 4, counts: int = 6, close: int = 32, seed: int = 0):
         super().__init__()
-        self.shape = {"wide": wide, "mood": mood, "page": page, "heads": heads, "counts": counts}
+        self.shape = {"wide": wide, "mood": mood, "page": page, "heads": heads, "counts": counts, "close": close}
         self.senses, self.actions = Senses(schema), tuple(schema["actions"])
         self.cuts = np.cumsum((0, *self.actions)).tolist()
         self.heads, self.counts, self.key, self.mood_size, self.page_size = heads, counts, 16, mood, page
@@ -157,6 +199,7 @@ class Runner(nn.Module):
             self.then = _linear(self.eight.wide, sum(self.actions[1:]), 0.01)
             self.keep = nn.Parameter(torch.tensor([3.0, 1.5, 1.5]))
             self.recite = _linear(wide, RECITE, 0.1)  # training only: say where the things it has seen are
+            self.close = Close(self.senses, self.eight.wide, close)  # last, so that weights from before it had this still fit (``set``)
 
     # ------------------------------------------------------------ the notebook
     @staticmethod
@@ -273,7 +316,7 @@ class Runner(nn.Module):
         there = (begin[:, None] <= moment) & (moment < end[:, None])
         ties = self.ties(away, (clock[:, :, None] - page_time[:, None]).to(away.dtype), visits[:, None].expand_as(there))
         z, where = self.think(x, h, self.shelve(self.write(raw)), ties, there)
-        return self.choose(z, self.eight(obs, before, z, where, ties, there), can, before, pads)[0], z
+        return self.choose(z, self.eight(obs, before, z, where, ties, there, self.close(obs, self.eight.turn)), can, before, pads)[0], z
 
     # ------------------------------------------------------------ playing
     def glance(self, obs: Tensor, before: Tensor, mood: Tensor, away: Tensor, age: Tensor, visits: Tensor, there: Tensor, keys0: Tensor, says0: Tensor, keys1: Tensor, says1: Tensor, can: Tensor, noise: Tensor) -> tuple[Tensor, Tensor, Tensor]:
@@ -283,7 +326,8 @@ class Runner(nn.Module):
         h, last = self.gru(torch.cat((x, before[:, None]), -1), mood[None])
         ties, there = self.ties(away, age, visits)[:, None], there[:, None]
         z, where = self.think(x, h, [(keys0, says0), (keys1, says1)], ties, there)
-        lp, pads = self.choose(z, self.eight(obs[:, None], before[:, None], z, where, ties, there), can[:, None], before[:, None], None, noise[:, None])
+        obs = obs[:, None]
+        lp, pads = self.choose(z, self.eight(obs, before[:, None], z, where, ties, there, self.close(obs, self.eight.turn)), can[:, None], before[:, None], None, noise[:, None])
         return lp[:, 0], pads[:, 0], last[0]
 
     # ------------------------------------------------------------ keeping
@@ -295,7 +339,9 @@ class Runner(nn.Module):
         return [p.detach().cpu().numpy().copy() for p in self.parameters()]
 
     def set(self, values: Sequence[np.ndarray]) -> "Runner":
-        mine = self.params
+        mine, close = self.params, self.close.state_dict()
+        if len(values) == len(mine) - len(close):  # from before it had the close look: that says nothing until it learns
+            values = [*values, *(np.zeros_like(p.cpu().numpy()) if name.startswith("out") else p.cpu().numpy() for name, p in close.items())]
         if [tuple(p.shape) for p in mine] != [tuple(v.shape) for v in values]:
             raise ValueError("these weights belong to a runner of another shape")
         with torch.no_grad():

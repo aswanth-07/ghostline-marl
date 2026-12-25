@@ -42,9 +42,13 @@ RUNNER = [
     *(f"gru.{part}_l0" for part in ("weight_ih", "weight_hh", "bias_ih", "bias_hh")),
     *_both("write.0", "write.2", "write.3", "asks.0", "asks.1", "keys.0", "keys.1", "says.0", "says.1", "mix.0", "mix.1", "act"),
     *(f"eight.turned.{i}.weight" for i in range(11)),
-    *_both(*(f"eight.plain.{i}" for i in range(11)), "eight.first", "eight.also", "eight.second", "eight.level", "step", "then"),
+    *_both(*(f"eight.plain.{i}" for i in range(11)), "eight.first", "eight.also", "eight.second", "eight.level", "step", "then", "recite"),
+    "close.who.weight",
+    "close.who.bias",
+    "close.turned.weight",
+    *_both("close.next", "close.out"),
 ]
-SHAPE = {"wide": 256, "mood": 192, "page": 48, "heads": 4, "counts": 6}
+SHAPE = {"wide": 256, "mood": 192, "page": 48, "heads": 4, "counts": 6, "close": 32}
 BODY, MEMORY = 12, 6  # the guards' arrays: what they decide with, and what they remember with
 
 
@@ -69,12 +73,12 @@ def runner(path: Path, game: dict[str, Any]) -> dict[str, Any]:
     weights, meta = read(path)
     if meta.get("columns") != [f"{p['name']}/{row}/{c}" for p in game["parts"] for row in range(p["rows"]) for c in p["columns"]]:
         raise SystemExit(f"{path}: this runner was trained on other senses than the game now gives")
-    if len(weights) < len(RUNNER):
+    if len(weights) not in (len(RUNNER), len(RUNNER) - 7):  # a runner from before the close look at people lacks its seven arrays, and plays without it
         raise SystemExit(f"{path}: {len(weights)} arrays, and a runner has {len(RUNNER)}")
-    tensors = dict(zip(RUNNER, weights))  # what is left over only training needs
+    tensors = {name: w for name, w in zip(RUNNER, weights) if not name.startswith("recite")}  # the recital only training needs
     if tensors["act.weight"].shape != (sum(game["actions"]), SHAPE["wide"]) or tensors["gru.weight_hh_l0"].shape != (3 * SHAPE["mood"], SHAPE["mood"]):
         raise SystemExit(f"{path}: this runner has another shape, or other buttons, than the game now has")
-    return {"ghostline": "heist-runner", "version": 1, "senses": game["senses"], "actions": game["actions"], "shape": SHAPE, "tensors": {name: layer(w) for name, w in tensors.items()}}
+    return {"ghostline": "heist-runner", "version": 1, "senses": game["senses"], "actions": game["actions"], "shape": {k: v for k, v in SHAPE.items() if k != "close" or "close.out.weight" in tensors}, "tensors": {name: layer(w) for name, w in tensors.items()}}
 
 
 def guards(path: Path, game: dict[str, Any]) -> dict[str, Any]:

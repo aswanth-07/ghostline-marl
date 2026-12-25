@@ -65,6 +65,8 @@ def test_learning_goes_over_what_playing_did(nights):
 
 def test_every_weight_of_the_runner_learns(nights):
     net = Runner(nights.schema, seed=1)
+    with torch.no_grad():
+        net.close.out.weight.normal_(0, 0.01)  # which starts at nothing, and what lies behind it learns once it says something
     player = Player(net, N)
     _walk(nights, player, 300, 0)
     _, pressed = _walk(nights, player, 120, 1, record=True)
@@ -74,6 +76,28 @@ def test_every_weight_of_the_runner_learns(nights):
     never = [f"eight.{part}.{i}." for i, (at, rows, cols, _) in enumerate(net.eight.fields) for part in ("turned", "plain") if not bool(stretch.obs[..., at : at + rows * cols : cols].any())]  # say, no dart flew by
     idle = [name for name, p in net.named_parameters() if p.grad is None or not float(p.grad.abs().max()) > 0]
     assert len(never) <= 4 and all(name.startswith(("recite", *never)) for name in idle), idle  # the recital is an exercise of its own
+
+
+def test_a_runner_from_before_the_close_look_plays_as_it_did(nights):
+    """Its weights lack the seven arrays of ``Close``: it says nothing at first, minds nobody, and can learn."""
+
+    net, other = Runner(nights.schema, seed=1), Runner(nights.schema, seed=9)
+    _, pressed = _walk(nights, Player(net, N), 200, 0)
+    player = Player(net, N)
+    _, pressed = _walk(nights, player, 60, 1, record=True)
+    stretch = player.seats.tape.cut()
+    people = net.senses.parts["people"]
+    assert bool(stretch.obs[..., people["at"]].any())  # somebody is about
+    with torch.no_grad():
+        other.close.out.weight.normal_()
+        new, close = net.get(), len(net.close.state_dict())
+        said = net.stretch(stretch, pressed)[0]
+        assert not torch.allclose(other.set(new[:-close]).stretch(stretch, pressed)[0], other.set([*new[:-1], new[-1] + 1]).stretch(stretch, pressed)[0])
+        assert torch.equal(other.set(new[:-close]).stretch(stretch, pressed)[0], said)
+    with pytest.raises(ValueError):
+        other.set(new[:-1])
+    other.stretch(stretch, pressed)[0].sum().backward()
+    assert float(other.close.out.weight.grad.abs().max()) > 0
 
 
 def test_a_new_night_starts_from_nothing(nights):
@@ -211,6 +235,7 @@ def test_the_browser_thinks_the_same(nights, tmp_path):
     with torch.no_grad():  # a new network hardly minds what it sees, so make it opinionated
         for layer in (net.act, net.step, net.then):
             layer.weight *= 40
+        net.close.out.weight.normal_(0, 0.5, generator=torch.Generator().manual_seed(8))
     player, tape = Player(net, N), []
     rng = torch.Generator().manual_seed(6)
     for t in range(260):
@@ -222,6 +247,8 @@ def test_the_browser_thinks_the_same(nights, tmp_path):
         tape.append((obs, can, fresh[:1], pads[:1].numpy().astype(np.uint8), lp[:1].exp().numpy()))
         nights.send_step(pads.numpy().astype(np.uint8), np.zeros(N, np.uint8))
         nights.receive()
+    people = net.senses.parts["people"]
+    assert sum(bool(row[0][:, people["at"] : people["at"] + 2 * people["cols"] : people["cols"]].all()) for row in tape) > 20  # two at once, often enough to tell whether it looks at both
     for name, part, kind in zip(("obs", "can", "new", "pads"), zip(*tape), ("<f4", "u1", "u1", "u1")):
         np.concatenate(part).astype(kind).tofile(tmp_path / name)
     export_runner(net, nights.schema, tmp_path / "net.json")
