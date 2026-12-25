@@ -293,10 +293,44 @@ A second fault was found at the same time: the guards' running average was start
 runner met had none. The guards who were learning always had theirs, and the comparison above was scored with them, so it stands. The average holds the
 memory now, and a test checks the file and the earlier selves. The run started over from the same weights as before.
 
+## A teacher who can fight, and one who would rather not be seen
+
+What the runner had copied until then was a script that searches and never fights, so everything it knew of fighting it had found out alone. Two more
+scripts play by the runner's own senses and nothing else, so whatever they do can be shown to it:
+
+- **`fighter.js`** meets a swing just before it lands, rolls through what cannot be met, finishes whoever is off balance, and lets off its pulse, smoke or
+  glue when there are too many of them.
+- **`shade.js`** has the same hands, but would rather not need them. It remembers for a few seconds whom it saw or heard and which way they looked, works
+  out on its own sketch where they would see it, goes round, waits, goes on tiptoe near somebody's ears, and slips into a locker while nobody looks.
+  When the wait gets long it throws a coin or a ringing phone to have a guard look elsewhere, blinds a camera with its pulse, or comes up behind a
+  guard who stands alone. Once somebody is after it, it fights like the other.
+
+Against the game's own guards, 60 nights a cell, seeds that are used for nothing else:
+
+| Script | away at setting 1 / 2 / 3 | made sure of by a guard, a minute | in somebody's sight | away and never made out |
+|---|---|---|---|---|
+| `fighter` | 98 / 95 / 83 | 2.7 / 3.0 / 2.3 | 21 / 24 / 35% | 0 / 0 / 0 |
+| `shade` | 98 / 97 / 77 | 1.1 / 1.6 / 1.6 | 10 / 15 / 27% | 13 / 0 / 0 |
+
+Its tools are there for a reason. Of what `shade` used in those 180 nights a coin had a guard go and look 64 times in 100, a phone 68, the pulse put out a
+camera or dazzled a guard 81, glue tripped somebody 45, and smoke broke off a chase 35 (`uses.js` counts this for every runner, and
+`heist_team_score.py` prints it).
+
+**How it is taught matters more than by whom.** The script presses the buttons on a part of the nights and the runner learns to press the same. On the nights
+the runner plays itself the script may also say what it would press now. When it did so at every step the runner became unsure of its own way: its moves
+flickered, and it got away less (9 nights of 100 against 31). When it speaks up only while somebody is after the runner, the same lesson works:
+
+| Runner, settings 1 to 3, 120 nights or more | away / caught / out of time |
+|---|---|
+| of the start | 31 / 66 / 3 |
+| after 3.1 million moves with `fighter` | 43 / 56 / 1 |
+| after 5.1 million | 50 / 48 / 3 |
+
 ## Run it
 
 ```
 python scripts/heist_team_school.py --out runs/school --minutes 60 --tutor explorer --watch 3e6 --tutor-for 5e6 --led 0.25   # the runner learns to find its way
+python scripts/heist_team_school.py --out runs/fights --start runs/school/runner.npz --tutor fighter --watch 2e6 --whisper fights --hard true --led 0.25 --tutor-for 10e6 --level 6.5   # it learns to fight; `--tutor shade` for the quiet way
 python scripts/heist_team_finds.py runs/school/state.pt --rungs 3.0       # how well, in buildings it never saw
 python scripts/heist_team_finds.py runs/school/state.pt --rungs 3.0 --players kept --loose 1 --nights 12 --out nights.json
 node web/arcade/src/heist/rl/team/film.mjs out.mp4 nights.json --night 3   # a film: the game beside what it has seen so far
