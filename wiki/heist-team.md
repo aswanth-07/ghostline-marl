@@ -8,7 +8,7 @@ status: active
 
 How the guards of [the heist](heist.md) become agents. The code is `web/arcade/src/heist/rl/team`, and the orders they
 give themselves are carried out by `web/arcade/src/heist/sim/orders.js`. [How both sides learn](heist-training.md) has the
-trainer. An early team from it is on the page, marked as still learning; none has been accepted yet.
+trainer. The pair from the end of its long run is on the page. The guards of *Play* still follow the script.
 
 ## Who decides, and when
 

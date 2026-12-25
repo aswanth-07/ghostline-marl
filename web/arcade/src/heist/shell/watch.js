@@ -11,7 +11,7 @@ const { floor, hypot, max, min, round } = Math;
 // ----------------------------------------------------------- who plays tonight
 const RUNNERS = [
   ['me', 'You', 'You play it yourself. The marks on the floor are for you alone.'],
-  ['scout', 'Scout', 'Finds its own way. Nobody tells it where anything is: it has to look, and remember.', 'It gets away most nights at 1 and 2, half at 3.'],
+  ['scout', 'Scout', 'Learned by playing. Nobody tells it where anything is: it has to look, and remember. When they see it, it fights its way out.', 1],
   ['trained', 'Prodigy', 'Learned by playing millions of moves. It never throws, fights or takes a weapon. It is told which way the goals are.'],
   ['skilled', 'Expert', 'Written by hand. Reads the room, hides, and saves its breath for the blow.'],
   ['careful', 'Careful', 'Written by hand. Waits, sneaks and steps around people.'],
@@ -19,9 +19,8 @@ const RUNNERS = [
 ];
 const GUARDS = [
   ['usual', 'The usual', 'They live their night by rules written by hand.'],
-  ['learned', 'Learning', 'Each decides alone, by what it saw and heard. No record kept.', 'They block more than they chase. Best from 3 up.'],
+  ['learned', 'Learning', 'They learned by playing. Each decides alone, by what it saw and heard. No record kept.', 1],
 ];
-const LEARNING = 'Still learning. ';
 
 const chosen = (app) => [app.me ? 'me' : app.agentId, app.guards ? 'learned' : 'usual'];
 // A choice of one from a few: the one taken is lit, and one that still learns has a gold corner.
@@ -31,7 +30,7 @@ function pick(ui, id, [, label, , early], x, y, w, on) {
   if (soon) for (let i = 0; i < 5; i++) ui.rect(x + w - 7 + i, y + 2 + i, 5 - i, 1, INK.gold);
 }
 // As tall as its longest words need, so it does not jump about as you pick; they are measured above the screen, where nobody sees them.
-const about = (ui, [, , words, early], x, y, w) => { let h = ui.para(words, x, y, w, { color: ui.INK.soft }); if (EARLY && early) h += ui.para(LEARNING + early, x, y + h, w, { color: ui.INK.gold }); return h; };
+const about = (ui, [, , words, early], x, y, w) => { let h = ui.para(words, x, y, w, { color: ui.INK.soft }); if (EARLY && early) h += ui.para('Still learning.', x, y + h, w, { color: ui.INK.gold }); return h; };
 export function lineup(ui, app, sheet) {
   const { INK } = ui, [who, team] = chosen(app), room = min(ui.w - 12, 316) - 28, longest = (list) => max(...list.map((l) => about(ui, l, 0, -999, room)));
   const said = longest(RUNNERS), b = sheet(ui, 'Who plays?', 316, 184 + said + longest(GUARDS), app), { x, w } = b, third = floor((w - 8) / 3), half = floor((w - 4) / 2); let { y } = b;

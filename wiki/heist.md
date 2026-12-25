@@ -26,7 +26,7 @@ You break into a building at night. Take the keys, open the vault, and reach a w
 - **Pictures and sound** are computed in the page. Characters, furniture, lighting, effects, ambience and music use no image or audio files.
 - **Ways out** are steel doors with a lamp for each key and a sign that is red while they are shut. Touching an open one ends the night, and then you see the getaway: the keys go in, the bolts draw back and a ride for that kind of door takes you off, with whoever was behind you banging on it. A fresh press skips it.
 - **Watch mode** lets an agent play the same building with the same rules. It opens with Prodigy, an agent that learned by playing. You can see only what it knows, follow a guard, change the speed, or take over.
-- **Who plays?** *Watch and more* on the title picks both sides. The runner is you, Prodigy, one of three written by hand, or Scout, who is told nothing and has to look and remember. The guards follow their script, or each decides alone, from what that guard saw and heard on the radio. While Scout plays you see what it is doing, a small plan of what it has seen so far, what the guards say, and what each has just decided. The dotted line runs to where a guard is heading. Scout and the learning guards are early ones, from the middle of training, and nights with those guards keep no records.
+- **Who plays?** *Watch and more* on the title picks both sides. The runner is you, Prodigy, one of three written by hand, or Scout, who is told nothing and has to look and remember. The guards follow their script, or each decides alone, from what that guard saw and heard on the radio. While Scout plays you see what it is doing, a small plan of what it has seen so far, what the guards say, and what each has just decided. The dotted line runs to where a guard is heading. Scout and the learning guards come from the end of [the long run](heist-training.md#the-long-run-that-worked). Nights with those guards keep no records.
 
 ## Play it locally
 
@@ -78,7 +78,7 @@ A few things worth knowing:
 - Every attack shows on the floor before it lands: a wedge for a swing, a lane for a lunge or a leaping dog, a line for a stun dart. It fills until the blow falls. Dash out of it, or straight through it: nothing can hit you for the first fifth of a second.
 - Red marks cost a heart. Blue marks are darts, which only slow your legs.
 - Guards run a little faster than you walk, so walking away does not work. Doors, corners, lockers, ducts and the pulse do.
-- A locker hides you only while nobody knows. A guard who saw you climb in comes over, takes the handle and pulls you out, for a heart. Press in the moment the door gives and you push past, for two dashes of energy; press too soon and they hold it shut.
+- A locker hides you only while nobody knows. A guard who saw you climb in comes over, takes the handle and pulls you out, for a heart. Staff who saw you run and tell a guard, once, and that guard comes. Press in the moment the door gives and you push past, for two dashes of energy; press too soon and they hold it shut.
 - Hit a shut locker (Strike, with nobody in reach) and it slams: a guard who has lost you goes to look in it. Coins and ringing phones draw alarmed guards too. The same guard believes each trick less every time.
 - Somebody asleep has a baton or a stun gun you can take. They wake up without it.
 - Hearts come back while nobody sees or hunts you, fastest inside a locker.
@@ -113,7 +113,7 @@ node web/arcade/src/heist/rl/check.mjs heist      # seventeen promises of the tr
 python -m pytest -q tests/test_heist_env.py       # the Python side
 ```
 
-The game is seven script files. `heist` is the first load, and the build fails when it passes 256 KiB gzip; it is 255.9 KiB in this version. `heist-mind` holds the agents, the marks that show a person the way, the picture of the ducts and the ways out (92 KiB, from `shell/mind.js`) and arrives right after the title shows. `heist-sound` (50 KiB) arrives at the first key press. `heist-brain` (360 KiB, from `shell/brain.js`) is what the trained agent learned, and arrives only when somebody watches it. `heist-duel` (104 KiB) plays the two learning sides, `heist-runner` (1.1 MiB) and `heist-guards` (145 KiB) are what each has learned, and each arrives only when somebody picks that side. The game can be played without the last six. The earlier studio keeps its limit of 200 KiB.
+The game is seven script files. `heist` is the first load, and the build fails when it passes 256 KiB gzip; it is 255.95 KiB in this version, with 50 bytes left. `heist-mind` holds the agents, the marks that show a person the way, the picture of the ducts and the ways out (92 KiB, from `shell/mind.js`) and arrives right after the title shows. `heist-sound` (50 KiB) arrives at the first key press. `heist-brain` (360 KiB, from `shell/brain.js`) is what the trained agent learned, and arrives only when somebody watches it. `heist-duel` (104 KiB) plays the two learning sides, `heist-runner` (1.1 MiB) and `heist-guards` (145 KiB) are what each has learned, and each arrives only when somebody picks that side. The game can be played without the last six. The earlier studio keeps its limit of 200 KiB.
 
 Four tools help with tuning. Drawing needs `@napi-rs/canvas`, either installed in the project or in a folder that `GHOSTLINE_CANVAS` names.
 

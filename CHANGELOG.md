@@ -25,8 +25,8 @@ All notable changes to this project are documented here. The format follows
 - Who plays? in the heist: watch Scout, a runner who is told nothing and finds its own
   way, against guards who each decide for themselves, or play against those guards
   yourself. You see what each of them is doing, what the guards say and decide, and how
-  much of the building the runner has seen. Both are early ones, still learning; the
-  usual game keeps the scripted guards.
+  much of the building the runner has seen. Both come from the end of the long
+  run, 30 million moves; the usual game keeps the scripted guards.
 - `scripts/heist_team_page.py` puts what a training run learned on the page.
 - Guards with minds of their own in the heist: each guard on alert can be asked what to
   do next, choosing between thirty-four orders from only what they have seen, heard and
@@ -63,6 +63,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- In the heist, staff who saw which locker the runner is in tell a guard once. They
+  used to cry out up to ten times a second or more, and the guard they told kept
+  starting over and never came.
 - Preserve asset-consumer errors while falling back cleanly when package resources
   are unavailable.
 - Remove the model loader's circular dependency on imitation training code.

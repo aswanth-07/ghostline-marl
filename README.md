@@ -5,8 +5,8 @@ A pixel-art heist against people who work together to stop you. Slip into a buil
 This repository is where Ghostline becomes a multi-agent game: one runner against a team of guards, each with a mind of its own.
 
 - **Built and playable:** the heist, with the rebuilt dodge, guards who carry their weight, and weapons on both sides. On the page the guards follow their script.
-- **On the page, still learning:** Scout, a runner who explores with a memory of its own and is told nothing about where things are, and guards who each decide for themselves. *Watch and more* on the title puts them against each other, or against you. **They are early ones, from the middle of training,** and the page says so.
-- **Still to come:** the finished pair, trained against each other for longer and scored on nights nobody trained on. Until then the guards you meet when you press *Play* follow their script.
+- **On the page, learned by playing:** Scout, a runner who explores with a memory of its own and is told nothing about where things are, and guards who each decide for themselves. *Watch and more* on the title puts them against each other, or against you. Both come from the end of the long run, 30 million moves against each other.
+- **The guards of *Play* follow their script.** The guards who decide for themselves gained almost nothing from the long run, so they are there to pick, not the usual ones.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.12–3.14-blue.svg)](pyproject.toml)
@@ -38,8 +38,8 @@ People in these buildings have an evening of their own: rounds, coffee, gossip, 
 |---|---|
 | The earlier trained runner against scripted guards | Before the new fights, on 50 buildings it never trained on, at each difficulty: gets away in 98%, 90%, 62% and 38% of nights at 2, 3, 4 and 5. With the new fights and no new practice: 98%, 86%, 72% and 40% on 50 other buildings. It never strikes, because it learned before there were weapons |
 | Guards choosing by a simple hand-written rule | A first look only, at difficulty 3. A scripted runner who hides and runs gets away in 27% of 60 nights instead of 63%, one who fights back in 43% instead of 80%, and the trained runner in 74% of 50 instead of 86%. Many nights end with the clock, so this team guards well but is not yet fun to play against |
-| The early pair on the page | Our own count, 24 nights a setting. Scout gets away in 96%, 92% and 46% of nights from the learning guards at 1, 2 and 3, and in 96%, 92% and 62% from the scripted ones; the pair before it managed 58%, 29% and 4%. At 4 it is 38% and 25%. A scripted expert gets away in 79%, 62% and 21% from the learning guards, and in 96%, 83% and 67% from the scripted ones. Few nights end by the clock now, 10 in 336. Scout still fights far more than it hides: about 65 swings a night, and in a hiding place less than once. With 24 nights a number can be off by 20 either way |
-| The finished pair | **Still in training. No result** |
+| The finished pair, on the page | On 250 buildings nobody trained on, 50 at each setting from 1 to 5: Scout gets away in 96%, 96%, 94%, 84% and 56% of nights from the scripted guards, and in 96%, 98%, 84%, 58% and 34% from the guards that learned beside it. Before the long run it was 56% and 46% over all five; now it is 85% and 74%. Our own count of the page's files, 30 other buildings a setting: 100%, 100%, 93%, 73% and 60%, and 100%, 97%, 87%, 43% and 40%; 12 of those 300 nights ended by the clock. With 30 nights a number can be off by 18 either way |
+| How Scout plays | It is no ghost. It is spotted about six times a night, swings about 50 times, and hides once in four nights. [How it learned](wiki/heist-training.md#the-long-run-that-worked) |
 | How hard or how much fun it is for people | Not studied |
 
 ## Train an agent

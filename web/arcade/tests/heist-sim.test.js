@@ -281,6 +281,15 @@ test('a guard whose orders come from elsewhere has no say in it either', () => {
   const { sim, h, g } = watched(3); dive(sim); run(sim, IDLE, 6); assert.equal(g.mode, 'haul'); assert.equal(g.hideId, h.id); let n = 0;
   while (g.mode === 'haul' && n++ < 5 * HZ) { assert.equal(direct(sim, g.id, { kind: 'go', x: 60, y: 60 }), false, 'busy with the door'); sim.step(IDLE); } assert.equal(sim.stats.hauls, 1);
 });
+test('staff who saw which locker say so once, and whoever they told has you out', () => {
+  // Free, or in the middle of something: the word is not lost, and not said over and over.
+  for (const d of [1, 3, 5]) for (const busy of [null, 'call', 'pursue', 'haul']) {
+    const { sim, h, g } = watched(d, 5, 'guard', 60), said = [], why = `setting ${d}, ${busy}`; g.awareness = 0; g.gone = true; dive(sim); g.gone = false; const w = person(sim, 'worker', h.sx + (g.x - h.sx) / 2, h.sy + (g.y - h.sy) / 2, 0);
+    w.nerve = 0.95; w.hideId = h.id; if (busy === 'haul') g.hideId = h.id; else if (busy) Object.assign(g, { mode: busy, step: 0, since: sim.tick, news: 'seen', fx: g.x, fy: g.y });
+    run(sim, () => { if (sim.stats.told && !sim.stats.hauls && w.mode !== 'tell') assert.equal(w.hideId, -1, 'theirs to see to now'); return IDLE; }, 6 * HZ, said);
+    assert.equal(sim.stats.hauls, 1, `${why}: nobody came`); assert.ok(sim.stats.screams <= 3, `${why}: cried out ${sim.stats.screams} times`); assert.ok(said.filter((e) => e.type === 'say' && e.id === w.id).length <= 6, `${why}: would not stop talking`);
+  }
+});
 test('a door held shut opens only at the moment it gives, and pressing too soon spoils that', () => {
   for (const when of ['never', 'soon', 'right']) {
     const { sim, p } = watched(4), had = p.health; dive(sim); let n = 0; while (p.grabBy < 0 && n++ < 5 * HZ) sim.step(IDLE); assert.ok(p.grab > 40, 'a hand on the handle'); const energy = p.energy = 1; let pushed = false;
