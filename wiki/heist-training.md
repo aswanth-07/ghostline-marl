@@ -431,6 +431,18 @@ of the eight ways, their near distances and short times magnified. It gets nothi
 nothing, so an older runner plays exactly as it did until it has learned something there. While nobody is about it brings little: there the script's way hangs
 on what it remembers.
 
+After 7 million moves of lessons with it (the average of the last eight saves, 240 heists a row, give or take 5):
+
+| Runner | the game's own guards | the guards that had learned | hits a minute |
+|---|---|---|---|
+| before | 78 / 19 / 3 | 65 / 34 / 1 | 0.31 |
+| with the close look | 80 / 16 / 4 | 70 / 26 / 3 | 0.23 |
+
+A small gain. One more idea was measured before teaching it. In quiet moments the script tells the runner how fast to go and what to do with its
+hands, but not where to go when it waits, steps back, slips into a locker or comes up behind somebody. Lend the runner those moves alone, and it is
+chased a third less but runs out of time in 13 heists of 100 instead of 3, and gets away in 73: waiting only pays together with the script's own
+way round. So that is not taught by itself.
+
 ## Run it
 
 ```
