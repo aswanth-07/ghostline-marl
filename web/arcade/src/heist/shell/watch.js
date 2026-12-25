@@ -19,7 +19,7 @@ const RUNNERS = [
 ];
 const GUARDS = [
   ['usual', 'The usual', 'They live their night by rules written by hand.'],
-  ['learned', 'Learning', 'Each decides alone, from what it saw and heard on the radio. No record is kept.', 'They block more than they chase.'],
+  ['learned', 'Learning', 'Each decides alone, by what it saw and heard. No record kept.', 'They block more than they chase.'],
 ];
 const LEARNING = 'Still learning. ';
 
@@ -56,12 +56,13 @@ const inkOf = ({ INK }, a) => (a.mood === 'hunting' ? INK.coral : BUSY[a.mode] ?
 
 // The last few things they said, and what those who decide for themselves made up their minds to do.
 class Feed {
-  constructor() { this.lines = []; this.was = new Map(); this.at = 0; }
+  constructor() { this.lines = []; this.was = new Map(); this.at = 0; this.blows = NaN; this.fought = -9; }
   put(a, text, loud, t) {
     if (!text) return; const old = this.lines.find((l) => l.id === a.id && l.text === text); if (old) { if (t - old.t > KEEP - 2) this.lines.splice(this.lines.indexOf(old), 1); else return; }
     this.lines.push({ id: a.id, name: a.name, text, loud, t }); if (this.lines.length > LINES) this.lines.shift();
   }
   read({ sim, team }, t) {
+    this.now = t; const blows = sim.stats.parries + sim.stats.blocks + sim.stats.floored; if (blows > this.blows) this.fought = t; this.blows = blows;
     for (const a of sim.actors) { const say = a.gone ? '' : a.say || ''; if (say !== (this.was.get(a.id) || '')) { this.was.set(a.id, say); if (say && !STAFF.test(a.kind)) this.put(a, `"${say}"`, true, t); } }
     const log = team?.mind?.log || []; for (; this.at < log.length; this.at++) { const a = sim.actors[log[this.at][1]]; if (BUSY[a.mode]) this.put(a, a.thought, false, t); }
     while (this.lines.length && t - this.lines[0].t > KEEP) this.lines.shift();
@@ -105,7 +106,7 @@ function corner(ui, app, top) {
 
 // --------------------------------------------------------- the bar under it all
 // What the one you look at is doing. A tall screen has no room for it between the buttons, so there it stands above them.
-const busy = (app) => { const who = app.followed; return cap(who ? `${who.name}: ${who.thought || 'on shift'}` : app.run.driver.doing); };
+const busy = (app) => { const who = app.followed, { feed, driver } = app.run; return cap(who ? `${who.name}: ${who.thought || 'on shift'}` : feed && feed.now - feed.fought < 1.6 ? 'fighting back' : driver.doing); };
 function bar(ui, app) {
   const { INK } = ui, a = app.run.driver, h = 25, y = ui.h - h, { tall } = ui;
   ui.rect(0, y, ui.w, h, INK.night, 0.88); ui.rect(0, y, ui.w, 1, INK.edge);
