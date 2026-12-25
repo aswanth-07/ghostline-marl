@@ -65,7 +65,7 @@ export function uiScale(cssW, cssH, dpr) {
 }
 
 export class Ui {
-  constructor() { this.items = []; this.focus = null; this.hover = null; this.down = null; this.t = 0; this.still = false; this.device = 'keys'; }
+  constructor() { this.INK = INK; this.wide = textWidth; this.items = []; this.focus = null; this.hover = null; this.down = null; this.t = 0; this.still = false; this.device = 'keys'; }
   begin(ctx, W, H, scale) {
     this.ctx = ctx; this.scale = scale; this.w = Math.floor(W / scale); this.h = Math.floor(H / scale);
     this.tall = this.h > this.w * 1.05; this.items = [];

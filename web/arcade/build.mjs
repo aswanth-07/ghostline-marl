@@ -39,6 +39,7 @@ const IMPORT_ALL = /^import\s*\*\s*as\s+([\w$]+)\s+from\s*'([^']+)';?[^\S\n]*(?:
 const IMPORT_DEFAULT = /^import\s+([\w$]+)\s+from\s*'([^']+)';?[^\S\n]*(?:\/\/.*)?$/gm;
 const EXPORT_DEFAULT = /^export\s+default\s+/gm;
 const EXPORT_FROM = /^export\s*(?:\{([^}]*)\}|\*)\s*from\s*'([^']+)';?[^\S\n]*(?:\/\/.*)?$/gm;
+const EXPORT_PICK = /^export\s+(?=(?:const|let)\s*\{([^}]*)\}\s*=)/gm; // export const { a, b } = c
 const EXPORT_LIST = /^export\s*\{([^}]*)\};?[^\S\n]*(?:\/\/.*)?$/gm;
 const specs = (list) => list.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => s.split(/\s+as\s+/).map((n) => n.trim()));
 const EXPORT_DECL = /^export\s+(async\s+function|function\*?|class|const|let)\s+([A-Za-z_$][\w$]*)/gm;
@@ -104,6 +105,7 @@ function link(entry, { stubs = new Map() } = {}) {
     const passed = [...source.matchAll(EXPORT_FROM)].map((match) => ({ names: match[1] === undefined ? null : specs(match[1]), file: resolve(dirname(file), match[2]) }));
     for (const dependency of [...imports, ...passed]) visit(dependency.file, [...stack, file]);
     const exports = [...source.matchAll(EXPORT_DECL)].flatMap((match) => [match[2], ...(/^(?:const|let)$/.test(match[1]) ? declared(source, match.index + match[0].length) : [])]);
+    for (const match of source.matchAll(EXPORT_PICK)) for (const pair of match[1].split(',')) exports.push(pair.split(':').at(-1).trim());
     for (const match of source.replace(EXPORT_FROM, '').matchAll(EXPORT_LIST)) for (const [name, alias] of specs(match[1])) exports.push(alias ? `${alias}: ${name}` : name);
     if (source.search(EXPORT_DEFAULT) >= 0) exports.push('default: standard');
     for (const p of passed) {
@@ -118,7 +120,7 @@ function link(entry, { stubs = new Map() } = {}) {
       for (const name of wanted) if (!has(mod.exports, name)) throw new Error(`${relative(HERE, file)} wants "${name}", which ${relative(HERE, from)} does not export`);
     }
     // Anything the linker does not understand must fail here, not in a player's browser.
-    const left = source.replace(IMPORT, '').replace(IMPORT_ALL, '').replace(IMPORT_DEFAULT, '').replace(EXPORT_DEFAULT, '').replace(EXPORT_FROM, '').replace(EXPORT_LIST, '').replace(EXPORT_DECL, '');
+    const left = source.replace(IMPORT, '').replace(IMPORT_ALL, '').replace(IMPORT_DEFAULT, '').replace(EXPORT_DEFAULT, '').replace(EXPORT_FROM, '').replace(EXPORT_LIST, '').replace(EXPORT_PICK, '').replace(EXPORT_DECL, '');
     const odd = /^(?:import|export)\b.*$/m.exec(left);
     if (odd) throw new Error(`${relative(HERE, file)}: the linker cannot read "${odd[0].slice(0, 80)}"`);
     modules.set(file, { source, imports, exports, id: `m${modules.size}` });
@@ -133,7 +135,7 @@ function link(entry, { stubs = new Map() } = {}) {
       .filter((dependency) => dependency.all || dependency.names.length)
       .map((dependency) => (dependency.all ? `const ${dependency.all} = ${modules.get(dependency.file).id};` : `const { ${dependency.names.join(', ')} } = ${modules.get(dependency.file).id};`))
       .join('\n');
-    const body = source.replace(IMPORT, '').replace(IMPORT_ALL, '').replace(IMPORT_DEFAULT, '').replace(EXPORT_DEFAULT, 'const standard = ').replace(EXPORT_FROM, '').replace(EXPORT_LIST, '').replace(/^export\s+(?=(async\s+function|function|class|const|let)\s)/gm, '');
+    const body = source.replace(IMPORT, '').replace(IMPORT_ALL, '').replace(IMPORT_DEFAULT, '').replace(EXPORT_DEFAULT, 'const standard = ').replace(EXPORT_FROM, '').replace(EXPORT_LIST, '').replace(EXPORT_PICK, '').replace(/^export\s+(?=(async\s+function|function|class|const|let)\s)/gm, '');
     return `// ${relative(HERE, file).replaceAll('\\', '/')}\nconst ${id} = (() => {\n${header}\n${body}\nreturn { ${exports.join(', ')} };\n})();`;
   });
   return `(() => {\n'use strict';\n${chunks.join('\n')}\n})();\n`;
@@ -152,7 +154,9 @@ function compact(code, tight = false) {
   let state = 'code'; // code | single | double | template | line | block
   let tmplDepth = [];
   let prev = '';
+  const packed = []; // what is finished; only the last few characters are ever looked at again, and looking into one long string for each of them took minutes
   while (i < n) {
+    if (out.length > 4096) { packed.push(out.slice(0, -64)); out = out.slice(-64); }
     const c = code[i];
     const next = code[i + 1];
     if (state === 'line') {
@@ -237,7 +241,7 @@ function compact(code, tight = false) {
     prev = c;
     i += 1;
   }
-  return out.trim().replace(/;\n/g, ';').replace(/\{\n/g, '{');
+  return (packed.join('') + out).trim().replace(/;\n/g, ';').replace(/\{\n/g, '{');
 }
 
 function compactCss(source) {
@@ -424,8 +428,13 @@ function build() {
   new Script(brainCode, { filename: 'heist-brain.js' });
   const brainName = `heist-brain.${hash(brainCode).slice(0, 12)}.js`;
   writeFileSync(join(OUT, brainName), brainCode);
+  // The runner and the guards who learned by playing each other: their code, and what each side learned, fetched for whoever picks them.
+  const learners = ['duel', 'runner', 'guards'].map((id) => {
+    const code = compact(link(join(HERE, 'src', 'heist', 'shell', id === 'duel' ? 'duel.js' : `net-${id}.js`)), true); new Script(code, { filename: `heist-${id}.js` });
+    const file = `heist-${id}.${hash(code).slice(0, 12)}.js`; writeFileSync(join(OUT, file), code); return { id, file, bytes: code.length, gzip: gzipSync(code).length };
+  });
   const late = new Map([[join(HERE, 'src', 'heist', 'render', 'duct.js'), '({ducts:(r)=>globalThis.GHOSTLINE_MIND?.ducts(r)})']]); // drawn by the second file, which is here before anybody reaches a vent
-  const heistCode = compact(`globalThis.GHOSTLINE_RELEASE=${JSON.stringify({ heistAudio: soundName, heistMind: mindName, heistBrain: brainName })};\n${link(join(HERE, 'src', 'heist', 'shell', 'main.js'), { stubs: late })}`, true);
+  const heistCode = compact(`globalThis.GHOSTLINE_RELEASE=${JSON.stringify({ heistAudio: soundName, heistMind: mindName, heistBrain: brainName, ...Object.fromEntries(learners.map(({ id, file }) => [`heist${id[0].toUpperCase()}${id.slice(1)}`, file])) })};\n${link(join(HERE, 'src', 'heist', 'shell', 'main.js'), { stubs: late })}`, true);
   new Script(heistCode, { filename: 'heist.js' });
   const heistName = `heist.${hash(heistCode).slice(0, 12)}.js`;
   writeFileSync(join(OUT, heistName), heistCode);
@@ -447,13 +456,14 @@ function build() {
   report.heist.sound = { file: soundName, bytes: soundCode.length, gzip: gzipSync(soundCode).length };
   report.heist.mind = { file: mindName, bytes: mindCode.length, gzip: gzipSync(mindCode).length };
   report.heist.brain = { file: brainName, bytes: brainCode.length, gzip: gzipSync(brainCode).length };
+  for (const { id, ...file } of learners) report.heist[id] = file;
   report.heist.firstLoadGzip = report.heist.gzip + report.heist.html;
   if (report.heist.firstLoadGzip > GAME_LOAD_LIMIT) throw new Error(`the game's first load exceeds ${GAME_LOAD_LIMIT / 1024} KiB (${report.heist.firstLoadGzip} B)`);
   report.firstLoadGzip = report.app.gzip + report.html.gzip + report.css.gzip + report.font.bytes;
   if (report.firstLoadGzip > FIRST_LOAD_LIMIT) throw new Error(`initial interface exceeds ${FIRST_LOAD_LIMIT / 1024} KiB (${report.firstLoadGzip} B)`);
   writeFileSync(join(OUT, 'build-report.json'), JSON.stringify(report, null, 2));
   console.log(`built in ${relative(REPO, OUT)}`);
-  console.log(`game: heist ${report.heist.bytes} B, first load ${(report.heist.firstLoadGzip / 1024).toFixed(1)} KiB gzip; sound ${(report.heist.sound.gzip / 1024).toFixed(1)} KiB at the first press, agents ${(report.heist.mind.gzip / 1024).toFixed(1)} KiB after the title, trained agent ${(report.heist.brain.gzip / 1024).toFixed(1)} KiB to watch it`);
+  console.log(`game: heist ${report.heist.bytes} B, first load ${(report.heist.firstLoadGzip / 1024).toFixed(1)} KiB gzip; sound ${(report.heist.sound.gzip / 1024).toFixed(1)} KiB at the first press, agents ${(report.heist.mind.gzip / 1024).toFixed(1)} KiB after the title, trained agent ${(report.heist.brain.gzip / 1024).toFixed(1)} KiB to watch it; the learners ${learners.map((f) => `${f.id} ${(f.gzip / 1024).toFixed(1)}`).join(', ')} KiB when picked`);
   console.log('classic studio:');
   console.log(`  html ${report.html.bytes} B, app ${report.app.bytes} B (${report.app.gzip} B gzip), worker ${report.worker.gzip} B gzip`);
   console.log(`  first load ~${(report.firstLoadGzip / 1024).toFixed(1)} KiB gzip; atlases ${(atlasBytes / 1048576).toFixed(2)} MiB async; policy ${(weights.length / 1048576).toFixed(2)} MiB lazy`);

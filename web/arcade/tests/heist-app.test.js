@@ -6,6 +6,9 @@ import { Coach } from '../src/heist/shell/hud.js';
 import { memory, stubContext } from './heist-stub.js';
 import '../src/heist/shell/mind.js'; // both here at once, where the page fetches them
 import '../src/heist/shell/brain.js';
+import '../src/heist/shell/duel.js';
+import '../src/heist/shell/net-runner.js';
+import '../src/heist/shell/net-guards.js';
 import { App } from '../src/heist/shell/app.js';
 import { Store } from '../src/heist/shell/store.js';
 
@@ -17,6 +20,7 @@ function make([W, H, dpr] = SIZES.desktop, seed = 5, difficulty = 2) {
   const run = (s, pads = null) => { for (let i = 0; i < Math.max(1, Math.round(s * 60)); i++) app.frame(ctx, W, H, { dt: 1 / 60, dpr, pads }); };
   return { app, run, log, calls };
 }
+const watch = (app) => { app.press('watch'); app.press('go'); }; // from the title: who plays, and off they go
 function fits(app, where) {
   const { ui } = app, list = ui.items;
   for (const i of list) { assert.ok(i.x >= -1 && i.y >= -1 && i.x + i.w <= ui.w + 1 && i.y + i.h <= ui.h + 1, `${where}: ${i.id} leaves the screen`); assert.ok(i.kind === 'touch' ? i.label !== undefined : i.label, `${where}: ${i.id} has no name`); }
@@ -28,7 +32,7 @@ for (const [name, size] of Object.entries(SIZES)) test(`every screen fits on ${n
   run(0.4); fits(app, 'title');
   for (const s of ['settings', 'controls', 'code']) { app.press(s); run(0.1); assert.equal(app.screen, s); fits(app, s); app.press('back'); run(0.02); assert.equal(app.screen, 'title'); }
   app.press('play'); run(0.3); assert.equal(app.screen, 'play'); fits(app, 'play'); app.map = true; run(0.1); fits(app, 'map'); app.map = false; app.pause(); run(0.1); fits(app, 'pause');
-  app.press('title'); run(0.1); app.press('watch'); run(0.2); fits(app, 'watch'); for (let i = 0; i < 3; i++) { app.press('follow'); run(0.1); } assert.ok(app.followed.name); fits(app, 'following'); app.press('sight'); run(0.1);
+  app.press('title'); run(0.1); app.press('watch'); run(0.5); assert.equal(app.screen, 'lineup'); for (const id of app.ui.items.map((i) => i.id).filter((i) => /^(runner|guards)-/.test(i))) { app.press(id); run(0.02); fits(app, id); } assert.ok(app.guards); app.press('runner-scout'); app.press('go'); run(0.2); fits(app, 'watch'); for (let i = 0; i < 3; i++) { app.press('follow'); run(0.1); } assert.ok(app.followed.name); fits(app, 'following'); app.press('sight'); run(0.1);
   app.finish(); run(3); fits(app, 'results after watching'); app.wasWatching = false; app.nudge = { to: 2.5, why: 'You got out.' }; run(0.1); fits(app, 'results after playing');
   assert.equal(calls.bad, 0, 'something was drawn at a broken position');
 });
@@ -80,14 +84,14 @@ for (const [way, hand] of Object.entries(WAYS)) test(`a person can throw every t
   assert.ok(use(null, 0).includes('swing')); assert.ok(use('baton', 4).includes('swing')); assert.ok(use('stun', 2).includes('zap')); assert.equal(p.ammo, 1, 'a dart gone');
 });
 test('taking over from the agent hands you the run where it stands', () => {
-  const { app, run } = make(); app.press('watch'); run(2); const p = app.run.sim.player, at = [p.x, p.y]; app.press('take'); run(0.02); assert.equal(app.watching, false); assert.ok(Math.hypot(p.x - at[0], p.y - at[1]) < 5); assert.ok(app.run.helped);
+  const { app, run } = make(); watch(app); run(2); const p = app.run.sim.player, at = [p.x, p.y]; app.press('take'); run(0.02); assert.equal(app.watching, false); assert.ok(Math.hypot(p.x - at[0], p.y - at[1]) < 5); assert.ok(app.run.helped);
 });
 test('a watched run never touches your records, a played one does', () => {
-  const { app, run } = make(); app.press('watch'); run(0.1); app.finish(); assert.equal(app.store.get('runs'), 0);
+  const { app, run } = make(); watch(app); run(0.1); app.finish(); assert.equal(app.store.get('runs'), 0);
   app.press('play-this'); run(0.1); app.finish(); assert.equal(app.store.get('runs'), 1); run(0.1); app.step('restart'); assert.equal(app.screen, 'play'); assert.equal(app.watching, false);
 });
 test('the same moves on the same building end the same way', () => {
-  const play = () => { const { app, run } = make(SIZES.desktop, 77, 3); app.press('watch'); run(12); const s = app.run.sim; return [s.player.x, s.player.y, s.score, ...s.actors.map((a) => a.x)]; };
+  const play = () => { const { app, run } = make(SIZES.desktop, 77, 3); watch(app); run(12); const s = app.run.sim; return [s.player.x, s.player.y, s.score, ...s.actors.map((a) => a.x)]; };
   assert.deepEqual(play(), play());
 });
 

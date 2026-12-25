@@ -4,7 +4,7 @@ import { INK, NAMES, clockText, ease, sentence, sentenceWidth } from './ui.js';
 import { textWidth } from './font.js';
 
 const ALARM = ['', 'They are looking around', 'They know someone is here', 'Full alarm'];
-const CLOSE = { behind: 'Right behind their back.', locker: 'They walked right past you.', dodge: 'Slipped it.', burst: 'Out from under them.', slip: 'Straight through it. You get your breath back.', parry: 'Met it on the way in! They are wide open.', trip: 'Straight into the glue.' };
+const CLOSE = { behind: 'Right behind their back.', locker: 'They walked right past you.', dodge: 'Slipped it.', burst: 'Out from under them.', slip: 'Straight through it. You get your breath back.', parry: 'Met it! They are wide open.', trip: 'Straight into the glue.' };
 const ALARM_INK = [INK.dim, INK.gold, INK.coral, INK.violet];
 
 // Short news lines, one at a time, newest wins ties.
@@ -90,9 +90,10 @@ export class Coach {
     for (const l of LESSONS) if (!this.store.seen(l.id)) { if (l.done(c)) this.store.remember(l.id); else if (!(c.busy && l.calm) && l.when(c)) { this.now = l; this.t = 0; return; } }
   }
   draw(ui, y) {
-    if (!this.now) return;
-    const w = sentenceWidth(ui, this.now.say) + 18, x = Math.round((ui.w - w) / 2);
-    ui.fade(Math.min(1, this.t * 5), () => { ui.box(x, y, w, 19, INK.night, { edge: INK.edge, alpha: 0.88 }); sentence(ui, this.now.say, x + 9, y + 6); });
+    if (!this.now) return; const { say } = this.now, rows = [[]], fit = ui.w - 30;
+    if (sentenceWidth(ui, say) <= fit) rows[0] = say; else for (const p of say.flatMap((q) => (q.key ? q : q.split(/(?<= )/)))) { if (sentenceWidth(ui, [...rows.at(-1), p]) > fit) rows.push([]); rows.at(-1).push(p); } // a tall screen takes it in two lines
+    const w = Math.max(...rows.map((r) => sentenceWidth(ui, r))) + 18, x = Math.round((ui.w - w) / 2), h = rows.length * 13 + 6; y -= h - 19;
+    ui.fade(Math.min(1, this.t * 5), () => { ui.box(x, y, w, h, INK.night, { edge: INK.edge, alpha: 0.88 }); rows.forEach((r, i) => sentence(ui, r, x + 9, y + 6 + i * 13)); });
   }
 }
 

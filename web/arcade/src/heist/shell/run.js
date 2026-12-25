@@ -8,13 +8,13 @@ import { Plan } from './plan.js';
 
 const MARK = { key: 'key', vault_open: 'vault', spot: 'eye', camera_lock: 'eye', hit: 'heart', loot: 'loot' };
 export class Run {
-  constructor({ seed, difficulty }, { level = null, driver = null } = {}) {
+  constructor({ seed, difficulty }, { level = null, driver = null, team = null } = {}) {
     this.mission = { seed, difficulty };
     this.level = level || makeLevel(seed, difficulty);
     this.sim = makeSim(this.level, { difficulty, seed });
     this.view = new BlendedView(this.sim); this.loop = new FixedLoop(); this.plan = new Plan(this.level);
-    this.guide = driver ? null : guideFor(this.sim); this.driver = driver; if (driver) driver.reset(this.sim, this.level);
-    this.path = [this.sim.player.x, this.sim.player.y]; this.marks = []; this.n = 0; this.helped = Boolean(driver);
+    this.guide = driver ? null : guideFor(this.sim); this.driver = driver; if (driver) driver.reset(this.sim, this.level); this.team = team; team?.reset(this.sim);
+    this.path = [this.sim.player.x, this.sim.player.y]; this.marks = []; this.n = 0; this.helped = Boolean(driver || team); // no record is kept of a night somebody else played, or of one against guards who are still learning
     this.stats = { spotted: 0, hits: 0, alarm: 0, dist: 0, hidden: 0 };
     this.shown = this.view.at(1); this.last = NO_INPUT;
   }
@@ -23,8 +23,8 @@ export class Run {
   tick(input) {
     const { sim, stats } = this, p = sim.player, x = p.x, y = p.y;
     this.last = this.driver ? this.driver.act(sim) : input;
-    this.view.remember(); sim.step(this.driver ? this.last : toSim(sim, this.last)); // an agent's input is the game's own
-    this.driver?.after(sim);
+    this.team?.wake(); this.view.remember(); sim.step(this.driver ? this.last : toSim(sim, this.last)); // an agent's input is the game's own
+    this.driver?.after(sim); this.team?.mind?.after();
     if (!this.driver) (this.guide ||= guideFor(sim))?.tick(sim.events); // for a person's eyes only: an agent finds its own way
     stats.dist += Math.hypot(p.x - x, p.y - y); if (p.hidden) stats.hidden += DT;
     if (sim.alarm.phase > stats.alarm) stats.alarm = sim.alarm.phase;

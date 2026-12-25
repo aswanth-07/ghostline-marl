@@ -23,7 +23,8 @@ export class Senses {
   read(layout) {
     if (this.layout === layout) return; this.layout = layout; const F = (this.F = {}); for (const l of layout) { const c = {}; l.columns.forEach((n, i) => { c[n] = i; }); F[l.name] = { at: l.at, rows: l.rows, cols: l.cols, c }; }
   }
-  get(field, row, column) { const f = this.F[field]; return f && f.c[column] !== undefined ? this.q.data[f.at + row * f.cols + f.c[column]] : 0; }
+  // A runner that is only told of people in plain sight has no column for it: all it knows of are in view now.
+  get(field, row, column) { const f = this.F[field]; return !f ? 0 : f.c[column] !== undefined ? this.q.data[f.at + row * f.cols + f.c[column]] : column === 'in view now' ? this.get(field, row, 'present') : 0; }
   // Which of a set of "is ..." columns is on.
   which(field, row, names, pre = 'is') { for (const n of names) if (this.get(field, row, `${pre} ${n}`)) return n; return null; }
 
@@ -44,7 +45,7 @@ export class Senses {
     // the way it means to go
     const near = this.get('route', 0, 'next turn distance') * this.q.view, rx = this.get('route', 0, 'next turn cos'), ry = this.get('route', 0, 'next turn sin');
     if (this.get('route', 0, 'on')) { const R = max(54, min(230, near)); for (let d = 52 + (still ? 0 : (t * 26) % 9); d < R; d += 9) { const x = round(cx + rx * d), y = round(cy + ry * d); g.fillStyle = '#120e2a'; g.fillRect(x - 2, y - 2, 5, 5); g.fillStyle = GOLD; g.fillRect(x - 1, y - 1, 3, 3); } }
-    this.goals(g, marks, stamp, cx, cy, w, h); this.things(g, cx, cy); this.steps(g, marks, cx, cy, still); for (const it of items) if (it.scarf) over(it); this.sounds(g, stamp, cx, cy, still); this.people(g, seen, cx, cy, X, Y, still); g.globalAlpha = 1;
+    this.goals(g, marks, stamp, cx, cy, w, h); this.things(g, cx, cy, stamp); this.steps(g, marks, cx, cy, still); for (const it of items) if (it.scarf) over(it); this.sounds(g, stamp, cx, cy, still); this.people(g, seen, cx, cy, X, Y, still); g.globalAlpha = 1;
   }
   // Night over all it cannot see, a bright line where its sight ends, and a slow ring as it looks again.
   dark(g, cx, cy, w, h, k, ring) {
@@ -67,8 +68,9 @@ export class Senses {
     }
   }
   // Doors, hiding places and things to use: a small lozenge each.
-  things(g, cx, cy) {
+  things(g, cx, cy, stamp) {
     const V = this.q.view, dot = (x, y, color, full) => { x = round(x); y = round(y); g.fillStyle = '#120e2a'; for (let i = -4; i <= 4; i++) g.fillRect(x - (4 - abs(i)), y + i, (4 - abs(i)) * 2 + 1, 1); g.fillStyle = color; for (let i = -3; i <= 3; i++) { const n = 3 - abs(i); if (full) g.fillRect(x - n, y + i, n * 2 + 1, 1); else { g.fillRect(x - n, y + i, 1, 1); g.fillRect(x + n, y + i, 1, 1); } } };
+    for (let i = (this.F.things?.rows || 0) - 1; i >= 0; i--) if (this.get('things', i, 'present')) stamp(GOAL[this.which('things', i, Object.keys(GOAL))] || 'drop', this.get('things', i, 'open to me now') ? GOLD : SOFT, cx + this.get('things', i, 'dx') * V, cy + this.get('things', i, 'dy') * V - 12); // what it needs, once it has it in sight
     for (const [f, color, on] of [['hides', '#38c890'], ['gadgets', BLUE, 'on or ready'], ['doors', GOLD, 'shut']]) for (let i = 0; i < (this.F[f]?.rows || 0); i++) if (this.get(f, i, 'present')) dot(cx + this.get(f, i, 'dx') * V, cy + this.get(f, i, 'dy') * V, f === 'doors' && this.get(f, i, 'locked') ? RED : color, !on || this.get(f, i, on));
   }
   // Eight ways to step: red where a watcher would see it, bright for the one it takes.

@@ -46,4 +46,10 @@ test('the static distribution ships hashed assets, atlases, font notices and a b
   assert.ok(!page.includes('woff2') && !page.includes('{{'));
   assert.equal(report.heist.firstLoadGzip, gzipSync(game).length + gzipSync(Buffer.from(page)).length);
   assert.ok(report.heist.firstLoadGzip <= 256 * 1024);
+  // What each side learned is fetched by whoever picks it, and the first file only knows the names.
+  for (const id of ['mind', 'brain', 'duel', 'runner', 'guards']) {
+    const { file } = report.heist[id], code = readFileSync(join(out, file));
+    assert.ok(file.includes(`.${createHash('sha256').update(code).digest('hex').slice(0, 12)}.`), `${id} must use its content hash`);
+    assert.ok(game.includes(file), `the game cannot find ${file}`);
+  }
 });

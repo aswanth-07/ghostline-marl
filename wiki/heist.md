@@ -1,6 +1,6 @@
 ---
 title: The heist game
-updated: 2026-12-24
+updated: 2026-12-25
 status: in development
 ---
 
@@ -25,6 +25,7 @@ You break into a building at night. Take the keys, open the vault, and reach a w
 - **Difficulty** is one slider from 1 to 6 in steps of 0.1. It changes how sharp, connected and stubborn the people are, the number of keys, and the time until morning, without jumps between settings.
 - **Pictures and sound** are computed in the page. Characters, furniture, lighting, effects, ambience and music use no image or audio files.
 - **Watch mode** lets an agent play the same building with the same rules. It opens with Prodigy, an agent that learned by playing. You can see only what it knows, follow a guard, change the speed, or take over.
+- **Who plays?** *Watch and more* on the title picks both sides. The runner is you, Prodigy, one of three written by hand, or Scout, who is told nothing and has to look and remember. The guards follow their script, or each decides alone, from what that guard saw and heard on the radio. While Scout plays you see what it is doing, a small plan of what it has seen so far, what the guards say, and what each has just decided. The dotted line runs to where a guard is heading. Scout and the learning guards are early ones, from the middle of training, and nights with those guards keep no records.
 
 ## Play it locally
 
@@ -35,7 +36,7 @@ node web/arcade/build.mjs
 python -m http.server 8000 --directory .web-build/arcade
 ```
 
-Open `http://localhost:8000`. A link with `?b=3.4-K7QMZP` opens one building at one difficulty, and `&watch=1` starts it with the agent playing.
+Open `http://localhost:8000`. A link with `?b=3.4-K7QMZP` opens one building at one difficulty, and `&watch=1` starts it with the agent playing. `&watch=scout&guards=1` puts the two learning sides against each other.
 
 ## Controls
 
@@ -96,7 +97,7 @@ A seed gives the same building in every browser. The code that draws buildings n
 
 ## Links
 
-- `/?b=3.0-00005A` opens one building at one difficulty. Add `&watch=1` to watch an agent there.
+- `/?b=3.0-00005A` opens one building at one difficulty. Add `&watch=1` to watch an agent there, or `&watch=scout`, `skilled`, `careful` or `rusher` to say which one. `&guards=1` brings the guards who decide for themselves.
 - `&fps=1` shows how smoothly it runs over the last ten seconds. The same numbers are in `ghostline.frames` in the browser console, and `ghostline.meter.clear()` starts over. The game lowers its own sharpness on a slow screen; `quality` says when it did.
 - Links made for the earlier studio (`map`, `level`, `seed`, `mode`, `layout`, `embed`, `autoplay`, `debug`) open it at `classic.html`, where the released policy and the benchmark layouts still run.
 
@@ -108,7 +109,7 @@ node web/arcade/src/heist/rl/check.mjs heist      # seventeen promises of the tr
 python -m pytest -q tests/test_heist_env.py       # the Python side
 ```
 
-The game is four script files. `heist` is the first load, and the build fails when it passes 256 KiB gzip; it is 253 KiB in this version. `heist-mind` holds the agents, the marks that show a person the way and the picture of the ducts (68 KiB, from `shell/mind.js`) and arrives right after the title shows. `heist-sound` (47 KiB) arrives at the first key press. `heist-brain` (360 KiB, from `shell/brain.js`) is what the trained agent learned, and arrives only when somebody watches it. The game can be played without the last three. The earlier studio keeps its limit of 200 KiB.
+The game is seven script files. `heist` is the first load, and the build fails when it passes 256 KiB gzip; it is 255.7 KiB in this version. `heist-mind` holds the agents, the marks that show a person the way and the picture of the ducts (73 KiB, from `shell/mind.js`) and arrives right after the title shows. `heist-sound` (47 KiB) arrives at the first key press. `heist-brain` (360 KiB, from `shell/brain.js`) is what the trained agent learned, and arrives only when somebody watches it. `heist-duel` (102 KiB) plays the two learning sides, `heist-runner` (1.1 MiB) and `heist-guards` (57 KiB) are what each has learned, and each arrives only when somebody picks that side. The game can be played without the last six. The earlier studio keeps its limit of 200 KiB.
 
 Four tools help with tuning. Drawing needs `@napi-rs/canvas`, either installed in the project or in a folder that `GHOSTLINE_CANVAS` names.
 

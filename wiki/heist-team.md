@@ -1,6 +1,6 @@
 ---
 title: Many minds
-updated: 2026-12-24
+updated: 2026-12-25
 status: active
 ---
 
@@ -8,7 +8,7 @@ status: active
 
 How the guards of [the heist](heist.md) become agents. The code is `web/arcade/src/heist/rl/team`, and the orders they
 give themselves are carried out by `web/arcade/src/heist/sim/orders.js`. [How both sides learn](heist-training.md) has the
-trainer. No team has been accepted from it yet.
+trainer. An early team from it is on the page, marked as still learning; none has been accepted yet.
 
 ## Who decides, and when
 
@@ -77,6 +77,19 @@ while (!sim.done) { sim.step(input); team.after(); }
 `team.log` holds every order as `[tick, guard, row]`; `new TeamMind(new Echo(log))` plays the same night again.
 Leave the brain out and `after()` returns the id of the guard to ask, for a trainer that answers many games at once with
 `observe(id, ctx, rows, mask, slot)` and `give(id, row)`. `snapshot()` and `restore()` go with the sim's own.
+
+## Put a trained pair on the page
+
+```
+python scripts/heist_team_page.py runs/team               # a folder with runner.npz and guards.npz; add --early while they still learn
+node --test web/arcade/tests/heist-duel.test.js           # do they fit, and do they play?
+node web/arcade/build.mjs
+```
+
+The first command writes `runner.js`, `guards.js` and `early.js` into `web/arcade/src/heist/shell/nets`, and nothing else has to
+change. It needs NumPy and Node. Weights for other senses or choices are refused in words, and so is a page that calls finished
+ones early or early ones finished. `shell/watch.js` draws the line-up and everything a person sees over a player's shoulder;
+`shell/duel.js` seats both sides and only reads the night. A page that cannot fetch the guards plays on with the script.
 
 ## Add a move or a weapon
 

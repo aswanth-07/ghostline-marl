@@ -1,15 +1,15 @@
 // The whole shell as one state machine that never touches the page, so the same
 // code runs in a browser and in a test. dom.js feeds it and shows what it draws.
 import { clampDifficulty } from '../contract.js';
-import { Agent, AGENTS } from './agent.js';
+import { Agent, AGENTS, Team, mind } from './agent.js';
 import { snapDifficulty, suggest } from './dial.js';
 import { Coach, News, corner, drawHud, drawTouch } from './hud.js';
 import { Threat } from './threat.js';
 import { Input } from './input.js';
 import { makeAudio, makeRenderer, nextSeed, readHud } from './parts.js';
 import { Run } from './run.js';
-import { SCREENS, mapScreen, watchBar } from './screens.js';
-import { missionCode, missionLink, readMission } from './share.js';
+import { SCREENS, mapScreen } from './screens.js';
+import { missionCode, missionLink, missionQuery, readMission } from './share.js';
 import { Store } from './store.js';
 import { INK, NAMES, Ui, uiScale } from './ui.js';
 
@@ -26,7 +26,7 @@ export class App {
     this.news = new News(); this.threat = new Threat(); this.coach = new Coach(store);
     seed ??= nextSeed(store.get('recent')); this.mission = { seed, difficulty: snapDifficulty(store.get('difficulty')) };
     this.screen = 'title'; this.screenT = 0; this.under = []; this.run = null; this.attract = null; this.stale = 0; this.veil = 1; this.veilTo = 0;
-    this.typed = ''; this.typedBad = false; this.copied = 0; this.speed = 1; this.sight = false; this.agentId = AGENTS[0].id; this.tool = 0; this.map = false; this.mapT = 0;
+    this.typed = ''; this.typedBad = false; this.copied = 0; this.speed = 1; this.sight = false; this.agentId = AGENTS[0].id; this.me = this.guards = this.learned = false; this.tool = 0; this.map = false; this.mapT = 0;
     this.goalT = 9; this.goalKey = ''; this.hurt = 0; this.stop = this.slow = 0; this.ending = 0; this.result = null; this.nudge = null; this.beat = null; this.wasWatching = false; this.shownRun = null; this.counted = 0;
     this.follow = -1; this.level = null;
     this.applySettings();
@@ -42,11 +42,12 @@ export class App {
     const s = this.store; this.input.sneakToggle = s.get('sneakToggle'); this.ui.still = s.get('reducedMotion');
     this.audio.setEnabled(s.get('sound')); this.audio.setVolumes(s.get('sfx'), s.get('music'));
   }
-  // Opens a shared link: "?b=3.4-K7QMZP&watch=1".
+  // Opens a shared link: "?b=3.4-K7QMZP&watch=1". watch=scout names another agent, guards=1 brings the guards who learned.
   open(query) {
     const q = new URLSearchParams(query), m = readMission(q.get('b') || '');
     if (m) this.mission = { seed: m.seed, difficulty: m.difficulty ?? this.mission.difficulty };
-    if (q.get('watch') === '1') this.start(true);
+    const w = q.get('watch'); this.guards = this.me = q.get('guards') === '1';
+    if (w) { this.me = false; this.learned = this.guards; this.agentId = AGENTS.find((a) => a.id === w)?.id || this.agentId; this.start(true); } else if (this.guards) this.over('lineup'); // a night against the guards who learned waits for you to say go
   }
   go(screen) { if (screen !== this.screen) { this.screenT = 0; this.ui.focus = null; this.ui.hover = null; } this.screen = screen; this.input.clear(); }
   over(screen) { this.under.push(this.screen); this.go(screen); }
@@ -55,17 +56,17 @@ export class App {
   // ------------------------------------------------------------- the runs
   // A new building is painted over the next frames; the same one again is there at once.
   show(run) { if (run && this.shownRun !== run) { this.shownRun = run; this.level = run.level; this.renderer.setLevel(run.level, run.sim); } }
-  get ready() { return this.shownRun !== null && this.renderer.ready !== false && this.run?.driver?.ready !== false; } // the building is painted, and the agent has arrived
-  makeAgent() { const a = new Agent(this.agentId); const { name, trained } = AGENTS.find((x) => x.id === this.agentId); a.label = name; a.sort = trained ? 'Trained agent' : 'Scripted agent'; return a; }
+  get ready() { return this.shownRun !== null && this.renderer.ready !== false && this.run?.driver?.ready !== false && this.run?.team?.ready !== false; } // the building is painted, and the agent has arrived
+  makeAgent() { const a = new Agent(this.agentId); const { name, sort } = AGENTS.find((x) => x.id === this.agentId); a.label = name; a.sort = sort || 'Scripted agent'; return a; }
   // The building already on screen, when it is the one asked for: the one behind the title is the one you get.
   same() { const l = this.level, m = this.mission; return l && l.seed === m.seed && l.difficulty === m.difficulty ? l : null; }
   start(watch = false) {
-    this.run = new Run(this.mission, { level: this.same(), driver: watch ? this.makeAgent() : null });
+    this.run = new Run(this.mission, { level: this.same(), driver: watch ? this.makeAgent() : null, team: this.learned ? new Team() : null });
     this.attract = null; this.under.length = 0; this.go('play'); this.news.clear(); this.threat.clear(); this.coach.reset(); this.speed = 1; this.sight = false; this.follow = -1; this.tool = 0; this.map = false; this.ending = 0; this.result = null; this.hurt = 0; this.stop = this.slow = 0; this.goalKey = ''; this.goalT = 9; this.wasWatching = watch;
     this.veil = 0; this.show(this.run); this.met();
-    this.audio.start(this.run.level); this.host.setUrl(`?b=${missionCode(this.mission)}${watch ? '&watch=1' : ''}`);
+    this.audio.start(this.run.level); this.host.setUrl(missionQuery(this.mission, watch && this.agentId, this.learned));
   }
-  toTitle() { this.run = null; this.attract = null; this.audio.stop(); this.under.length = 0; this.go('title'); this.veil = 1; this.veilTo = 0; this.host.setUrl(''); }
+  toTitle() { this.run = null; this.learned = false; this.attract = null; this.audio.stop(); this.under.length = 0; this.go('title'); this.veil = 1; this.veilTo = 0; this.host.setUrl(''); }
   freshBuilding() { this.mission = { ...this.mission, seed: nextSeed(this.store.get('recent')) }; this.met(); }
   // The last few buildings, so the next one can be different.
   met() { const { seed } = this.mission, list = this.store.get('recent').filter((q) => q !== seed); this.store.set('recent', [...list, seed].slice(-6)); }
@@ -89,7 +90,7 @@ export class App {
       case 'play': case 'play-this': case 'again': this.start(id === 'again' && this.wasWatching && this.screen === 'pause'); break;
       case 'play-new': this.freshBuilding(); this.start(); break;
       case 'nudge': this.setDifficulty(this.nudge.to); this.start(); break;
-      case 'watch': this.start(true); break;
+      case 'watch': if (this.screen === 'title' && mind()) this.over('lineup'); else this.start(true); break;
       case 'watch-new': this.freshBuilding(); this.start(true); break;
       case 'new': this.freshBuilding(); this.stale = 0.2; break;
       case 'settings': case 'controls': case 'code': this.typed = ''; this.typedBad = false; this.over(id); break;
@@ -97,13 +98,13 @@ export class App {
       case 'back': this.back(); break;
       case 'resume': this.under.length = 0; this.go('play'); this.audio.pause(false); break;
       case 'title': this.toTitle(); break;
-      case 'share': this.host.copy(missionLink(this.host.link(), this.mission, this.wasWatching && this.screen === 'results')); this.copied = 2; break;
+      case 'share': this.host.copy(missionLink(this.host.link(), this.mission, this.wasWatching && this.screen === 'results' && this.agentId, this.learned)); this.copied = 2; break;
       case 'take': this.run.takeOver(); this.speed = 1; this.sight = false; this.follow = -1; this.news.say('Your turn.', INK.mint, 5); break;
       case 'speed': this.speed = SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length]; break;
       case 'sight': this.sight = !this.sight; this.follow = -1; break;
       case 'follow': this.followNext(); break;
       case 'agent': this.agentId = AGENTS[(AGENTS.findIndex((a) => a.id === this.agentId) + 1) % AGENTS.length].id; this.start(true); break;
-      default: break;
+      default: mind()?.pressed(this, id); // the line-up answers its own
     }
   }
   enterCode() {
@@ -131,7 +132,7 @@ export class App {
     for (const i of list) { if (i === at) continue; const dx = i.x + i.w / 2 - cx, dy = i.y + i.h / 2 - cy, along = (flat ? dx : dy) * sign, gap = flat ? Math.max(0, Math.abs(dy) - (i.h + at.h) / 2) : Math.max(0, Math.abs(dx) - (i.w + at.w) / 2); if (along < 6) continue; const d = along + gap * 2.5 + Math.abs(flat ? dy : dx) * 0.1; if (d < bd) { bd = d; best = i; } }
     if (best) { ui.focus = best.id; this.audio.ui('move'); }
   }
-  mainId(list) { return ['play', 'resume', 'again', 'play-this', 'code-go', 'back'].find((id) => list.some((i) => i.id === id)); }
+  mainId(list) { return ['play', 'resume', 'again', 'play-this', 'code-go', 'go', 'back'].find((id) => list.some((i) => i.id === id)); }
   // Keyboard. Returns true when the key was ours.
   key(code, isDown, repeat = false, typing = false) {
     this.ui.device = 'keys';
@@ -203,6 +204,7 @@ export class App {
     for (const s of this.input.poll(pads, dt, this.menu)) { this.audio.unlock(); this.step(s); }
     if (this.input.pad.on && this.input.device === 'pad') ui.device = 'pad'; if (this.input.device === 'touch') ui.device = 'touch';
     if (this.watching && this.run.driver.lost) { this.run.takeOver(); this.news.say('The agent could not be fetched. Your turn.', INK.gold, 5); }
+    if (this.run?.team?.lost) { this.run.team = null; this.learned = false; this.news.say('The learning guards could not be fetched. The usual ones are on.', INK.gold, 6); }
     const world = this.screen === 'play' ? (this.ready ? this.play(dt) : 0) : this.run ? 0 : this.idle(dt), run = this.run || this.attract, scale = uiScale(W / dpr, H / dpr, dpr);
     this.veil += Math.max(-dt * 3.2, Math.min(dt * 7, this.veilTo - this.veil)); if (ui.still && this.veil < 0.6) this.veil = Math.min(this.veil, this.veilTo);
     const tall = H > W * 1.05, onTitle = !this.run, bar = this.watching && this.playing ? 25 * scale : 0;
@@ -222,7 +224,7 @@ export class App {
         const base = ui.h; if (this.watching) ui.h -= 25; drawHud(ui, h, o); ui.h = base;
         if (ui.device === 'touch' && !this.watching) drawTouch(ui, h, o, this.input); else if (ui.device === 'touch') corner(ui);
         this.threat.draw(ui, run.shown, place); this.news.draw(ui, ui.tall ? 62 : 8, o.goalEnd); if (!this.watching && !h.tip && !(this.threat.t < 0.9)) this.coach.draw(ui, ui.h - (ui.device !== 'touch' ? 58 : ui.tall ? 160 : 30));
-        if (this.map) mapScreen(ui, this); if (this.watching) watchBar(ui, this);
+        if (this.map) mapScreen(ui, this); if (this.watching) mind()?.watching(ui, this, place);
       } else { const k = Math.min(1, this.ending * 4); ui.rect(0, 0, ui.w, 18 * k, INK.night); ui.rect(0, ui.h - 18 * k, ui.w, 18 * k, INK.night); }
     } else {
       if (onTitle && !up) this.veil = 1; if (onTitle && this.veil > 0.01) ui.rect(0, 0, ui.w, ui.h, INK.night, this.veil); // buildings change behind the words
@@ -233,6 +235,6 @@ export class App {
     ui.end();
   }
   // While a building is painted: the runner on the way to it, and what is known about tonight.
-  loading(ui, level) { const y = Math.round(ui.h / 2) + 34; ui.text(level.name, ui.w / 2, y, { align: 0.5 }); const w = Math.min(230, ui.w - 24); if (level.event) ui.para(level.event.text, Math.round((ui.w - w) / 2), y + 14, w, { align: 0.5, color: INK.soft }); }
+  loading(ui, level) { const y = Math.round(ui.h / 2) + 34; if (this.renderer.ready !== false) ui.text('Waking the players...', ui.w / 2, y - 60, { align: 0.5, color: INK.gold }); ui.text(level.name, ui.w / 2, y, { align: 0.5 }); const w = Math.min(230, ui.w - 24); if (level.event) ui.para(level.event.text, Math.round((ui.w - w) / 2), y + 14, w, { align: 0.5, color: INK.soft }); }
   // A shutter of slats rather than a plain fade.
 }
