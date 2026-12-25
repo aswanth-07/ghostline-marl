@@ -156,7 +156,7 @@ def test_a_tutor_who_can_fight_whispers_on_nights_with_guards(tmp_path):
     a = School(Config(out=str(tmp_path / "a"), envs=4, workers=1, ranks=1, fast=False, horizon=48, batch=4))
     a.save(0)
     a.close()
-    school = School(Config(out=str(tmp_path / "b"), envs=4, workers=1, ranks=1, fast=False, horizon=48, batch=4, start=str(tmp_path / "a" / "runner.npz"), tutor="fighter", watch=1e4, whisper=True, hard=True, level=6.0, seen_first=0.25))
+    school = School(Config(out=str(tmp_path / "b"), envs=4, workers=1, ranks=1, fast=False, horizon=48, batch=4, start=str(tmp_path / "a" / "runner.npz"), tutor="fighter", watch=1e4, whisper="all", hard=True, level=6.0, seen_first=0.25))
     try:
         assert all(torch.equal(p, q) for p, q in zip(a.net.parameters(), school.net.parameters()))  # it goes on from a runner alone
         rungs = [n["setup"]["rung"] for n in school.lessons.deal(0, 400, 1.0)]
@@ -171,6 +171,9 @@ def test_a_tutor_who_can_fight_whispers_on_nights_with_guards(tmp_path):
         assert bool(r["own"].all()) and bool((r["advice"] < 255).any())
         log = school.learn(r)
         assert log["tutor_worth"] == 1.0 and log["off_the_tutor"] > 0
+        school.c.whisper = "fights"  # and with this only when somebody is after it
+        told = (school.play()["advice"] < 255).all(-1).float().mean()
+        assert 0 < told < 0.7 < (r["advice"] < 255).all(-1).float().mean()
     finally:
         school.close()
 

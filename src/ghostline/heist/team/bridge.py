@@ -33,6 +33,7 @@ class Worker(base._Worker):
         self.signals = np.zeros((n, len(s["signals"])), np.float32)
         self.mask, self.status = np.zeros((n, s["mask"]), np.uint8), np.zeros(n, np.uint8)
         self.advice = np.full((n, 3), 255, np.uint8)  # what the tutor would press, where there is one
+        self.pressing = np.zeros(n, np.uint8)  # 1 where that is about somebody who is after it, and not about the way
         self.heading = np.zeros((n, 4), np.float32)  # and where it would be going, from its own sketch
         self.who, self.seat, self.truth = np.zeros(0, np.uint32), np.zeros(0, np.uint32), np.zeros((0, 2), np.float32)  # which night, which of its guards, and where the runner is in their picture (for an exercise only)
         self.ctx, self.rows, self.can = np.zeros((0, s["ctx"]), np.float32), np.zeros((0, s["rows"], s["row"]), np.float32), np.zeros((0, s["rows"]), np.uint8)
@@ -41,7 +42,7 @@ class Worker(base._Worker):
     def receive(self) -> None:
         (size,) = base._LEN.unpack(self.read(4))
         used = 0
-        for array in (self.obs, self.whole, self.signals, self.heading, self.mask, self.status, self.advice):
+        for array in (self.obs, self.whole, self.signals, self.heading, self.mask, self.status, self.advice, self.pressing):
             view = memoryview(array).cast("B")
             self.read_into(view)
             used += len(view)

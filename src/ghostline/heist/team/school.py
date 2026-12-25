@@ -86,7 +86,7 @@ class Config:
     led: float = 0.0  # share of the nights, at first, in which the tutor presses the buttons: whole heists in empty buildings
     watch: float = 0.0  # decisions at the very start in which the runner only watches: it is led through every night and tries for nothing but to press what the tutor does
     hard: bool = False  # the tutor leads nights with guards too, and a night is as likely to be of one rung as of another, from the whole heist in an empty building up to the hardest on offer; for a tutor who can fight ("fighter")
-    whisper: bool = False  # the tutor also says what it would press on the nights the runner plays itself; without it only led nights teach by example
+    whisper: str = ""  # on the nights the runner plays itself the tutor says what it would press: "" never, so only led nights teach by example; "fights" only when somebody is after the runner; "all" always, which made it dither
     pay: dict[str, float] = field(default_factory=lambda: {"goal": 0.5, "escaped": 1.0, "caught": -1.0, "timeout": -0.5, "newly seen": 1.0, "hearts lost": -0.1, "idle": -0.003, "walk covered": 0.0, "a tenth of a second": 0.0})
     save_minutes: float = 5.0
 
@@ -272,7 +272,7 @@ class School:
     def _lead(self) -> float:
         """Share of the next nights that the tutor leads."""
 
-        if self._watching() and self.c.whisper:  # from every night down to none by half-way: from then on it only says what it would press
+        if self._watching() and self.c.whisper == "all":  # from every night down to none by half-way: from then on it only says what it would press
             return max(self.c.led, 1 - 2 * self.played / self.c.watch)
         if self._watching():  # near the end it tries half of them, so that the judge knows how its own nights go before they count
             return 1.0 if self.played < 0.8 * self.c.watch else 0.5
@@ -317,6 +317,8 @@ class School:
                 if t == c.horizon:
                     continue
                 r["advice"][:, t] = torch.from_numpy(w.advice.astype(np.int64))
+                if c.whisper == "fights":
+                    r["advice"][torch.from_numpy(~self.led[i] & (w.pressing == 0)), t] = 255
                 r["heading"][:, t] = torch.from_numpy(w.heading)
                 noise = -torch.log(-torch.log(torch.rand(w.n, p.mask, generator=self.gen).clamp(1e-9, 1 - 1e-7)))
                 led = torch.from_numpy(self.led[i] & (w.advice < 255).all(1))
@@ -373,7 +375,7 @@ class School:
         share = whole[..., self.whole.share]
         cuts, sums, count = self.net.cuts, torch.zeros(8, device=self.dev), 0
         hint, advice = 1.0 if watching else c.tutor_worth * self._tutor(), r["advice"]
-        told = ((advice < 255).all(-1) & (torch.tensor(c.whisper, device=self.dev) | ~r["own"])).float()
+        told = ((advice < 255).all(-1) & (torch.tensor(bool(c.whisper), device=self.dev) | ~r["own"])).float()
         advised = advice * told[..., None].long() + torch.tensor(cuts[:-1], device=self.dev)
         index = r["pads"] + torch.tensor(cuts[:-1], device=self.dev)
         for _ in range(c.passes):

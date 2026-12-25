@@ -14,7 +14,8 @@
 //
 // With `tutor` a runner by the same senses says at every decision of a network's
 // runner what it would press there itself (`advice`, 255 where it says nothing)
-// and where it would be going (`heading`, from its own sketch of what was in sight).
+// where it would be going (`heading`, from its own sketch of what was in sight), and
+// whether its word is about somebody who is after it and not about the way (`pressing`).
 import { HeistEnv } from '../env.js';
 import { OBS_SIZE } from '../observe.js';
 import { ACTION_SIZES, MASK_SIZE, mayPress } from './hands.js';
@@ -47,7 +48,7 @@ class Both {
 
 export class TeamBatch {
   constructor({ Sim, bank, envs = 1, judge = true, record = false, hold = 1, holdScripts = false, tutor = '', options = {} }) {
-    if (tutor && !RUNNERS_BY_SENSE[tutor]) throw new Error(`${tutor} does not play by the runner's senses`); this.tutor = tutor; this.advice = new Uint8Array(envs * 3).fill(255); this.heading = new Float32Array(envs * 4);
+    if (tutor && !RUNNERS_BY_SENSE[tutor]) throw new Error(`${tutor} does not play by the runner's senses`); this.tutor = tutor; this.advice = new Uint8Array(envs * 3).fill(255); this.pressing = new Uint8Array(envs); this.heading = new Float32Array(envs * 4);
     this.hold = Math.min(16, hold); this.holdScripts = holdScripts; this.row = new Float32Array(SIGNAL);
     this.n = envs; this.Sim = Sim; this.bank = bank; this.judge = judge; this.record = record; this.nights = [];
     this.slots = Array.from({ length: envs }, () => { const env = new HeistEnv({ Sim, bank, ...options }), senses = new Senses(); return { env, senses, both: new Both(env.eyes, senses), old: null, looked: new Looked(), life: new Life(), team: null, play: null, night: null, ask: -1, answers: [], pad: [0, 0, 0], took: 1 }; });
@@ -98,7 +99,7 @@ export class TeamBatch {
     }
     this.status[i] |= (s.took - 1) * TOOK; if (!env.done) this._ask(i, a[0]);
   }
-  _ask(i, did) { const { tutor } = this.slots[i]; if (tutor) { this.advice.set(tutor(did), i * 3); if (tutor.heading) this.heading.set(tutor.heading(), i * 4); } }
+  _ask(i, did) { const { tutor } = this.slots[i]; if (tutor) { this.advice.set(tutor(did), i * 3); this.pressing[i] = tutor.pressing ? 1 : 0; if (tutor.heading) this.heading.set(tutor.heading(), i * 4); } }
   // A tutor teaches no press that does nothing: what is off the list right now becomes the first thing that is on it.
   _possible(i) { for (let h = 0, at = i * MASK_SIZE; h < 3; at += ACTION_SIZES[h++]) { const said = this.advice[i * 3 + h]; if (said < 255 && !this.mask[at + said]) this.advice[i * 3 + h] = this.mask.subarray(at, at + ACTION_SIZES[h]).indexOf(1); } }
   _play(s, a) { const { env } = s; env.decide(a[0], a[1], a[2]); while (!env.tick()); env.settle(); }

@@ -6,7 +6,7 @@
 //   J  JSON { call, ... }                                     -> JSON, or arrays for "start" and "load"
 //   B  JSON list of setups: draw their buildings ahead of time (no reply)
 // Arrays: obs f32[n*OBS] whole f32[n*WHOLE] signals f32[n*SIGNAL] heading f32[n*4] mask u8[n*M]
-// status u8[n] advice u8[n*3], then padding to 4 bytes, uint32 asked, who u32[asked],
+// status u8[n] advice u8[n*3] pressing u8[n], then padding to 4 bytes, uint32 asked, who u32[asked],
 // seat u32[asked] truth f32[asked*2] ctx f32[asked*CTX] rows f32[asked*ROWS*ROW] can u8[asked*ROWS], then JSON of the nights that ended.
 import { readSync, writeSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
@@ -36,7 +36,7 @@ const [first, conf] = next(); if (first !== 'J') throw new Error('the first mess
 const config = JSON.parse(conf.toString()), game = await loadGame(config.game), batch = new TeamBatch({ ...config, Sim: game.Sim, bank: game.bank(config.bank ?? 48) }), n = batch.n;
 json({ game: game.name, node: process.version, obs: SENSE_SIZE, layout: SENSES, stride: STRIDE, view: VIEW, actions: ACTION_SIZES, mask: MASK_SIZE, whole: WHOLE, whole_layout: WHOLE_LAYOUT, signals: SIGNALS, life: LIFE, ctx: CTX, ctx_names: CTX_NAMES, rows: ROWS, row: ROW, row_names: ROW_NAMES, types: TYPES, start: START, runners: RUNNERS, teams: Object.keys(TEAMS) });
 
-const fixed = [batch.obs, batch.whole, batch.signals, batch.heading, batch.mask, batch.status, batch.advice], size0 = fixed.reduce((s, a) => s + a.byteLength, 0), pad = (4 - (size0 % 4)) % 4;
+const fixed = [batch.obs, batch.whole, batch.signals, batch.heading, batch.mask, batch.status, batch.advice, batch.pressing], size0 = fixed.reduce((s, a) => s + a.byteLength, 0), pad = (4 - (size0 % 4)) % 4;
 let reply = Buffer.alloc(0), busy = 0;
 function arrays() {
   const k = batch.asked, info = Buffer.from(batch.ends.length ? JSON.stringify(batch.ends) : ''), size = 4 + size0 + pad + 4 + k * (16 + CTX * 4 + ROWS * ROW * 4 + ROWS) + info.length;

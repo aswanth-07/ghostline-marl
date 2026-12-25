@@ -61,7 +61,7 @@ export function fighter(habits = HABITS) {
       return go;
     };
     // `real`: the move that was really made since the last call, for when somebody else plays
-    const act = (real = did) => { did = real; const go = nav(did, hot > 0), a = wits(go); did = a[0]; return a; };
-    act.heading = nav.heading; return act;
+    const act = (real = did) => { did = real; const go = nav(did, hot > 0), a = wits(go); act.pressing = a !== go; did = a[0]; return a; };
+    act.pressing = false; act.heading = nav.heading; return act; // pressing: what it said last is about somebody who is after it, not about the way
   };
 }
