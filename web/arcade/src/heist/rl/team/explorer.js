@@ -64,7 +64,8 @@ export function explorer(bold = false) {
       goal = near[near.length - 1]; return near;
     };
     // `did`: the move that was really made since the last call, for when it only says what it would do and somebody else plays
-    const act = (did = way) => {
+    // `hurry`: no waiting for a watcher to look away, for when they are after it already
+    const act = (did = way, hurry = bold) => {
       way = did; x += o[S.sx] * STRIDE; y += o[S.sx + 1] * STRIDE;
       if (o[S.hidden] || o[S.haul]) return [0, 0, o[S.down] ? 0 : 1];
       if (o[S.duct]) return [0, 0, 0];
@@ -82,7 +83,7 @@ export function explorer(bold = false) {
       // straight on to the furthest square of the path it can walk to in one line, and no new heading before it needs one
       let u = 0, v = 0; for (let k = Math.min(14, path.length - 1); k >= 0; k -= k > 4 ? 3 : 1) { u = ((path[k] % SIDE) - HALF + 0.5) * CELL - x; v = (((path[k] / SIDE) | 0) - HALF + 0.5) * CELL - y; const d = Exact.hypot(u, v) || 1; if (k <= Math.min(2, path.length - 1) || clear(u / d, v / d, d)) break; }
       const d = Exact.hypot(u, v) || 1, m = MOVES[way]; if (!way || (m[0] * u + m[1] * v) / d < KEEP || !clear(m[0], m[1], Math.min(d, 26))) way = toward(u, v);
-      if (!bold && o[S.danger + way] > 0.25 && wait < 40) { wait++; way = 0; return [0, 0, 0]; } wait = Math.max(0, wait - 0.25);
+      if (!hurry && o[S.danger + way] > 0.25 && wait < 40) { wait++; way = 0; return [0, 0, 0]; } wait = Math.max(0, wait - 0.25);
       return [way, bold && o[S.dash] ? 2 : 0, 0];
     };
     // Where it is on its way to, from here: a key, the vault or a way out it has seen, or else the nearest edge of its sketch.

@@ -152,6 +152,29 @@ def test_it_watches_first_and_practises_after(tmp_path):
         school.close()
 
 
+def test_a_tutor_who_can_fight_whispers_on_nights_with_guards(tmp_path):
+    a = School(Config(out=str(tmp_path / "a"), envs=4, workers=1, ranks=1, fast=False, horizon=48, batch=4))
+    a.save(0)
+    a.close()
+    school = School(Config(out=str(tmp_path / "b"), envs=4, workers=1, ranks=1, fast=False, horizon=48, batch=4, start=str(tmp_path / "a" / "runner.npz"), tutor="fighter", watch=1e4, whisper=True, hard=True, level=6.0, seen_first=0.25))
+    try:
+        assert all(torch.equal(p, q) for p, q in zip(a.net.parameters(), school.net.parameters()))  # it goes on from a runner alone
+        rungs = [n["setup"]["rung"] for n in school.lessons.deal(0, 400, 1.0)]
+        assert set(r >= 3.5 or r == 3 for r in rungs) == {True} and 0.15 < sum(r == 3 for r in rungs) / 400 < 0.35 and max(rungs) > 5.8
+        assert school._lead() == 1.0  # all led at first, none by half-way, and then it plays itself and is told what the tutor would do
+        school.played = 2_500
+        assert school._lead() == 0.5
+        school.played = 6_000
+        assert school._lead() == 0.0
+        school.led = [np.zeros_like(x) for x in school.led]
+        r = school.play()
+        assert bool(r["own"].all()) and bool((r["advice"] < 255).any())
+        log = school.learn(r)
+        assert log["tutor_worth"] == 1.0 and log["off_the_tutor"] > 0
+    finally:
+        school.close()
+
+
 BROWSER = """
 import { readFileSync, writeFileSync } from 'node:fs';
 const [, , code, dir] = process.argv, load = (n) => import(new URL(n, code)), { Recall } = await load('recall.js'), read = (n) => new Uint8Array(readFileSync(`${dir}/${n}`));

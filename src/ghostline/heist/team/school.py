@@ -85,6 +85,7 @@ class Config:
     tutor_for: float = 1.5e6  # decisions until it has nothing more to say; it goes quiet evenly
     led: float = 0.0  # share of the nights, at first, in which the tutor presses the buttons: whole heists in empty buildings
     watch: float = 0.0  # decisions at the very start in which the runner only watches: it is led through every night and tries for nothing but to press what the tutor does
+    hard: bool = False  # the tutor leads nights with guards too, and a night is as likely to be of one rung as of another, from the whole heist in an empty building up to the hardest on offer; for a tutor who can fight ("fighter")
     whisper: bool = False  # the tutor also says what it would press on the nights the runner plays itself; without it only led nights teach by example
     pay: dict[str, float] = field(default_factory=lambda: {"goal": 0.5, "escaped": 1.0, "caught": -1.0, "timeout": -0.5, "newly seen": 1.0, "hearts lost": -0.1, "idle": -0.003, "walk covered": 0.0, "a tenth of a second": 0.0})
     save_minutes: float = 5.0
@@ -143,7 +144,9 @@ class Lessons:
             if self.rng.random() < c.seen_first:
                 rung = 3.0
             shown = led > 0 and self.rng.random() < led
-            if shown:
+            if c.hard:
+                rung = 3.0 if self.rng.random() < c.seen_first else float(self.rng.uniform(min(3.5, self.level), self.level))
+            elif shown:
                 rung = 3.0
             setup: dict[str, Any] = {"rung": rung, "seed": seed}
             hard, known = max(1.0, rung - 3), self.known[worker]
@@ -269,6 +272,8 @@ class School:
     def _lead(self) -> float:
         """Share of the next nights that the tutor leads."""
 
+        if self._watching() and self.c.whisper:  # from every night down to none by half-way: from then on it only says what it would press
+            return max(self.c.led, 1 - 2 * self.played / self.c.watch)
         if self._watching():  # near the end it tries half of them, so that the judge knows how its own nights go before they count
             return 1.0 if self.played < 0.8 * self.c.watch else 0.5
         return self.c.led * self._tutor()
@@ -448,6 +453,10 @@ class School:
         (self.path / "runner.part").replace(self.path / "runner.npz")
 
     def read(self, path: str | Path) -> dict[str, Any]:
+        if str(path).endswith(".npz"):  # a runner alone, as the long run leaves it: its judge begins anew
+            with np.load(path, allow_pickle=False) as file:
+                self.net.set([file[f"w{i}"] for i in range(sum(name[0] == "w" for name in file.files))])
+            return {}
         saved = torch.load(path, map_location=self.dev, weights_only=True)
         self.net.load_state_dict(saved["net"])
         self.judge.load_state_dict(saved["judge"])

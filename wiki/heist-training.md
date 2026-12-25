@@ -278,7 +278,7 @@ What was looked at:
 - **The judge is fine.** Over 791 whole new nights its chances come true: where it said 2, 25, 45, 75 and 98 in 100, the runner got away in 7,
   25, 42, 70 and 95.
 - **The bonus for open odds was far too big.** It is counted in spreads of a move's worth (0.13, when a whole night is worth 2) and paid at each of
-  about a thousand moves. At 0.005 one nat more of chance paid as much as a third more getaways. The runner's odds opened from 0.7 to 1.6 nats, it
+  about a thousand moves. At 0.005 one nat more of chance paid as much as a third more getaways. The runner's odds opened from 1.2 to 1.6 nats, it
   rolled three times as often for nothing, and was hit more. Without its roll the same weights get away on 27 nights of 100, with their odds
   sharpened on 25; the runner of the start, sharpened, on 35.
 - **Nothing held the runner to what it could already do.** The guards are pulled gently towards where the run began. The runner was not, so the
@@ -286,8 +286,8 @@ What was looked at:
 
 What changed: the bonus is now 0.0003 for the runner and 0.001 for the guards. The runner is held to the runner of the start as the guards are to
 theirs, by a pull that fades (`anchor_runner`); that runner follows the same nights with a train of thought of its own. Steps are smaller, 1.5e-4 and
-5e-4, and the average that is kept is longer. The pull towards a trained start instead of a bonus for open odds is what
-[Video PreTraining](https://arxiv.org/abs/2206.11795) found it needed for the same reason: very long nights and rare rewards.
+5e-4, and the average that is kept is longer. [Video PreTraining](https://arxiv.org/abs/2206.11795) needed the same pull towards its trained start:
+without it, practice wore the start's skills away before they could pay.
 
 A second fault was found at the same time: the guards' running average was started from a file without a memory, so `guards.npz` and the earlier guards the
 runner met had none. The guards who were learning always had theirs, and the comparison above was scored with them, so it stands. The average holds the

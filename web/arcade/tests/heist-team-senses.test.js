@@ -11,6 +11,8 @@ import { Geometry } from '../src/heist/rl/geom.js';
 import { HeistEnv, LevelBank } from '../src/heist/rl/env.js';
 import { HANDS, MASK_SIZE, mayPress } from '../src/heist/rl/team/hands.js';
 import { MOVES, OBS_SIZE } from '../src/heist/rl/observe.js';
+import { TeamBatch } from '../src/heist/rl/team/batch.js';
+import { fighter } from '../src/heist/rl/team/fighter.js';
 import { runner } from '../src/heist/rl/team/players.js';
 import { SENSES, SENSE_SIZE, Senses, senseSlot } from '../src/heist/rl/team/sense.js';
 
@@ -161,4 +163,28 @@ test('a way is off the list only when pushing that way gets the runner nowhere',
     }
   }
   assert.ok(off > 300 && held < open * 0.06, `${off} ways off the list; of ${open} on it ${held} led nowhere`);
+});
+
+// The script the runner learns to fight from. All it is ever handed is the list of what the runner senses,
+// so one moment written down by hand is enough to see what it makes of it.
+test('the sparring partner meets a swing, rolls through a lunge and finishes whoever is down, all from the senses alone', () => {
+  const STRIKE = HANDS.indexOf('strike'), GRAB = HANDS.indexOf('interact');
+  const moment = (person, self = {}, hands = []) => {
+    const o = new Float32Array(SENSE_SIZE), put = (field, list) => { for (const [k, v] of Object.entries(list)) o[senseSlot(field, k)] = v; };
+    for (let i = 0; i < 32; i++) { o[senseSlot('walls', 'free distance to walk', i)] = 1; o[senseSlot('sight', 'clear distance to look', i)] = 1; }
+    put('self', { energy: 1, health: 1, 'can dash': 1, 'takedowns left /3': 1, ...self }); put('people', { present: 1, closeness: 1, 'is guard': 1, 'mood hunting': 1, ...person }); for (const h of hands) o[senseSlot('hands', h)] = 1; return fighter()(1, o)();
+  };
+  const near = { dx: 40 / 440 }, east = 1;
+  assert.deepEqual(moment({ ...near, 'about to strike': 1, 'seconds until the blow': 0.2, 'how far it reaches': 0.3, 'blow is a swing': 1 }), [east, 0, STRIKE]);
+  assert.equal(moment({ ...near, 'about to strike': 1, 'seconds until the blow': 0.4, 'how far it reaches': 0.3, 'blow is a swing': 1 })[2], 0, 'too early for a shove');
+  assert.equal(moment({ dx: 60 / 440, 'about to strike': 1, 'seconds until the blow': 0, 'how far it reaches': 0.4, 'blow is a lunge': 1 })[1], 2, 'a lunge is rolled through');
+  assert.deepEqual(moment({ ...near, 'off balance': 1 }), [east, 0, STRIKE]);
+  assert.deepEqual(moment({ dx: 15 / 440, 'on the floor': 1 }, {}, ['interact would: takedown']), [0, 0, GRAB]);
+});
+
+test('the sparring partner gets through guarded buildings it knows nothing about', () => {
+  const night = new TeamBatch({ Sim: HeistSim, bank, envs: 1, judge: false }), ends = [];
+  night.add(Array.from({ length: 6 }, (_, i) => ({ id: i, runner: 'fighter', team: 'script', setup: { rung: 4, seed: 700_000 + i } }))); night.start();
+  while (night.slots[0].night) { night.step([0, 0, 0], [0]); ends.push(...night.ends.map((e) => e.outcome)); }
+  assert.ok(ends.filter((e) => e === 'escaped').length >= 5, ends.join(' '));
 });
