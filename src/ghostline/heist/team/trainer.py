@@ -107,6 +107,7 @@ class Config:
     tutor: str = ""  # a scripted runner who plays by the same senses ("fighter", "shade") and says what it would press while somebody is after the learning runner or a tool has a use, never which way to go; "" for none
     tutor_worth: float = 0.5  # how much agreeing with it counts at first, beside the runner's own gains
     tutor_for: float = 10e6  # decisions until it has nothing more to say; it goes quiet evenly
+    tutor_hands: bool = False  # hear it on the hands alone, so on when to use what, and no longer on the way and the pace
     led: float = 0.0  # share of all nights, at first, in which that tutor presses the runner's buttons and the runner learns by watching itself do it, the way included; the guards learn from these nights like from any other
     turns: float = 0.0  # how much more those nights count where the tutor turns or sets out: only for where it goes then, not for when
     steady: tuple[float, float, float] = (1.0, 1.0, 1.0)  # how much surer than its lessons the runner plays, for the way, the pace and the hands: below one, its odds are sharpened at the start, and what the tutor presses is learned as odds without that
@@ -727,6 +728,8 @@ class Trainer:
         led, roll, show = cat("led").float(), self.table.schema["actions"][0] + ROLL, c.show_roll * self._lesson()
         advice, watches = cat("advice").long(), cat("watches")
         told = (advice < 255).float() * (mine + watches.float())[..., None]
+        if c.tutor_hands:
+            told = told * torch.tensor([0.0, 0.0, 1.0], device=dev)
         advised, heard = advice * told.long() + torch.tensor(net.cuts[:-1], device=dev), told.amax(-1).sum()
         moments, words = self.crew.numbers(float(mine.sum()), float(heard))
         hint = c.tutor_worth * self._tutor() * moments / words if words else 0.0  # as much for each word however seldom it speaks

@@ -356,6 +356,34 @@ def test_a_tutor_in_the_long_run_speaks_of_fights_and_tools_and_never_of_the_way
 
 
 @needs_node
+def test_a_tutor_heard_on_the_hands_alone_says_nothing_of_the_way(tmp_path):
+    """With its word on the way turned round, what is learned stays the same; with its word on the hands turned round, it doesn't."""
+
+    trainer = Trainer(_config(tmp_path / "a", "both", ranks=1, warm=0, quiet=0.0, outside=0.0, difficulty=(3.0, 4.0), horizon=192, tutor="shade", tutor_worth=0.5, tutor_for=1e9, tutor_hands=True, own_gains=0.0))
+    try:
+        rolls = trainer.play()
+        net, start = trainer.live["runner"], [w.copy() for w in trainer.live["runner"].get()]
+        words = [r.advice.copy() for r in rolls]
+        assert any((w < 255).all(-1).any() for w in words)
+
+        def learned(head=None):
+            for r, w in zip(rolls, words, strict=True):
+                r.advice = w.copy()
+                if head is not None:
+                    r.advice[..., head] = np.where(w[..., head] < 255, (w[..., head] + 1) % (9, 3, 8)[head], 255)
+            trainer.rng = np.random.default_rng(1)
+            net.set([w.copy() for w in start])
+            trainer.adam["runner"] = type(trainer.adam["runner"])(net)
+            trainer._learn_runner(rolls, np.zeros_like(np.concatenate([r.learns for r in rolls], 1), np.float32), 1e-3)
+            return np.concatenate([w.ravel() for w in net.get()])
+
+        plain = learned()
+        assert np.abs(learned(0) - plain).max() == 0 and np.abs(learned(2) - plain).max() > 1e-4
+    finally:
+        trainer.table.close()
+
+
+@needs_node
 def test_the_runners_own_gains_can_be_turned_down(tmp_path):
     """At nought, how its choices went changes nothing in what it learns; at one it does."""
 

@@ -9,8 +9,9 @@ status: active
 One runner who finds its own way, against a [team of guards](heist-team.md) who know their building. The code is
 `src/ghostline/heist/team` (Python, needs PyTorch) and `web/arcade/src/heist/rl/team` (the game's side of it).
 
-**Where it stands on 24 December 2026:** the trainer works and is tested. **No runner and no team from it has been
-accepted yet, and no weights are published.** The first results are [below](#the-first-equal-comparison), bad ones too.
+**Where it stands on 25 December 2026:** the long run is done, 30 million moves of runner and guards learning from each other. On heists nobody
+trained on, settings 1 to 5, the runner gets away from the game's own guards in 85 of 100, and from the guards that learned beside it in 74. The
+table and what it took are [below](#the-long-run-that-worked), and so is every try that failed on the way.
 
 ## The runner that finds its own way
 
@@ -462,7 +463,90 @@ taught. That is why the long runs stood still, and it follows that:
 - while the runner has lessons, its own gains count for little (`--own-gains 0.15`), and the steps shrink towards the end (`--lr-end 0.1`);
 - in the long run the steps are much smaller, and many late saves are averaged.
 
-Whether that is enough is being tried now.
+It was enough.
+
+### The long run that worked
+
+30 million moves, 5 hours of learning on four cores (about 1,750 moves a second), on 25 December. It started from the runner with the close look, after one more round of
+lessons in its fights, and from the guards that every earlier try had started from.
+
+**What was different.** Every moment is gone over once instead of three times, and the runner's step is a sixth of what it was
+(`--passes 1 --lr-runner 1e-4`), so nearly twice as many heists fit into an hour and no single one of them pushes the runner far. The script keeps speaking up
+with a small weight (`--tutor shade --tutor-worth 0.2`), and what is kept is an average over the last hundred updates.
+
+Same 360 heists a cell, settings 1 to 3, away / caught / out of time:
+
+| Runner | the game's own guards | the guards it started against |
+|---|---|---|
+| of the start | 80 / 17 / 3 | 70 / 26 / 4 |
+| 5 million moves | 92 / 6 / 3 | 83 / 15 / 3 |
+| 20 million | 92 / 1 / 8 | 88 / 9 / 3 |
+| 30 million | **96 / 3 / 1** | **92 / 3 / 4** |
+
+(The first two rows are 240 heists each.)
+
+**Two things were changed on the way**, both between saves, so the run went on from where it was:
+
+- At 14.8 million moves being made out became dearer: 0.08 instead of 0.03 each time, and twice as much for the time spent in somebody's sight. Getting away is worth 2, so it never outweighs
+  that. It did little: the runner was made out 7.7 times a heist before and 7.1 after. It fights its way out of trouble rather than avoiding it.
+- By 20 million moves it had almost given up coins and phones (0.3 a heist while training): when it wins by fighting, a thing that costs a moment and seldom pays at once goes first. From
+  21.1 million on the script was heard on the hands alone (`--tutor-hands true`), no longer on the way or the pace, and a tool cost
+  0.004 instead of 0.01. By the end it threw 5 coins and rang a phone nearly once a heist, and won more, not less.
+
+**On the last heists.** Kept for this table only: 250 a cell, 50 at each of the settings 1 to 5. `swarm` (everybody straight at the runner) and `posts` (a guard in every doorway and way out) never
+played in training.
+
+| Runner | the game's own guards | the guards that learned beside it | the hand-written plan | `swarm` | `posts` |
+|---|---|---|---|---|---|
+| before the long run | 56 / 41 / 3 | 46 / 54 / 1 | 56 / 41 / 3 | 55 / 43 / 2 | 66 / 30 / 4 |
+| **after it** | **85 / 11 / 4** | **74 / 21 / 5** | **88 / 7 / 5** | **78 / 17 / 4** | **89 / 7 / 4** |
+| the script it had lessons from (150 heists) | 67 / 32 / 1 | 57 / 41 / 2 | 70 / 24 / 6 | | |
+| `careful` (150) | 15 / 85 / 0 | 9 / 91 / 0 | 11 / 89 / 0 | | |
+| `rusher` (150) | 9 / 91 / 0 | 7 / 93 / 0 | 10 / 90 / 0 | | |
+
+Getaways of 100 by setting, 50 heists each:
+
+| | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| before, the game's own guards | 96 | 86 | 58 | 32 | 8 |
+| after, the game's own guards | 96 | 96 | 94 | 84 | 56 |
+| before, the guards that learned | 94 | 76 | 46 | 10 | 2 |
+| after, the guards that learned | 96 | 98 | 84 | 58 | 34 |
+
+It is well past the script that taught it, so the rest it found out by itself.
+
+**How it plays** (settings 1 to 5, against the guards that learned). Nobody sees it for 68% of a heist, and its longest stretch unseen is 31 seconds. It
+is made out 9.4 times and gets out without ever being made out in 1 heist of 100. So it isn't a ghost: it gets seen, and then it copes. It stands still for 1% of the time,
+2 seconds at most, and hides once in five heists. How often it uses each thing, and how often that changes something:
+
+| | coin | phone | door slammed | pulse | smoke | glue | shot | takedown |
+|---|---|---|---|---|---|---|---|---|
+| times a heist | 4.9 | 0.8 | 1.1 | 1.4 | 0.7 | 1.2 | 1.2 | 2.9 |
+| good for something | 28% | 75% | 25% | 66% | 34% | 40% | 66% | |
+
+It takes a sleeping guard's weapon in nine heists of ten.
+
+**The guards learned next to nothing.** The same measure as above, on 80 pieces of play: how well one update points the right way can't be told from nothing for them, whether they are paid
+for what happens in the next second or over the whole night. Four or five of them are asked now and then, and most of what happens to them is the runner's doing. Against
+the finished runner the guards of the end let 74 of 100 get away and the guards of the start 80, which 250 heists can't tell apart with
+any certainty. They were good to begin with: the runner from before the long run got away from them in 47 of 100, and from the game's own guards in 56.
+
+**Looking for weak spots.** Afterwards each side got 3 million moves of practice against the finished other side alone, which stood still. New guards who did nothing but study
+this runner hold it to 74 getaways of 100, as before (they learn little from their own nights, so this is a weak test). A new runner who did nothing but study these
+guards gets away from them in 72, as before. So neither side hangs on a trick that a little practice finds.
+
+**What its memory is worth now.** The finished runner in empty buildings of setting 0 it never saw, 120 nights a line, same measure as [in the design](#the-runner-that-finds-its-own-way):
+
+| | Away | Seconds | Way to a vault it had seen, over the shortest | Way to an exit |
+|---|---|---|---|---|
+| Memory kept | 97% | 102 | 1.3 | 1.5 |
+| Wiped once, at the last key | 97% | 120 | 2.0 | 1.6 |
+| Wiped once, at the vault | 93% | 120 | 1.3 | 2.0 |
+| Wiped every 20 seconds | 94% | 133 | 1.4 | 2.2 |
+| Wiped every second | 54% | 364 | 2.5 | 4.9 |
+
+It walks almost straight back to what it has passed, and a wipe at the wrong moment makes that walk half as long again. With no memory at all it is lost. It no longer gets stuck the way it used to with its
+memory kept (81% then, in buildings of another difficulty, so the two tables aren't the same test).
 
 ## Run it
 
@@ -476,6 +560,8 @@ python scripts/heist_team_teach.py --out runs/taught.npz                  # the 
 python scripts/heist_team_train.py --pick both --runner-from runs/school/runner.npz --guards-from runs/taught.npz
 python scripts/heist_team_train.py ... --tutor shade --tutor-for 10e6      # the same, with the script still speaking up in fights and about tools for the first 10 million moves
 python scripts/heist_team_train.py ... --tutor shade --led 0.25 --steady 0.7 0.3 0.3   # and playing a quarter of the nights with the runner's hands; a runner with a surer hand than its lessons
+python scripts/heist_team_train.py --pick both --tutor shade --tutor-worth 0.2 --tutor-for 20e6 --steady 0.7 0.3 0.3 --passes 1 --passes-guards 2 --judge-passes 1 --lr-runner 1e-4 --lr-guards 2e-4 --anchor-runner 0.01 --difficulty 1 5 --quiet 0.06 --outside 0.4 --decisions 30e6 ...   # the long run that worked; its last third with `--tutor-hands true --tutor-worth 0.12 --tutor-for 40e6`
+python scripts/heist_team_train.py ... --learn runner --against file:guards.npz --decisions 3e6   # practice against one opponent who stands still
 python scripts/heist_team_score.py --help                                 # every runner against every team
 ```
 
