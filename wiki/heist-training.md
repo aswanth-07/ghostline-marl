@@ -326,6 +326,37 @@ flickered, and it got away less (9 nights of 100 against 31). When it speaks up 
 | after 3.1 million moves with `fighter` | 43 / 56 / 1 |
 | after 5.1 million | 50 / 48 / 3 |
 
+**The quiet way needed the same care.** With `shade` as the tutor, on the runner that had learned to fight:
+
+| What `shade` says on the nights the runner plays itself | away | what happened |
+|---|---|---|
+| in fights, near guards and when a tool has a use: the way, the pace and the hands | 16 | it threw coins and phones for the first time and was out of sight 83% of the time, but it was told two ways at once and lost its own |
+| in fights all three; otherwise only the pace and the hands (tiptoe, throw, hide), never the way | 54, on the new rules below | it kept its way and its tools |
+
+The last one is what the trainer does now (`whispered` in `school.py`). On top of it the runner loses 0.03 each time a guard makes sure of it and 0.0003 for
+each tenth of a second in somebody's sight, where a getaway is worth 1 and being caught costs 1: small enough that no heist is better lost unseen than won seen.
+
+## The new rules of hiding (25 December)
+
+A guard who sees the runner get into a locker now pulls it out, a slammed locker can send a guard who lost it the wrong way, and a sleeping guard's weapon
+can be taken ([the heist](heist.md)). The size and order of what either side senses and may press did not change, so every trained file still fits. The two scripts
+play by them: they never hide in front of anybody, push past when the door gives, take a sleeper's weapon when their hands are empty, and `shade` slams a locker or
+throws something the other way once it has shaken a guard off. Nights with nobody else at the table, 40 a cell for `shade`, 30 for `fighter`:
+
+| Script | away at setting 1 / 2 / 3 | guards sent the wrong way, a night |
+|---|---|---|
+| `fighter` | 100 / 97 / 70 | - |
+| `shade` | 100 / 93 / 75 | 5.5 (3 before it could slam) |
+
+The runners, on 120 heists none of them has trained on, 40 each at settings 1 to 3, against the game's own guards:
+
+| Runner | away / caught / out of time | in nobody's sight | made sure of, a night | hunted |
+|---|---|---|---|---|
+| taught by `fighter` | 47 / 49 / 4 | 71% | 9.1 | 35% of the time |
+| and then by `shade`, 2.5 million moves | 54 / 43 / 3 | 76% | 10.3 | 28% |
+
+Neither finished a heist without being made out once.
+
 ## Run it
 
 ```
@@ -336,6 +367,7 @@ python scripts/heist_team_finds.py runs/school/state.pt --rungs 3.0 --players ke
 node web/arcade/src/heist/rl/team/film.mjs out.mp4 nights.json --night 3   # a film: the game beside what it has seen so far
 python scripts/heist_team_teach.py --out runs/taught.npz                  # the guards copy the hand-written rule
 python scripts/heist_team_train.py --pick both --runner-from runs/school/runner.npz --guards-from runs/taught.npz
+python scripts/heist_team_train.py ... --tutor shade --tutor-for 10e6      # the same, with the script still speaking up in fights and about tools for the first 10 million moves
 python scripts/heist_team_score.py --help                                 # every runner against every team
 ```
 

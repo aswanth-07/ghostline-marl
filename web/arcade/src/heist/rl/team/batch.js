@@ -117,7 +117,7 @@ export class TeamBatch {
     this.nights = saved.nights.slice(); this.asked = 0; this.status.fill(0);
     saved.slots.forEach((k, i) => {
       const s = this.slots[i]; if (!k) { s.night = null; return; } this.asked = 0; this._open(i, k.night); let n = 0; const row = new Float32Array(SIGNAL);
-      s.took = k.took ?? 1; k.pads.forEach((a, j) => { s.senses.more = j > k.pads.length - s.took; if (s.ask >= 0) { s.team.give(s.ask, k.answers[n]); s.answers.push(k.answers[n++]); s.ask = -1; } if (s.play) s.play(); this._play(s, [a % 9, Math.floor(a / 9) % 3, Math.floor(a / 27)]); this._see(i); s.life.look(row, 0); });
+      s.took = k.took ?? 1; k.pads.forEach((a, j) => { s.senses.more = j > k.pads.length - s.took; if (s.ask >= 0) { s.team.give(s.ask, k.answers[n]); s.answers.push(k.answers[n++]); s.ask = -1; } if (s.play) s.play(); this._play(s, [a % 9, Math.floor(a / 9) % 3, Math.floor(a / 27)]); this._see(i); s.life.look(row, 0); if (s.tutor) this._ask(i, a % 9); });
       if (s.env.checksum() !== k.sum) throw new Error('this run was saved under other rules or buildings: a night came out differently');
     });
     this.status.fill(0); this.asked = 0; for (let i = 0; i < this.n; i++) if (this.slots[i].night) this._show(i);

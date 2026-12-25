@@ -276,9 +276,9 @@ def _saved(path):
 @needs_node
 @pytest.mark.parametrize("pick, ranks", [("both", 1), ("chosen", 1), ("turns", 2)])
 def test_a_stopped_run_goes_on_as_if_it_had_not(tmp_path, pick, ranks):
-    """Weights, dice, nights in progress and what the runner remembers of them."""
+    """Weights, dice, nights in progress, what the runner remembers of them and what a tutor has seen in them."""
 
-    more = {"ranks": ranks, **(_starters(tmp_path) if pick == "both" else {})}
+    more = {"ranks": ranks, **(_starters(tmp_path) if pick == "both" else {"tutor": "shade", "tutor_for": 4000})}
     run(_config(tmp_path / "a", pick, **more), updates=4)
     run(_config(tmp_path / "b", pick, **more), updates=2)
     run(_config(tmp_path / "b", pick, **more), resume=True, updates=2)
@@ -331,6 +331,26 @@ def test_the_pull_towards_the_start_is_nothing_at_the_start(tmp_path):
                     for w in trainer.live["runner"].params:
                         w.mul_(1.1)
                 trainer._tidy()
+    finally:
+        trainer.table.close()
+
+
+@needs_node
+def test_a_tutor_in_the_long_run_speaks_of_fights_and_tools_and_never_of_the_way(tmp_path):
+    trainer = Trainer(_config(tmp_path / "a", "both", ranks=1, warm=0, quiet=0.0, outside=0.0, difficulty=(3.0, 4.0), horizon=192, tutor="shade", tutor_worth=0.5, tutor_for=3 * 4 * 192))
+    try:
+        said, worth = [], []
+        for _ in range(3):
+            rolls = trainer.play()
+            said.append(np.concatenate([r.advice for r in rolls], 1).reshape(-1, 3) < 255)
+            log = trainer.learn(rolls)
+            trainer._tidy()
+            trainer.update += 1
+            worth.append(log.get("tutor_worth", 0.0))
+            assert not said[-1].any() or log["runner_off_the_tutor"] > 0
+        said = np.concatenate(said)
+        assert said.any() and not said.all(1).all() and (said[:, 1] == said[:, 2]).all() and not (said[:, 0] & ~said[:, 1]).any()
+        assert worth[0] > worth[-1] == 0  # and it goes quiet
     finally:
         trainer.table.close()
 

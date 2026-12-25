@@ -30,6 +30,7 @@ class Plan:
     runners: tuple[str, ...] = ("skilled", "expert", "start")  # outsiders the guards also meet
     teams: tuple[str, ...] = ("script", "random", "search")  # outsiders the runner also meets
     outside: float = 0.24  # share of nights against somebody who does not learn, split evenly between the sides
+    plain: float = 0.5  # of the nights the runner meets a scripted team, how many are the game's own guards, whom a player meets first
     learn: tuple[str, ...] = ("runner", "guards")
     difficulty: tuple[float, float] = (2.0, 6.0)
     quiet: float = 0.0  # share of buildings with nobody in them: the long nights in which a runner has only its memory to go by
@@ -75,6 +76,8 @@ class Nights:
         old = [f"old:{k}" for k in self.old[side]]
         if not self.plan.choose:
             pick = old if old and (not names or self.rng.random() < 0.5) else names
+            if pick is names and side == "guards" and "script" in names and self.rng.random() < self.plan.plain:
+                return "script"
             return pick[int(self.rng.integers(len(pick)))]
         everyone = names + old  # the ones that still beat the learner come up more often
         weight = np.array([1 - self.tables.get(f"{side}|{n}", Record()).rate + 0.05 for n in everyone])

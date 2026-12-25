@@ -42,7 +42,7 @@ from .guards import Guards, Lesson, Minds
 from .nets import Adam, Judge, Math
 from .nights import Nights, Plan, Score, played_by_python
 from .recall import Player, Runner, Stretch
-from .school import Whole
+from .school import Whole, whispered
 
 ENDS = Judge.ENDS
 # What an ending is worth. A night that runs out of time is a loss for the runner and nothing for
@@ -101,6 +101,9 @@ class Config:
     variety_guards: float = 0.001
     try_roll: float = 0.0  # in training only: how often the learning runner is made to roll in the last moment before a blow lands, fading to none by halfway
     show_roll: float = 1.0  # how strongly it learns to press what its hand was led to there, whatever came of it, fading alongside
+    tutor: str = ""  # a scripted runner who plays by the same senses ("fighter", "shade") and says what it would press while somebody is after the learning runner or a tool has a use, never which way to go; "" for none
+    tutor_worth: float = 0.5  # how much agreeing with it counts at first, beside the runner's own gains
+    tutor_for: float = 10e6  # decisions until it has nothing more to say; it goes quiet evenly
     look_runner: float = 0.97  # credit fades with this per tenth of a second
     look_guards: float = 0.99
     look_judge: float = 0.985
@@ -110,7 +113,7 @@ class Config:
     keep_old: int = 10
     save_minutes: float = 10.0
     # what is nice to watch, small beside winning (which is worth 2)
-    style_runner: dict[str, float] = field(default_factory=lambda: {"newly seen": 0.5, "keys taken": 0.2, "vault opened": 0.2, "idle": -0.002, "in hiding": -0.0005, "blows slipped": 0.02, "guards floored": 0.02, "staff hurt": -0.05})
+    style_runner: dict[str, float] = field(default_factory=lambda: {"newly seen": 0.5, "keys taken": 0.2, "vault opened": 0.2, "idle": -0.002, "in hiding": -0.0005, "blows slipped": 0.02, "staff hurt": -0.05, "made out": -0.03, "watched": -0.0003})  # nothing for a fight won or a tool used: those have to pay by getting away
     style_guards: dict[str, float] = field(default_factory=lambda: {"guards standing": -0.0004, "guards camping": -0.0008, "both sides": 0.002, "in a chase": 0.0002})
     style_look: float = 0.99
 
@@ -363,6 +366,7 @@ class Rollout:
         self.signals, self.end = np.zeros((t, n, len(s["signals"])), np.float32), np.full((t, n), -1, np.int8)
         self.on, self.learns, self.led = np.zeros((t + 1, n), bool), np.zeros((t, n), bool), np.zeros((t, n), bool)  # a night is being played; the runner in it is learning; its hand was led
         self.pads, self.lp = np.zeros((t, n, 3), np.uint8), np.zeros((t, n, s["mask"]), np.float32)
+        self.advice = np.full((t, n, 3), 255, np.uint8)  # what the tutor would press, for the way, the pace and the hands; 255 where it says nothing
         self.asks: list[dict[str, Any]] = []  # what the learning guards were asked and what they said (guards.Lesson)
         self.stretch: Stretch | None = None  # what the runner saw, and its notebook at every moment
 
@@ -414,7 +418,7 @@ class Trainer:
         torch.set_num_threads(cores)
         self.math = Math(c.device, cores)
         self.rng = np.random.default_rng((c.seed, crew.rank))
-        self.table = Table(c.envs // crew.size, max(1, c.workers // crew.size), self.math, c.fast)
+        self.table = Table(c.envs // crew.size, max(1, c.workers // crew.size), self.math, c.fast, **({"tutor": c.tutor} if c.tutor else {}))
         self.schema, self.nets = self.table.schema, self.table.nets
         self.parts = Whole(self.schema)
         base = {"runner": c.runner_from, "guards": c.guards_from}
@@ -479,6 +483,11 @@ class Trainer:
 
         return max(0.0, 1 - 2 * self.played / self.c.decisions)
 
+    def _tutor(self) -> float:
+        """How much the tutor's word still counts, from 1 down to 0."""
+
+        return max(0.0, 1 - self.played / self.c.tutor_for) if self.c.tutor else 0.0
+
     def play(self) -> list[Rollout]:
         c, table = self.c, self.table
         rolls = [Rollout(c.horizon, w) for w in table.workers]
@@ -503,6 +512,8 @@ class Trainer:
                 if t == c.horizon:
                     continue
                 pads, answers, lp_pads, lp_answers = table.think(i, self.rng, try_roll=lead)
+                if c.tutor:
+                    r.advice[t] = whispered(w.advice, w.pressing)
                 w.send_step(pads, answers)
                 r.pads[t], r.lp[t], r.led[t] = pads, lp_pads, table.led[i]
                 r.learns[t] = [n is not None and n["runner"] == "live" for n in seats]
@@ -695,7 +706,12 @@ class Trainer:
         share, index = whole[..., self.parts.share], pads + torch.tensor(net.cuts[:-1], device=dev)
         home, pull = self._home(rolls, stretch, pads), c.anchor_runner / max(1, self.update - c.warm + 1) ** 0.3
         led, roll, show = cat("led").float(), self.table.schema["actions"][0] + ROLL, c.show_roll * self._lesson()
-        sums, count = np.zeros(5), 0
+        advice = cat("advice").long()
+        told = (advice < 255).float() * mine[..., None]
+        advised, heard = advice * told.long() + torch.tensor(net.cuts[:-1], device=dev), told.amax(-1).sum()
+        moments, words = self.crew.numbers(float(mine.sum()), float(heard))
+        hint = c.tutor_worth * self._tutor() * moments / words if words else 0.0  # as much for each word however seldom it speaks
+        sums, count = np.zeros(6), 0
         for _ in range(c.passes):
             for rows in self._batches(self.rng.permutation(len(pads)), c.batch_runner):
                 pick = torch.from_numpy(rows).to(dev)
@@ -711,15 +727,17 @@ class Trainer:
                 recite = (F.binary_cross_entropy_with_logits(said[..., :3], seen[pick].float(), reduction="none").mean(-1) * on).sum() + (F.smooth_l1_loss(said[..., 3:9].unflatten(-1, (3, 2)), where[pick], beta=0.2, reduction="none").sum(-1) * ok).sum() / 3 + ((said[..., 9] - share[pick]) ** 2 * on).sum()
                 net.zero_grad()
                 shown = -(lp[..., roll] * led[pick]).sum()
-                (push + c.last_pull * away + pull * far - c.variety_runner * mixed + c.recite * recite + show * shown).backward()
+                follow = -(torch.gather(lp, -1, advised[pick]).clamp(min=-12) * told[pick]).sum()
+                (push + c.last_pull * away + pull * far - c.variety_runner * mixed + c.recite * recite + show * shown + hint * follow).backward()
                 clipped = (((ratio - 1).abs() > c.clip) * on).sum()
-                grads, s = self._together([w.grad if w.grad is not None else torch.zeros_like(w) for w in net.params], torch.stack((away, mixed, clipped, recite, far)).detach().cpu().double().numpy(), float(on.sum()))
+                grads, s = self._together([w.grad if w.grad is not None else torch.zeros_like(w) for w in net.params], torch.stack((away, mixed, clipped, recite, far, follow)).detach().cpu().double().numpy(), float(on.sum()))
                 with torch.no_grad():
                     self.adam["runner"].step(grads, lr)
                 sums += s
                 count += 1
-        away, mixed, clipped, recite, far = sums / max(1, count)
-        return {"runner_away": away, "runner_far": far, "runner_variety": mixed, "runner_clipped": clipped, "runner_recite": recite, "runner_choices": int(mine.sum()) * self.crew.size}
+        away, mixed, clipped, recite, far, follow = sums / max(1, count)
+        heed = {"runner_off_the_tutor": follow * moments / words, "tutor_worth": c.tutor_worth * self._tutor(), "tutor_speaks": words / max(1, moments)} if words else {}
+        return {**heed, "runner_away": away, "runner_far": far, "runner_variety": mixed, "runner_clipped": clipped, "runner_recite": recite, "runner_choices": int(mine.sum()) * self.crew.size}
 
     def learn(self, rolls: list[Rollout]) -> dict[str, float]:
         c = self.c

@@ -91,6 +91,16 @@ class Config:
     save_minutes: float = 5.0
 
 
+def whispered(advice: np.ndarray, pressing: np.ndarray) -> np.ndarray:
+    """What the tutor says over the shoulder of a runner that plays itself: all it would press while somebody is after it
+    or a tool has a use, the pace and the hands where those keep it unseen, and never the way: that comes from the tutor's
+    own sketch of the building, and a runner told two ways at once finds neither."""
+
+    out = advice.copy()
+    out[pressing == 0], out[pressing == 2, 0] = 255, 255
+    return out
+
+
 class Judge(nn.Module):
     """The whole building -> what the rest of the night is worth, in units of its own running spread."""
 
@@ -316,10 +326,8 @@ class School:
                 r["took"][:, t] = took
                 if t == c.horizon:
                     continue
-                r["advice"][:, t] = torch.from_numpy(w.advice.astype(np.int64))
-                if c.whisper == "fights":
-                    r["advice"][torch.from_numpy(~self.led[i] & (w.pressing == 0)), t] = 255
-                    r["advice"][torch.from_numpy(~self.led[i] & (w.pressing == 2)), t, 0] = 255
+                said = np.where(self.led[i][:, None], w.advice, whispered(w.advice, w.pressing)) if c.whisper == "fights" else w.advice
+                r["advice"][:, t] = torch.from_numpy(said.astype(np.int64))
                 r["heading"][:, t] = torch.from_numpy(w.heading)
                 noise = -torch.log(-torch.log(torch.rand(w.n, p.mask, generator=self.gen).clamp(1e-9, 1 - 1e-7)))
                 led = torch.from_numpy(self.led[i] & (w.advice < 255).all(1))
