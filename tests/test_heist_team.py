@@ -356,6 +356,29 @@ def test_a_tutor_in_the_long_run_speaks_of_fights_and_tools_and_never_of_the_way
 
 
 @needs_node
+def test_the_runners_own_gains_can_be_turned_down(tmp_path):
+    """At nought, how its choices went changes nothing in what it learns; at one it does."""
+
+    trainer = Trainer(_config(tmp_path / "a", "both", ranks=1, warm=0, quiet=0.0, outside=0.0))
+    try:
+        rolls = trainer.play()
+        net, draws = trainer.live["runner"], np.random.default_rng(3)
+        gain, start = draws.normal(size=np.concatenate([r.learns for r in rolls], 1).shape).astype(np.float32), [w.copy() for w in net.get()]
+
+        def learned(own_gains, gain):
+            trainer.c.own_gains, trainer.rng = own_gains, np.random.default_rng(1)
+            net.set([w.copy() for w in start])
+            trainer.adam["runner"] = type(trainer.adam["runner"])(net)
+            trainer._learn_runner(rolls, gain, 1e-3)
+            return np.concatenate([w.ravel() for w in net.get()])
+
+        off = lambda x: np.abs(learned(x, gain) - learned(x, -gain)).max()  # noqa: E731
+        assert off(0.0) == 0 and off(1.0) > 1e-4
+    finally:
+        trainer.table.close()
+
+
+@needs_node
 def test_a_led_night_is_the_tutors_and_the_runner_learns_from_it_only_by_watching(tmp_path):
     trainer = Trainer(_config(tmp_path / "a", "both", ranks=1, warm=0, quiet=0.0, difficulty=(1.0, 2.0), tutor="shade", tutor_for=1e9, led=0.6))
     try:
