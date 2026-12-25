@@ -398,6 +398,39 @@ script (115 to 129 seconds against 152 at setting 1). What is left between them 
 a heist against 2.7 at setting 1) and tools that do nothing: one coin in five sends somebody off, the script's one in two. So a tool now
 costs the runner 0.01 in the long run, a fiftieth of a getaway over a whole heist, and the rest is for practice against guards who learn.
 
+### Why the long run stood still, and the close look
+
+The long run was tried three times more on the new rules, the last time from the average above. Every time both sides stood still,
+on 240 heists at settings 1 to 3 (away / caught / out of time, give or take 5):
+
+| Runner, after 3 million moves against guards who learn too | the game's own guards | the guards it started against |
+|---|---|---|
+| before | 79 / 18 / 4 | 65 / 34 / 1 |
+| after | 75 / 20 / 4 | 58 / 37 / 5 |
+
+So first, what does the runner lack? Lend it the script's hands for a part of the night, on the same heists:
+
+| The script's hands | away / caught / out of time |
+|---|---|
+| never | 79 / 18 / 4 |
+| only while somebody is after it | 86 / 11 / 3 |
+| only while nobody is | 86 / 10 / 3 |
+
+And why do lessons not close that gap? Take 119,000 moments of fights out of its own nights, and teach the runner nothing but what the script
+presses there. On moments it was not taught (share of the script's choices it names):
+
+| How it takes in the people around it | way / pace / hands | loss |
+|---|---|---|
+| as it was: one glance at each, added up for each of the eight ways | 73 / 99 / 92 | 1.00 |
+| a second layer for each person | 79 / 99 / 92 | 0.80 |
+| the same, with what is near magnified eight times | 91 / 99 / 94 | 0.48 |
+
+More teaching does not move the first line: a blow comes from 40 units away, on a scale where 440 is one. So the runner now takes a
+**close look** at each of the people in sight (`Close` in `recall.py` and `recall.js`, 7,000 weights): two small layers for each person, turned towards each
+of the eight ways, their near distances and short times magnified. It gets nothing it did not get before; the senses are the same. Its last layer starts at
+nothing, so an older runner plays exactly as it did until it has learned something there. While nobody is about it brings little: there the script's way hangs
+on what it remembers.
+
 ## Run it
 
 ```

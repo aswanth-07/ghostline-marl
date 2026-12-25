@@ -242,13 +242,17 @@ def test_the_browser_thinks_the_same(nights, tmp_path):
         if t % 10 == 0:
             push = torch.randn(N, nights.schema["mask"], generator=rng) * 6
         fresh = (nights.status & bridge.BEGUN) > 0 if t else np.ones(N, bool)
-        obs, can = nights.obs[:1].copy(), nights.mask[:1].copy()
+        obs, can = nights.obs.copy(), nights.mask.copy()
         pads, lp = player.step(torch.from_numpy(nights.obs).clone(), torch.from_numpy(nights.mask).bool(), torch.from_numpy(fresh), push)
-        tape.append((obs, can, fresh[:1], pads[:1].numpy().astype(np.uint8), lp[:1].exp().numpy()))
+        tape.append((obs, can, fresh, pads.numpy().astype(np.uint8), lp.exp().numpy()))
         nights.send_step(pads.numpy().astype(np.uint8), np.zeros(N, np.uint8))
         nights.receive()
     people = net.senses.parts["people"]
-    assert sum(bool(row[0][:, people["at"] : people["at"] + 2 * people["cols"] : people["cols"]].all()) for row in tape) > 20  # two at once, often enough to tell whether it looks at both
+    crowd = sum(row[0][:, people["at"] : people["at"] + 2 * people["cols"] : people["cols"]].all(1).astype(int) for row in tape)  # moments with two at once in sight
+    pages = player.seats.there.sum(1).numpy()
+    one = int(np.argmax(pages * (crowd > 20)))  # the night with the fullest notebook, of those that tell whether it looks at both
+    assert crowd[one] > 20 and pages[one] > 2, (crowd, pages)
+    tape = [tuple(x[one : one + 1] for x in row) for row in tape]
     for name, part, kind in zip(("obs", "can", "new", "pads"), zip(*tape), ("<f4", "u1", "u1", "u1")):
         np.concatenate(part).astype(kind).tofile(tmp_path / name)
     export_runner(net, nights.schema, tmp_path / "net.json")
@@ -257,7 +261,7 @@ def test_the_browser_thinks_the_same(nights, tmp_path):
     told = json.loads(subprocess.run(["node", str(tmp_path / "play.mjs"), code.as_uri(), str(tmp_path)], check=True, capture_output=True, text=True).stdout)
     assert told["same"] and told["n"] > 100 and told["kinds"] > 20, told  # on a page it plays the night it would have played in training
     here, there = np.concatenate([row[-1] for row in tape]), np.fromfile(tmp_path / "out", "<f4").reshape(len(tape), -1)
-    assert told["pages"] == int(player.seats.there[0].sum()) > 2
+    assert told["pages"] == pages[one]
     # one byte a weight, so not to the bit
     assert np.abs(here - there).max() < 0.05 and np.abs(here - there).mean() < 2e-3
 
