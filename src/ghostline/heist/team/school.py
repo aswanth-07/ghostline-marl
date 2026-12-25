@@ -83,6 +83,7 @@ class Config:
     tutor: str = ""  # a scripted runner who plays by the same senses ("explorer") and says what it would press; "" for none
     tutor_worth: float = 0.5  # how much agreeing with it counts at first
     tutor_for: float = 1.5e6  # decisions until it has nothing more to say; it goes quiet evenly
+    turns: float = 0.0  # how much more the led nights count where the tutor turns or sets out: only for where it goes then, not for when
     led: float = 0.0  # share of the nights, at first, in which the tutor presses the buttons: whole heists in empty buildings
     watch: float = 0.0  # decisions at the very start in which the runner only watches: it is led through every night and tries for nothing but to press what the tutor does
     hard: bool = False  # the tutor leads nights with guards too, and a night is as likely to be of one rung as of another, from the whole heist in an empty building up to the hardest on offer; for a tutor who can fight ("fighter")
@@ -100,6 +101,29 @@ def whispered(advice: np.ndarray, pressing: np.ndarray) -> np.ndarray:
     out = advice.copy()
     out[pressing == 0], out[pressing == 2, 0] = 255, 255
     return out
+
+
+def whither(lp: Tensor, before: Tensor, way: Tensor) -> tuple[Tensor, Tensor]:
+    """Where to, given that it turns: how much each moment misses the way the tutor turns to, and which moments are turns.
+
+    Nine moments in ten the tutor only walks on, so a runner that has learned to
+    walk on has learned nearly all of what it was shown and still does not know
+    the way. Here a moment counts when the tutor sets out from standing or turns
+    by more than 45 degrees, and only the ways that would be such a turn are
+    weighed against each other: that says where to go and nothing about when, so
+    the runner does not learn to turn more often than it was shown.
+
+    lp (..., buttons), before (..., buttons) what it pressed last, way (...) what the tutor presses, 0 for standing and more than 8 for nothing said.
+    """
+
+    last = before[..., :9].argmax(-1, keepdim=True)
+    off = (torch.arange(8, device=lp.device) - (last - 1)) % 8
+    turns = (torch.minimum(off, 8 - off) > 1) | (last == 0)
+    to = (way.long() - 1).clamp(0, 7)[..., None]
+    counts = (way > 0) & (way < 9) & turns.gather(-1, to)[..., 0]
+    odds = lp[..., 1:9].clamp(min=-30).masked_fill(~turns, -1e9)
+    miss = torch.logsumexp(odds, -1) - odds.masked_fill(~counts[..., None], 0.0).gather(-1, to)[..., 0]
+    return torch.where(counts, miss.clamp(max=12), torch.zeros_like(miss)), counts
 
 
 class Judge(nn.Module):
@@ -385,7 +409,7 @@ class School:
         gain = ((gain - m[2]) / (spread(m[2], m[3]) + 1e-6)).clamp(-5, 5)
         seen, where = self.whole.recital(whole)
         share = whole[..., self.whole.share]
-        cuts, sums, count = self.net.cuts, torch.zeros(8, device=self.dev), 0
+        cuts, sums, count = self.net.cuts, torch.zeros(9, device=self.dev), 0
         hint, advice = 1.0 if watching else c.tutor_worth * self._tutor(), r["advice"]
         told = ((advice < 255) & (torch.tensor(bool(c.whisper), device=self.dev) | ~r["own"])[..., None]).float()  # for the way, the pace and the hands
         advised = advice * told.long() + torch.tensor(cuts[:-1], device=self.dev)
@@ -409,10 +433,11 @@ class School:
                 recite = F.binary_cross_entropy_with_logits(said[..., :3], ok.float()) + (F.smooth_l1_loss(said[..., 3:9].unflatten(-1, (3, 2)), where[pick], beta=0.2, reduction="none").sum(-1) * ok).sum() / ok.sum().clamp(min=1) + F.mse_loss(said[..., 9], share[pick])
                 loss = c.recite * recite if watching else push - c.variety * variety + c.recite * recite
                 follow = -(torch.gather(self.net.doubted(lp, c.steady), -1, advised[pick]).clamp(min=-12) * told[pick]).sum() / told[pick].amax(-1).sum().clamp(min=1)
+                where_to, turning = whither(self.net.doubted(lp, c.steady), s.before, torch.where(mine, 255, advice[pick][..., 0]))
                 on, there = r["heading"][pick].split((1, 3), -1)
                 ahead = (F.smooth_l1_loss(self.ahead(z), there.clamp(-3, 3), beta=0.2, reduction="none").sum(-1, keepdim=True) * on).sum() / on.sum().clamp(min=1)
                 if hint:
-                    loss = loss + hint * follow
+                    loss = loss + hint * (follow + c.turns * where_to.sum() / told[pick].amax(-1).sum().clamp(min=1))
                 if self._tutor():
                     loss = loss + c.foresee * ahead
                 self.opt.zero_grad()
@@ -420,13 +445,13 @@ class School:
                 norm = self._step(self.study, self.opt, 0.5)
                 with torch.no_grad():
                     off = (((said[..., 3:9].unflatten(-1, (3, 2)) - where[pick]) ** 2).sum(-1).sqrt() * ok).sum() / ok.sum().clamp(min=1) * 440
-                    sums += torch.stack([((then - now) * k).sum() / some, (((ratio - 1).abs() > c.clip).float() * k).sum() / some, variety, recite, off, norm, follow, ahead])
+                    sums += torch.stack([((then - now) * k).sum() / some, (((ratio - 1).abs() > c.clip).float() * k).sum() / some, variety, recite, off, norm, follow, ahead, where_to.sum() / turning.sum().clamp(min=1)])
                 count += 1
         for p in self.players:
             p.reread()
         self.spent["learn"] += time.perf_counter() - t0
         sums = self.crew.mean(sums) / max(1, count)
-        return dict(zip(("away", "clipped", "variety", "recite", "recite_off", "norm", "off_the_tutor", "foresee"), sums.tolist())) | {"tutor_worth": hint, "judge_explains": float(explained), "pay": float(m[4])}
+        return dict(zip(("away", "clipped", "variety", "recite", "recite_off", "norm", "off_the_tutor", "foresee", "off_at_turns"), sums.tolist())) | {"tutor_worth": hint, "judge_explains": float(explained), "pay": float(m[4])}
 
     # ------------------------------------------------------------ running
     def run(self) -> None:

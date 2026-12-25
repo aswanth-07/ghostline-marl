@@ -42,7 +42,7 @@ from .guards import Guards, Lesson, Minds
 from .nets import Adam, Judge, Math
 from .nights import Nights, Plan, Score, played_by_python
 from .recall import Player, Runner, Stretch
-from .school import Whole, whispered
+from .school import Whole, whispered, whither
 
 ENDS = Judge.ENDS
 # What an ending is worth. A night that runs out of time is a loss for the runner and nothing for
@@ -105,6 +105,7 @@ class Config:
     tutor_worth: float = 0.5  # how much agreeing with it counts at first, beside the runner's own gains
     tutor_for: float = 10e6  # decisions until it has nothing more to say; it goes quiet evenly
     led: float = 0.0  # share of all nights, at first, in which that tutor presses the runner's buttons and the runner learns by watching itself do it, the way included; the guards learn from these nights like from any other
+    turns: float = 0.0  # how much more those nights count where the tutor turns or sets out: only for where it goes then, not for when
     steady: tuple[float, float, float] = (1.0, 1.0, 1.0)  # how much surer than its lessons the runner plays, for the way, the pace and the hands: below one, its odds are sharpened at the start, and what the tutor presses is learned as odds without that
     look_runner: float = 0.97  # credit fades with this per tenth of a second
     look_guards: float = 0.99
@@ -721,8 +722,8 @@ class Trainer:
         share, index = whole[..., self.parts.share], pads + torch.tensor(net.cuts[:-1], device=dev)
         home, pull = self._home(rolls, stretch, pads), c.anchor_runner / max(1, self.update - c.warm + 1) ** 0.3
         led, roll, show = cat("led").float(), self.table.schema["actions"][0] + ROLL, c.show_roll * self._lesson()
-        advice = cat("advice").long()
-        told = (advice < 255).float() * (mine + cat("watches").float())[..., None]
+        advice, watches = cat("advice").long(), cat("watches")
+        told = (advice < 255).float() * (mine + watches.float())[..., None]
         advised, heard = advice * told.long() + torch.tensor(net.cuts[:-1], device=dev), told.amax(-1).sum()
         moments, words = self.crew.numbers(float(mine.sum()), float(heard))
         hint = c.tutor_worth * self._tutor() * moments / words if words else 0.0  # as much for each word however seldom it speaks
@@ -743,7 +744,8 @@ class Trainer:
                 net.zero_grad()
                 shown = -(lp[..., roll] * led[pick]).sum()
                 follow = -(torch.gather(net.doubted(lp, c.steady), -1, advised[pick]).clamp(min=-12) * told[pick]).sum()
-                (push + c.last_pull * away + pull * far - c.variety_runner * mixed + c.recite * recite + show * shown + hint * follow).backward()
+                turned = whither(net.doubted(lp, c.steady), stretch.before[pick], torch.where(watches[pick], advice[pick][..., 0], 255))[0].sum() if c.turns else follow * 0
+                (push + c.last_pull * away + pull * far - c.variety_runner * mixed + c.recite * recite + show * shown + hint * (follow + c.turns * turned)).backward()
                 clipped = (((ratio - 1).abs() > c.clip) * on).sum()
                 grads, s = self._together([w.grad if w.grad is not None else torch.zeros_like(w) for w in net.params], torch.stack((away, mixed, clipped, recite, far, follow)).detach().cpu().double().numpy(), float(on.sum()))
                 with torch.no_grad():

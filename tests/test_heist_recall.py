@@ -250,3 +250,22 @@ def test_a_steady_hand_likes_the_same_things_only_more_so(nights):
         assert torch.allclose(net.doubted(after, heats).clamp(min=-30), before.clamp(min=-30), atol=1e-3)
         net.steady(heats, already=heats)  # asked for what it already has: nothing changes
         assert torch.allclose(net.stretch(stretch, pressed)[0].clamp(min=-30), after.clamp(min=-30), atol=1e-3)
+
+
+def test_a_turn_is_judged_by_where_it_goes_not_by_when():
+    """Only the ways that would be a turn are weighed against each other, so nothing in it says how often to turn."""
+
+    from ghostline.heist.team.school import whither
+
+    lp = torch.log_softmax(torch.randn(5, 20), -1).requires_grad_()
+    before = torch.zeros(5, 20)
+    before[[0, 1, 2, 3], [3, 3, 0, 8]] = 1  # walking way 3, 3, standing, way 8, and nothing pressed yet
+    way = torch.tensor([4, 7, 2, 1, 255])  # 45 degrees, right round, sets out, 45 degrees across the seam, says nothing
+    miss, turns = whither(lp, before, way)
+    assert turns.tolist() == [False, True, True, False, False] and miss[~turns].abs().max() == 0
+    odds = lp[1, [1, 5, 6, 7, 8]]  # all but 45 degrees to either side of way 3
+    torch.testing.assert_close(miss[1], torch.logsumexp(odds, -1) - lp[1, 7])
+    torch.testing.assert_close(miss[2], torch.logsumexp(lp[2, 1:9], -1) - lp[2, 2])
+    miss.sum().backward()
+    assert lp.grad[:, 9:].abs().max() == 0 and lp.grad[1, [0, 2, 3, 4]].abs().max() == 0
+    torch.testing.assert_close(lp.grad.sum(-1), torch.zeros(5), atol=1e-6, rtol=0)  # what it gives to one way it takes from the other turns, and from nothing else
