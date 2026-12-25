@@ -216,6 +216,25 @@ class Runner(nn.Module):
             pads = torch.stack(chosen, -1)
         return torch.cat(parts, -1), pads
 
+    def steady(self, heats: Sequence[float], already: Sequence[float] = (1.0, 1.0, 1.0)) -> None:
+        """A surer hand, for the way, the pace and the hands each: the same likes and dislikes, but at a heat of a half the odds
+        of everything are squared, so what it would seldom do it does far more seldom. A runner that learned by watching
+        carries every doubt it had into its fingers, ten times a second. ``already``: the heats it was given before."""
+
+        heats = [h / a for h, a in zip(heats, already, strict=True)]
+        by = torch.repeat_interleave(torch.tensor([1.0 / h for h in heats]), torch.tensor(self.actions)).to(self.keep)
+        with torch.no_grad():
+            self.keep /= torch.tensor(list(heats)).to(self.keep)
+            for layer, k in ((self.act, by), (self.then, by[self.actions[0] :]), (self.step, by[:1])):
+                layer.weight *= k[:, None]
+                layer.bias *= k
+
+    def doubted(self, lp: Tensor, heats: Sequence[float]) -> Tensor:
+        """The odds as they would be without ``steady``. What a tutor presses is learned as these: one tutor's choice looks like
+        chance to somebody who sees less, and a runner that has to give those odds with its fingers fidgets."""
+
+        return torch.cat([torch.log_softmax(part * h, -1) for part, h in zip(lp.split(self.actions, -1), heats)], -1)
+
     # ------------------------------------------------------------ learning
     def moods(self, x: Tensor, h: Tensor, fresh: Tensor) -> Tensor:
         """The recurrent layer over (nights, time), forgetting where a new night begins (``fresh``)."""

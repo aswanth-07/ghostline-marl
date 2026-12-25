@@ -31,6 +31,7 @@ def main() -> None:
             parser.add_argument(f"--{f.name.replace('_', '-')}", type=kind)
     parser.add_argument("--learn", nargs="+", choices=("runner", "guards"))
     parser.add_argument("--difficulty", nargs=2, type=float)
+    parser.add_argument("--steady", nargs=3, type=float, help="how sure the runner's way, pace and hands are; below 1 is surer than what it learned by watching")
     args = {k: v for k, v in vars(parser.parse_args()).items() if v is not None}
     resume, updates = args.pop("resume"), args.pop("updates", None)
     args = {k: tuple(v) if isinstance(v, list) else v for k, v in args.items()}

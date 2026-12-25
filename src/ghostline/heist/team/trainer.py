@@ -105,6 +105,7 @@ class Config:
     tutor_worth: float = 0.5  # how much agreeing with it counts at first, beside the runner's own gains
     tutor_for: float = 10e6  # decisions until it has nothing more to say; it goes quiet evenly
     led: float = 0.0  # share of all nights, at first, in which that tutor presses the runner's buttons and the runner learns by watching itself do it, the way included; the guards learn from these nights like from any other
+    steady: tuple[float, float, float] = (1.0, 1.0, 1.0)  # how much surer than its lessons the runner plays, for the way, the pace and the hands: below one, its odds are sharpened at the start, and what the tutor presses is learned as odds without that
     look_runner: float = 0.97  # credit fades with this per tenth of a second
     look_guards: float = 0.99
     look_judge: float = 0.985
@@ -430,6 +431,9 @@ class Trainer:
         for i, side in enumerate(("runner", "guards")):
             weights = self.nets.read(side, base[side]) if base[side] else self.nets.fresh(side, seed=c.seed * 10 + i).get()
             self.live[side] = self.nets.seat(side, "live", weights)
+            if side == "runner":
+                self.live[side].steady(c.steady, read_weights(base[side])[1].get("steady", (1.0, 1.0, 1.0)) if base[side] else (1.0, 1.0, 1.0))
+                weights = self.live[side].get()
             self.anchor[side] = self.nets.seat(side, "start", weights) if base[side] or side == "guards" else None
             self.adam[side], self.mean[side] = Adam(self.live[side]), self.live[side].get()  # not ``weights``: a file from before the guards' memory is shorter
         self.home_moods = [torch.zeros(w.n, self.live["runner"].mood_size, device=self.nets.legs.device) for w in self.table.workers]  # what the runner of the start would have in mind, at the nights of now
@@ -738,7 +742,7 @@ class Trainer:
                 recite = (F.binary_cross_entropy_with_logits(said[..., :3], seen[pick].float(), reduction="none").mean(-1) * on).sum() + (F.smooth_l1_loss(said[..., 3:9].unflatten(-1, (3, 2)), where[pick], beta=0.2, reduction="none").sum(-1) * ok).sum() / 3 + ((said[..., 9] - share[pick]) ** 2 * on).sum()
                 net.zero_grad()
                 shown = -(lp[..., roll] * led[pick]).sum()
-                follow = -(torch.gather(lp, -1, advised[pick]).clamp(min=-12) * told[pick]).sum()
+                follow = -(torch.gather(net.doubted(lp, c.steady), -1, advised[pick]).clamp(min=-12) * told[pick]).sum()
                 (push + c.last_pull * away + pull * far - c.variety_runner * mixed + c.recite * recite + show * shown + hint * follow).backward()
                 clipped = (((ratio - 1).abs() > c.clip) * on).sum()
                 grads, s = self._together([w.grad if w.grad is not None else torch.zeros_like(w) for w in net.params], torch.stack((away, mixed, clipped, recite, far, follow)).detach().cpu().double().numpy(), float(on.sum()))
@@ -875,7 +879,7 @@ class Trainer:
         self.crew.all(None)
         if not self.crew.rank:
             for side in c.learn:
-                self.nets.write(side, self.out / f"{side}.npz", self.mean[side], played=self.played, pick=c.pick)
+                self.nets.write(side, self.out / f"{side}.npz", self.mean[side], played=self.played, pick=c.pick, **({"steady": c.steady} if side == "runner" else {}))
             write_weights(self.out / "judge.npz", self.judge.get(), columns=columns(self.schema["whole_layout"]) + list(CASTS))
 
     def load(self) -> None:

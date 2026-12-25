@@ -87,6 +87,7 @@ class Config:
     watch: float = 0.0  # decisions at the very start in which the runner only watches: it is led through every night and tries for nothing but to press what the tutor does
     hard: bool = False  # the tutor leads nights with guards too, and a night is as likely to be of one rung as of another, from the whole heist in an empty building up to the hardest on offer; for a tutor who can fight ("fighter")
     whisper: str = ""  # on the nights the runner plays itself the tutor says what it would press: "" never, so only led nights teach by example; "fights" only when somebody is after the runner, and from a tutor who would rather not be seen ("shade") also when to use a tool, press a button or go on tiptoe, but never which way to go; "all" always, which made it dither
+    steady: tuple[float, float, float] = (1.0, 1.0, 1.0)  # how much surer than its lessons the runner plays, for the way, the pace and the hands: below one, its odds are sharpened at the start, and what the tutor presses is learned as odds without that
     pay: dict[str, float] = field(default_factory=lambda: {"goal": 0.5, "escaped": 1.0, "caught": -1.0, "timeout": -0.5, "newly seen": 1.0, "hearts lost": -0.1, "idle": -0.003, "walk covered": 0.0, "a tenth of a second": 0.0})
     save_minutes: float = 5.0
 
@@ -244,6 +245,7 @@ class School:
             if name in names:
                 self.pay[names.index(name)] = value
         self.goals = [names.index("keys taken"), names.index("vault opened")]
+        self.already = (1.0, 1.0, 1.0)  # how sure the weights it starts from were made
         if c.start:
             self.read(c.start)
         if resume and (self.path / "state.pt").exists():
@@ -251,6 +253,7 @@ class School:
         elif rank == 0:
             (self.path / "config.json").write_text(json.dumps(asdict(c), indent=1))
             (self.path / "progress.jsonl").write_text("")
+        self.net.steady(c.steady, self.already)
         for i, w in enumerate(self.workers):
             self._add(i, self.lessons.deal(i, w.n + w.n // 2, self._lead()))
             w.start()
@@ -405,7 +408,7 @@ class School:
                 ok = seen[pick]
                 recite = F.binary_cross_entropy_with_logits(said[..., :3], ok.float()) + (F.smooth_l1_loss(said[..., 3:9].unflatten(-1, (3, 2)), where[pick], beta=0.2, reduction="none").sum(-1) * ok).sum() / ok.sum().clamp(min=1) + F.mse_loss(said[..., 9], share[pick])
                 loss = c.recite * recite if watching else push - c.variety * variety + c.recite * recite
-                follow = -(torch.gather(lp, -1, advised[pick]).clamp(min=-12) * told[pick]).sum() / told[pick].amax(-1).sum().clamp(min=1)
+                follow = -(torch.gather(self.net.doubted(lp, c.steady), -1, advised[pick]).clamp(min=-12) * told[pick]).sum() / told[pick].amax(-1).sum().clamp(min=1)
                 on, there = r["heading"][pick].split((1, 3), -1)
                 ahead = (F.smooth_l1_loss(self.ahead(z), there.clamp(-3, 3), beta=0.2, reduction="none").sum(-1, keepdim=True) * on).sum() / on.sum().clamp(min=1)
                 if hint:
@@ -456,20 +459,22 @@ class School:
 
     def save(self, count: int) -> None:
         part = self.path / "state.part"
-        torch.save({"net": self.net.state_dict(), "shape": self.net.shape, "ahead": self.ahead.state_dict(), "judge": self.judge.state_dict(), "opt": self.opt.state_dict(), "opt_judge": self.opt_judge.state_dict(), "level": self.lessons.level, "count": count, "update": self.update, "played": self.played, "spent": self.spent}, part)
+        torch.save({"net": self.net.state_dict(), "steady": list(self.c.steady), "shape": self.net.shape, "ahead": self.ahead.state_dict(), "judge": self.judge.state_dict(), "opt": self.opt.state_dict(), "opt_judge": self.opt_judge.state_dict(), "level": self.lessons.level, "count": count, "update": self.update, "played": self.played, "spent": self.spent}, part)
         part.replace(self.path / "state.pt")
         names = [f"{p['name']}/{row}/{c}" for p in self.schema["layout"] for row in range(p["rows"]) for c in p["columns"]]
         with (self.path / "runner.part").open("wb") as file:  # the runner alone, as every other script reads it
-            np.savez(file, meta=json.dumps({"side": "runner", "columns": names, "played": self.played, "level": self.lessons.level, "tutor": self.c.tutor}), **{f"w{i}": w for i, w in enumerate(self.net.get())})
+            np.savez(file, meta=json.dumps({"side": "runner", "columns": names, "played": self.played, "level": self.lessons.level, "tutor": self.c.tutor, "steady": self.c.steady}), **{f"w{i}": w for i, w in enumerate(self.net.get())})
         (self.path / "runner.part").replace(self.path / "runner.npz")
 
     def read(self, path: str | Path) -> dict[str, Any]:
         if str(path).endswith(".npz"):  # a runner alone, as the long run leaves it: its judge begins anew
             with np.load(path, allow_pickle=False) as file:
+                self.already = tuple(json.loads(str(file["meta"])).get("steady", self.already))
                 self.net.set([file[f"w{i}"] for i in range(sum(name[0] == "w" for name in file.files))])
             return {}
         saved = torch.load(path, map_location=self.dev, weights_only=True)
         self.net.load_state_dict(saved["net"])
+        self.already = tuple(saved.get("steady", (1.0, 1.0, 1.0)))
         self.judge.load_state_dict(saved["judge"])
         if "ahead" in saved:
             self.ahead.load_state_dict(saved["ahead"])

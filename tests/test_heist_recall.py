@@ -233,3 +233,20 @@ def test_the_browser_thinks_the_same(nights, tmp_path):
     assert told["pages"] == int(player.seats.there[0].sum()) > 2
     # one byte a weight, so not to the bit
     assert np.abs(here - there).max() < 0.05 and np.abs(here - there).mean() < 2e-3
+
+
+def test_a_steady_hand_likes_the_same_things_only_more_so(nights):
+    net, heats = Runner(nights.schema, seed=3), (0.7, 0.3, 0.5)
+    player = Player(net, N)
+    _, pressed = _walk(nights, player, 60, 4, record=True)
+    stretch = player.seats.tape.cut()
+    split = lambda lp: lp.split(net.actions, -1)  # noqa: E731
+    with torch.no_grad():
+        before, _ = net.stretch(stretch, pressed)
+        net.steady(heats)
+        after, _ = net.stretch(stretch, pressed)
+        for old, new, h in zip(split(before), split(after), heats):
+            assert torch.allclose(torch.log_softmax(old / h, -1).clamp(min=-30), new.clamp(min=-30), atol=1e-3)
+        assert torch.allclose(net.doubted(after, heats).clamp(min=-30), before.clamp(min=-30), atol=1e-3)
+        net.steady(heats, already=heats)  # asked for what it already has: nothing changes
+        assert torch.allclose(net.stretch(stretch, pressed)[0].clamp(min=-30), after.clamp(min=-30), atol=1e-3)
