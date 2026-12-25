@@ -1,9 +1,10 @@
 """Who plays whom, and in which building.
 
 A cast is a pair of names. ``live`` is the side that is learning now, ``old:7``
-an earlier self, ``start`` the network this run began with, and any other name a
-scripted player of ``heist/rl/team/players.js``. Networks are played by Python, so
-to the game they are all player number 0.
+an earlier self, ``start`` the network this run began with, ``led`` the learning
+runner with a tutor's hands on its own, and any other name a scripted player of
+``heist/rl/team/players.js``. Networks are played by Python, so to the game they
+are all player number 0.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import numpy as np
 
 SEEDS = {"train": 1_000_000, "check": 100_000, "final": 500_000}  # ranges that never meet
 
-NETWORKS = ("live", "start", "old:", "file:")
+NETWORKS = ("live", "start", "led", "old:", "file:")
 
 
 def played_by_python(name: str) -> bool:
@@ -31,6 +32,7 @@ class Plan:
     teams: tuple[str, ...] = ("script", "random", "search")  # outsiders the runner also meets
     outside: float = 0.24  # share of nights against somebody who does not learn, split evenly between the sides
     plain: float = 0.5  # of the nights the runner meets a scripted team, how many are the game's own guards, whom a player meets first
+    led: float = 0.0  # share of all nights in which the tutor presses the learning runner's buttons, a third of them against the game's own guards
     learn: tuple[str, ...] = ("runner", "guards")
     difficulty: tuple[float, float] = (2.0, 6.0)
     quiet: float = 0.0  # share of buildings with nobody in them: the long nights in which a runner has only its memory to go by
@@ -86,6 +88,8 @@ class Nights:
 
     def _cast(self) -> tuple[str, str]:
         learn = self.plan.learn
+        if self.plan.led and self.rng.random() < self.plan.led:
+            return "led", "live" if "guards" in learn and self.rng.random() < 2 / 3 else "script"
         if learn == ("runner",):
             return "live", self._outsider("guards")
         if learn == ("guards",):

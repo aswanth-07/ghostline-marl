@@ -356,6 +356,26 @@ def test_a_tutor_in_the_long_run_speaks_of_fights_and_tools_and_never_of_the_way
 
 
 @needs_node
+def test_a_led_night_is_the_tutors_and_the_runner_learns_from_it_only_by_watching(tmp_path):
+    trainer = Trainer(_config(tmp_path / "a", "both", ranks=1, warm=0, quiet=0.0, difficulty=(1.0, 2.0), tutor="shade", tutor_for=1e9, led=0.6))
+    try:
+        rolls = trainer.play()
+        pads, advice, watches, learns, on, end = (np.concatenate([getattr(r, k) for r in rolls], 1) for k in ("pads", "advice", "watches", "learns", "on", "end"))
+        assert watches.any() and learns.any() and not (watches & learns).any()
+        assert (pads[watches] == advice[watches]).all() and (advice[watches] < 255).all()
+        lp = np.concatenate([r.lp for r in rolls], 1)[watches][np.arange(watches.sum()), pads[watches][:, 0]]
+        assert (lp < np.log(0.9)).mean() > 0.5  # the odds that are kept are the runner's own
+        both = [n for seats in trainer.table.playing for n in seats if n and n["runner"] == "led"]
+        assert {n["team"] for n in both} <= {"live", "script"} and all(Nights.for_game(n)["runner"] == 0 for n in both)
+        before = trainer._cast({"runner": "led", "team": "live"})
+        assert before.tolist() == trainer._cast({"runner": "shade", "team": "live"}).tolist()  # to the judge it is a scripted runner
+        log = trainer.learn(rolls)
+        assert log["runner_off_the_tutor"] > 0 and log["runner_choices"] == int(learns.sum())
+    finally:
+        trainer.table.close()
+
+
+@needs_node
 def test_a_roll_is_tried_only_at_the_last_moment_and_only_by_who_learns():
     from ghostline.heist.team.trainer import Table
 

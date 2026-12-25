@@ -104,6 +104,7 @@ class Config:
     tutor: str = ""  # a scripted runner who plays by the same senses ("fighter", "shade") and says what it would press while somebody is after the learning runner or a tool has a use, never which way to go; "" for none
     tutor_worth: float = 0.5  # how much agreeing with it counts at first, beside the runner's own gains
     tutor_for: float = 10e6  # decisions until it has nothing more to say; it goes quiet evenly
+    led: float = 0.0  # share of all nights, at first, in which that tutor presses the runner's buttons and the runner learns by watching itself do it, the way included; the guards learn from these nights like from any other
     look_runner: float = 0.97  # credit fades with this per tenth of a second
     look_guards: float = 0.99
     look_judge: float = 0.985
@@ -332,11 +333,14 @@ class Table:
             led = coming & (w.status & bridge.RUNS > 0) & (w.mask[:, s["actions"][0] + ROLL] > 0) & (rng.random(w.n) < try_roll)
             noise[led, s["actions"][0] + ROLL] = 1e6
         self.led[i] = led
+        for env, night in enumerate(seats):  # the tutor's hands on the runner's: its buttons win, whatever the network leans to
+            if night is not None and night["runner"] == "led" and (w.advice[env] < 255).all():
+                noise[env, w.advice[env] + np.array(self.cuts[:-1])] = 1e6
         groups: dict[str, list[int]] = {}
         if "live" in self.benches[i]:
             groups["live"] = []  # a tape has to hear of every moment, also when somebody else plays all the nights
         for env in np.flatnonzero(w.status & bridge.RUNS):
-            groups.setdefault(seats[env]["runner"], []).append(int(env))
+            groups.setdefault("live" if seats[env]["runner"] == "led" else seats[env]["runner"], []).append(int(env))
         for name, envs in groups.items():
             mine = np.array(envs, np.int64)
             pads[mine], lp_pads[mine] = self.bench(i, name).step(w, mine, noise)
@@ -364,7 +368,7 @@ class Rollout:
         s, n = w.schema, w.n
         self.whole, self.cast = np.zeros((t + 1, n, s["whole"]), np.float32), np.zeros((t + 1, n, len(CASTS)), np.float32)
         self.signals, self.end = np.zeros((t, n, len(s["signals"])), np.float32), np.full((t, n), -1, np.int8)
-        self.on, self.learns, self.led = np.zeros((t + 1, n), bool), np.zeros((t, n), bool), np.zeros((t, n), bool)  # a night is being played; the runner in it is learning; its hand was led
+        self.on, self.learns, self.led, self.watches = np.zeros((t + 1, n), bool), np.zeros((t, n), bool), np.zeros((t, n), bool), np.zeros((t, n), bool)  # a night is being played; the runner in it is learning; its hand was led to a roll; the tutor plays the whole night with its hands
         self.pads, self.lp = np.zeros((t, n, 3), np.uint8), np.zeros((t, n, s["mask"]), np.float32)
         self.advice = np.full((t, n, 3), 255, np.uint8)  # what the tutor would press, for the way, the pace and the hands; 255 where it says nothing
         self.asks: list[dict[str, Any]] = []  # what the learning guards were asked and what they said (guards.Lesson)
@@ -438,6 +442,9 @@ class Trainer:
         plan = Plan(learn=tuple(c.learn), outside=c.outside, quiet=c.quiet, fresh=c.fresh, difficulty=tuple(c.difficulty), choose=c.pick == "chosen")
         if not c.runner_from:
             plan.runners = tuple(n for n in plan.runners if n != "start")
+        if c.led and not c.tutor:
+            raise ValueError("a share of the nights is to be led, but there is no tutor to lead them")
+        plan.led = c.led
         if c.against:
             plan.runners = plan.teams = (c.against,)
         self.plan = plan
@@ -475,7 +482,7 @@ class Trainer:
         x = np.zeros(len(CASTS), np.float32)
         if night:
             for k, name in ((0, night["runner"]), (3, night["team"])):
-                x[k + (0 if name == "live" else 1 if played_by_python(name) else 2)] = 1
+                x[k + (0 if name == "live" else 1 if played_by_python(name) and name != "led" else 2)] = 1
         return x
 
     def _lesson(self) -> float:
@@ -513,7 +520,8 @@ class Trainer:
                     continue
                 pads, answers, lp_pads, lp_answers = table.think(i, self.rng, try_roll=lead)
                 if c.tutor:
-                    r.advice[t] = whispered(w.advice, w.pressing)
+                    r.watches[t] = [n is not None and n["runner"] == "led" for n in seats]
+                    r.advice[t] = np.where(r.watches[t][:, None], w.advice, whispered(w.advice, w.pressing))
                 w.send_step(pads, answers)
                 r.pads[t], r.lp[t], r.led[t] = pads, lp_pads, table.led[i]
                 r.learns[t] = [n is not None and n["runner"] == "live" for n in seats]
@@ -527,10 +535,13 @@ class Trainer:
         self.ended = []
         for row in everybody:
             self.nights.met(row["runner"], row["team"], row["outcome"])
+            if row["runner"] == "led" and (row["team"] != "live" or row.get("quiet")):
+                continue  # nobody who learns played it
             self.scores["quiet" if row.get("quiet") else "both" if row["runner"] == row["team"] == "live" else "runner" if row["runner"] == "live" else "guards"].last.append(row["outcome"])
         if not self.crew.rank:
             with (self.out / "nights.jsonl").open("a") as file:
                 file.write("".join(json.dumps(row) + "\n" for row in everybody))
+        self.plan.led = c.led * self._tutor()
         # deal the next nights now, and let the workers draw their buildings while the networks learn
         for i, w in enumerate(table.workers):
             short = self._spare(w) - len(table.waiting[i])
@@ -707,7 +718,7 @@ class Trainer:
         home, pull = self._home(rolls, stretch, pads), c.anchor_runner / max(1, self.update - c.warm + 1) ** 0.3
         led, roll, show = cat("led").float(), self.table.schema["actions"][0] + ROLL, c.show_roll * self._lesson()
         advice = cat("advice").long()
-        told = (advice < 255).float() * mine[..., None]
+        told = (advice < 255).float() * (mine + cat("watches").float())[..., None]
         advised, heard = advice * told.long() + torch.tensor(net.cuts[:-1], device=dev), told.amax(-1).sum()
         moments, words = self.crew.numbers(float(mine.sum()), float(heard))
         hint = c.tutor_worth * self._tutor() * moments / words if words else 0.0  # as much for each word however seldom it speaks
