@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rng } from '../src/heist/contract.js';
+import { Uses } from '../src/heist/rl/team/uses.js';
 import { HeistSim } from '../src/heist/sim/index.js';
 import { generateLevel } from '../src/heist/level/index.js';
 import { Geometry } from '../src/heist/rl/geom.js';
@@ -211,4 +212,10 @@ test('the quiet sparring partner gets away too, is made out far less often, and 
   assert.ok(busy.sum('slams_worked') > 0 && busy.sum('slams_worked') <= busy.sum('slams'), 'a locker it slammed had a guard go and look in that locker');
   assert.ok(loud.sum('disarms') + quiet.sum('disarms') > 0, 'took a weapon off somebody it put to sleep');
   assert.equal(loud.sum('hauled') + quiet.sum('hauled'), 0, 'nobody saw it hide, so nobody pulled it out');
+});
+
+test('somebody who cries out over and over is one cry, not hundreds', () => {
+  const night = new TeamBatch({ Sim: HeistSim, bank, envs: 1, judge: false }); night.add([{ id: 0, runner: 'shade', team: 'script', setup: { rung: 4, seed: 700_000 } }]); night.start();
+  const { sim } = night.slots[0].env, uses = new Uses().reset(sim), cry = (n) => { let made = 0; for (let i = 0; i < n; i++) { sim.stats.screams++; made += uses.look(0.1, false); } return made; };
+  assert.equal(cry(200), 1); sim.tick += 400; assert.equal(cry(1), 1); assert.equal(uses.t.screamed, 2);
 });
