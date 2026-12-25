@@ -59,6 +59,8 @@ A dart in flight has a blue tail and a shadow. Blue is for being slowed, red is 
 **The vault shows its nerves.** A half-round dial climbs from green to red while it is forced and flashes once it has called for help.
 **A vent is one move.** The grating drops open, the runner leaps and dives in head first, hauls themselves arm over arm along a duct cut open like a doll's house, and climbs out into a crouch while the far grating falls shut. The rules only slide a point from one grating to the other in a set time. All of this is drawn over that in `render/duct.js`, from the game's own clock, so it changes nothing about how long a vent takes. Inside, the runner sees only what the far grating shows.
 
+**A way out looks like one, and leaving is a scene.** Every exit is a steel doorway with a lamp for each key and a running man over it, green when it will open. The rules end the night at a touch, and nothing about that has changed. What comes after is a picture only: `render/getaway.js` plays it over the finished night, and no agent is shown any of it. A close-up of the lock shows each key going in, they turn together, the bolts draw back and the doors burst. Then a ride: a car, a bike, a truck, a glider, a zip line, a pod, a sled or a drone, by the kind of exit. The doors slam before whoever was behind the runner gets there. Guards close behind make it quicker. The kinds are in `art/ways.js`, the rides in `art/rides.js` and their sounds under `ride/` in `audio/foley.js`. A new kind of exit needs one line in `WAYS`, and a test fails without it.
+
 ## Six buildings
 
 | Style | Night | Lamps | Made of | Moves |

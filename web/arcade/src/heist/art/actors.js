@@ -15,7 +15,7 @@ const ONCE = new Set(['windup', 'strike', 'throw', 'coil', 'lunge', 'aim', 'shoo
 const READY = { idle: 1, walk: 1, run: 1, sneak: 1, look: 1 }, WIELD = { windup: 1, strike: 1, coil: 1, lunge: 1, stalk: 1, block: 1 };
 
 export class Actors {
-  constructor(createCanvas) { this.make = createCanvas; this.frames = new Map(); this.designs = new Map(); this.out = new Uint32Array(BOX * BOX); }
+  constructor(createCanvas) { this.make = createCanvas; this.frames = new Map(); this.designs = new Map(); this.out = new Uint32Array(BOX * BOX); this.poses = POSE; }
   design(kind, id) { const n = kind === 'runner' ? 0 : typeof id === 'number' ? id % 24 : seedOf(id) % 24, k = kind + n; let d = this.designs.get(k); if (!d) { d = (CAST[kind] || BEASTS[kind] || CAST.worker)(n); this.designs.set(k, d); d.key = k; } return d; }
   frame(design, pose, dir, frame, bearing = 'calm', item) {
     const key = `${design.key}|${pose}|${dir}|${frame}|${bearing}|${item || ''}`; let f = this.frames.get(key); if (f) return f;

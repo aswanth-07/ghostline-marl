@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A getaway in the heist: every way out is a real door with a sign and a lamp for each
+  key, and leaving through one shows the keys going in, the bolts drawing back and a ride
+  away, with eight rides for nine kinds of exit. For the eye and ear only: touching an
+  open exit still ends the night, and an agent is not shown any of it.
 - Places to put a sleeping guard in the heist, in every building: skips, laundry carts,
   trunks and soil bins that take two, laundry chutes, and sofas and chairs where they look
   like somebody having a nap. Each has its own look, sound and price. Guards go to look

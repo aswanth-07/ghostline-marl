@@ -59,7 +59,6 @@ export class Effects {
         case 'hack_tick': this.sparks(x, y, 20, 2, 44, ICE); break;
         case 'hack_done': this.twinkles(x, y, 22, 8, 16, ICE); this.burst(x, y - 22, 8, 8, 24, 0.28, '#c8f4ff'); this.flare(x, y, 60, 0.5, '#7cd8ff'); break;
         case 'exit_open': this.ring(x, y, 6, 90, 0.9, '#4ff0b8', { wide: 2 }); this.flare(x, y, 110, 1, '#4ff0b8'); break;
-        case 'escape': this.ring(x, y, 6, 150, 0.9, '#4ff0b8', { wide: 3 }); this.twinkles(x, y, 18, 22, 44, MINT); this.flare(x, y, 160, 1, '#4ff0b8', 1.2); this.coins(x, y, 30, 16, 120); this.papers(x, y, 14); this.shine = { x, y: y - 20, t: 0, life: 2.6 }; break;
         case 'spot': this.ring(x, y, 6, 42, 0.32, '#ff5a68', { wide: 2 }); this.burst(x, y - 46, 9, 9, 25, 0.3, '#ff8a80', { wide: 2, from: PI * 0.96, sweep: PI * 1.08, turn: 0 }); this.kick = max(this.kick, 0.2); break;
         case 'radio': this.ring(x, y - 42, 3, 13, 0.6, '#9cd8ff', { dash: 2, air: 1 }); this.ring(x, y - 42, 1, 9, 0.8, '#9cd8ff', { dash: 2, air: 1 }); break;
         case 'windup': this.flare(x, y, 44, 0.3, e.text === 'aim' ? '#5ab4ff' : '#ff8a50', 0.8); break;

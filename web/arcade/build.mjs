@@ -433,7 +433,8 @@ function build() {
     const code = compact(link(join(HERE, 'src', 'heist', 'shell', id === 'duel' ? 'duel.js' : `net-${id}.js`)), true); new Script(code, { filename: `heist-${id}.js` });
     const file = `heist-${id}.${hash(code).slice(0, 12)}.js`; writeFileSync(join(OUT, file), code); return { id, file, bytes: code.length, gzip: gzipSync(code).length };
   });
-  const late = new Map([[join(HERE, 'src', 'heist', 'render', 'duct.js'), '({ducts:(r)=>globalThis.GHOSTLINE_MIND?.ducts(r)})']]); // drawn by the second file, which is here before anybody reaches a vent
+  const late = new Map([[join(HERE, 'src', 'heist', 'render', 'duct.js'), '({ducts:(r)=>globalThis.GHOSTLINE_MIND?.ducts(r)})'],
+    [join(HERE, 'src', 'heist', 'render', 'getaway.js'), '({getaway:(r)=>globalThis.GHOSTLINE_MIND?.getaway(r)})']]); // drawn by the second file, which is here before anybody reaches a vent or a way out
   const heistCode = compact(`globalThis.GHOSTLINE_RELEASE=${JSON.stringify({ heistAudio: soundName, heistMind: mindName, heistBrain: brainName, ...Object.fromEntries(learners.map(({ id, file }) => [`heist${id[0].toUpperCase()}${id.slice(1)}`, file])) })};\n${link(join(HERE, 'src', 'heist', 'shell', 'main.js'), { stubs: late })}`, true);
   new Script(heistCode, { filename: 'heist.js' });
   const heistName = `heist.${hash(heistCode).slice(0, 12)}.js`;

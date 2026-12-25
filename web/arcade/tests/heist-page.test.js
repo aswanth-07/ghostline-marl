@@ -49,6 +49,14 @@ test('a vent on the built page: the second file draws the way through, and witho
   }
 });
 
+test('the way out on the built page: the second file shows the getaway, and without it the night still ends', () => {
+  for (const here of [true, false]) {
+    const b = browser({ search: '?b=3.0-ABC' }); if (!here) b.doc.head.append = () => {}; script.runInContext(b.g); b.run(0.2); b.settle(); b.control('Play')?.fire('click'); b.run(0.2); b.settle(); const app = b.g.ghostline, sim = app.run.sim, p = sim.player, r = app.renderer, q = sim.exits[0]; assert.equal(Boolean(r.gate), here);
+    for (const a of sim.actors) a.gone = true; sim.cameras.length = 0; sim.goal.keys = sim.goal.need; sim.goal.vault = sim.goal.exit = q.open = true; p.x = q.x; p.y = q.y; b.run(1 / 60); assert.equal(sim.outcome, 'escaped');
+    const seen = new Set(); let n = 0; while (app.screen === 'play' && n++ < 600) { b.run(1 / 60); if (r.gate?.s) seen.add(r.gate.out ? 'gone' : 'keys'); } assert.deepEqual([...seen], here ? ['keys', 'gone'] : []); assert.equal(app.screen, 'results'); if (here) assert.ok(n > 120, 'it was cut short'); b.run(0.5); assert.deepEqual(b.bad, []);
+  }
+});
+
 // With a real canvas for Node (GHOSTLINE_CANVAS, as for tools/film.mjs) look at the pixels.
 let make = null; try { make = createRequire(`${process.env.GHOSTLINE_CANVAS || join(process.cwd(), 'node_modules')}/`)('@napi-rs/canvas').createCanvas; } catch { /* not on this machine */ }
 test('the runner and the guards are drawn on the built page', { skip: make ? false : 'no canvas for Node here' }, () => {

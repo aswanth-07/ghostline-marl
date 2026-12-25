@@ -3,7 +3,8 @@
 // in the audio worklet and in Node, so a run can be rendered to a file exactly
 // as it is heard.
 import { clamp, dB, hash, random, taper } from './dsp.js';
-import { FLOORS, floorKind } from './foley.js';
+import { wayOf } from '../art/ways.js';
+import { FLOORS, FOLEY, floorKind } from './foley.js';
 import { BLOCK, Mixer } from './mixer.js';
 import { Space } from './space.js';
 
@@ -18,7 +19,7 @@ const isPlayer = (e) => e.id === undefined || e.id === null || e.id === 'player'
 
 export class Core {
   constructor(sr, { want = () => {} } = {}) {
-    this.sr = sr; this.mix = new Mixer(sr); this.clips = new Map(); this.want = want; this.space = null; this.key = 45; this.theme = 'skyline'; this.rand = random(1); this.time = 0; this.last = new Map(); this.turn = new Map(); this.h = {}; this.s = null; this.people = new Map(); this.quiet = 9; this.tension = 0; this.heat = 0; this.escape = false; this.over = null; this.muted = false; this.volumes = { master: 0.8, sfx: 0.8, ambience: 0.8, voice: 0.8, music: 0.8, ui: 0.8 }; this.parts = [];
+    this.sr = sr; this.mix = new Mixer(sr); this.clips = new Map(); this.want = want; this.space = null; this.key = 45; this.theme = 'skyline'; this.rand = random(1); this.time = 0; this.last = new Map(); this.turn = new Map(); this.h = {}; this.s = null; this.people = new Map(); this.quiet = 9; this.tension = 0; this.heat = 0; this.escape = this.owed = false; this.over = null; this.muted = false; this.volumes = { master: 0.8, sfx: 0.8, ambience: 0.8, voice: 0.8, music: 0.8, ui: 0.8 }; this.parts = [];
     this.mix.buses.voice.trim = dB(-4.5); this.mix.buses.amb.trim = dB(-1.5);
   }
   use(part) { this.parts.push(part); part.core = this; return this; } // life and score attach here
@@ -31,13 +32,13 @@ export class Core {
     let i = Math.floor(this.rand() * list.length); const before = this.turn.get(name); if (list.length > 1 && i === before) i = (i + 1) % list.length; this.turn.set(name, i); return list[i] || list.find(Boolean) || null;
   }
   setLevel(level) {
-    this.level = level; this.theme = KEYS[level.theme] ? level.theme : 'skyline'; this.key = KEYS[this.theme]; this.rand = random((level.seed || 0) ^ 0x5bd1); this.space = new Space(level); this.people.clear(); this.last.clear(); this.escape = false; this.over = null; this.seenAt = this.ductAt = -99; this.tension = this.heat = 0; this.s = null; this.air = null;
+    this.level = level; this.theme = KEYS[level.theme] ? level.theme : 'skyline'; this.key = KEYS[this.theme]; this.rand = random((level.seed || 0) ^ 0x5bd1); this.space = new Space(level); this.people.clear(); this.last.clear(); this.escape = this.owed = false; this.over = null; this.seenAt = this.ductAt = -99; this.tension = this.heat = 0; this.s = null; this.air = null;
     for (const v of this.mix.voices) if (v.on) v.stop(0.25, this.sr);
     const floors = [...new Set([...this.space.rooms.map((r) => r.floor), this.space.hall.floor])], feet = [];
     for (const f of floors) for (const g of ['sneak', 'walk', 'run']) feet.push(`foot/${f}/soft/${g}`);
     for (const f of floors) for (const g of ['walk', 'run']) feet.push(`foot/${f}/boot/${g}`); for (const f of floors) for (const g of ['walk', 'run']) feet.push(`foot/${f}/heel/${g}`);
     const sigs = ['sig/notice', 'sig/spot', 'sig/lost', 'sig/wary', 'sig/search', 'sig/calm', 'gain/key', 'gain/loot', 'hack/tick', 'hack/done', 'cam/notice', 'cam/lock', 'end/start', 'alarm/1', 'alarm/2', 'alarm/3', 'alarm/down', 'siren', 'vault', 'gain/exit', 'end/caught', 'end/escape', 'end/timeout', 'sig/near', 'tick', 'radio/on', 'radio/off'].map((n) => this.sig(n));
-    this.need([this.sig('end/start'), ...feet, 'cloth', 'jingle', 'dash', 'hide', 'unhide', 'dump/deep', 'dump/shut', 'dump/chute', 'dump/seat', 'pick', 'hack/start', 'hack/cancel', 'bump', 'throw', 'clink', 'door/slide_open', 'door/slide_close', 'door/swing_open', 'door/swing_close', 'door/locked', ...sigs, 'coins', 'paper', 'land', 'glass', 'switch', 'light/off', 'light/on', 'vent', 'vent/out', 'whack', 'clack', 'hiss', 'splat', 'takedown', 'windup', 'strike', 'hit', 'cuffs', 'shutter', 'pulse', 'spark', 'servo', 'bark', 'collar', 'foot/claw', 'foot/servo', 'impact/clunk']);
+    this.need([this.sig('end/start'), ...feet, 'cloth', 'jingle', 'dash', 'hide', 'unhide', 'dump/deep', 'dump/shut', 'dump/chute', 'dump/seat', 'pick', 'hack/start', 'hack/cancel', 'bump', 'throw', 'clink', 'door/slide_open', 'door/slide_close', 'door/swing_open', 'door/swing_close', 'door/locked', ...sigs, 'coins', 'paper', 'land', 'glass', 'switch', 'light/off', 'light/on', 'vent', 'vent/out', 'whack', 'clack', 'hiss', 'splat', 'takedown', 'windup', 'strike', 'hit', 'cuffs', 'shutter', 'pulse', 'spark', 'servo', 'bark', 'collar', 'foot/claw', 'foot/servo', 'impact/clunk', 'exit/key', 'exit/turn', 'exit/bolt', 'exit/burst', 'exit/slam', 'exit/bang', ...new Set((level.exits || []).flatMap((q) => ['come', 'go'].map((n) => `ride/${wayOf(q.kind).ride}/${n}`).filter((n) => FOLEY[n])))]);
     for (const p of this.parts) p.setLevel?.(level);
   }
   gate(key, gap) { if (this.time - (this.last.get(key) ?? -99) < gap) return false; this.last.set(key, this.time); return true; }
@@ -67,6 +68,7 @@ export class Core {
     fn.call(this, e, x, y, mine); for (const p of this.parts) p.event?.(e, x, y, mine);
   }
   actor(e) { return this.people.get(e.id); }
+  won() { if (!this.owed) return false; this.owed = false; this.me(this.sig('end/escape'), 0, { prio: 3, vary: 0, send: 0.3 }); this.mix.duck([...SONG, 'amb'], 30, 4.5, 3); return true; }
   // ----------------------------------------------------------------- state
   // s: { x, y, player, actors, doors, alarm, outcome, time }, as HeistAudio sends it.
   state(s) {
@@ -87,9 +89,9 @@ export class Core {
     for (const p of this.parts) p.state?.(s, dt);
   }
   // Menus. win and lose are the results screen's own small stings.
-  ui(name) { this.need(UI); this.me(name === 'win' ? this.sig('gain/exit') : name === 'lose' ? this.sig('alarm/down') : `ui/${UI.includes(`ui/${name}`) ? name : 'move'}`, name === 'move' || name === 'slider' ? -3 : 0, { bus: 'ui', prio: 3, vary: name === 'move' ? 0.02 : 0, send: 0.15 }); }
+  ui(name) { this.need(UI); if (name === 'win' && this.won()) return; this.me(name === 'win' ? this.sig('gain/exit') : name === 'lose' ? this.sig('alarm/down') : `ui/${UI.includes(`ui/${name}`) ? name : 'move'}`, name === 'move' || name === 'slider' ? -3 : 0, { bus: 'ui', prio: 3, vary: name === 'move' ? 0.02 : 0, send: 0.15 }); }
   pause(on) { this.paused = on; if (on) this.quiet = 9; }
-  leave() { this.space = null; this.level = null; this.s = null; this.heat = 0; this.escape = false; this.over = null; this.siren = null; this.people.clear(); for (const v of this.mix.voices) if (v.on && v.bus !== this.mix.buses.ui) v.stop(0.6, this.sr); for (const p of this.parts) p.leave?.(); }
+  leave() { this.space = null; this.level = null; this.s = null; this.heat = 0; this.escape = this.owed = false; this.over = null; this.siren = null; this.people.clear(); for (const v of this.mix.voices) if (v.on && v.bus !== this.mix.buses.ui) v.stop(0.6, this.sr); for (const p of this.parts) p.leave?.(); }
   setVolume(bus, v) { this.volumes[bus] = clamp(v, 0, 1.5); }
   process(L, R, at = 0) {
     const dt = BLOCK / this.sr, { mix, volumes: V } = this; this.time += dt; this.quiet += dt; const asleep = this.paused || this.quiet > 0.5, b = mix.buses;
@@ -137,7 +139,16 @@ const EVENTS_HEARD = {
   hack_done(e, x, y) { this.at(this.sig('hack/done'), x, y, -2, { floor: -9, prio: 3, vary: 0 }); this.mix.duck(SONG, 4, 0.4); },
   hack_cancel(e, x, y) { this.at('hack/cancel', x, y, 1, { floor: -10, prio: 2 }); },
   exit_open(e, x, y) { this.at(this.sig('gain/exit'), x, y, 1, { floor: -7, prio: 3, vary: 0 }); },
-  escape() { this.over = 'escaped'; this.escape = false; this.me(this.sig('end/escape'), 0, { prio: 3, vary: 0, send: 0.3 }); this.mix.duck([...SONG, 'amb'], 30, 4.5, 3); },
+  // With a getaway to follow, the music leaves and the last tune waits for the keys to turn, so that its big chord falls where the ride goes.
+  escape(e) { this.over = 'escaped'; this.escape = false; this.owed = true; if (e.text === 'later') this.mix.duck([...SONG, 'amb'], 14, 2, 1); else this.won(); },
+  getaway(e, x, y) {
+    const pan = clamp((x - this.space.x) / 260, -0.5, 0.5), all = [...SONG, ...LIFE];
+    if (e.text === 'key') { this.me('exit/key', 0, { prio: 3, rate: 1 + 0.06 * (e.n || 0), pan }); const c = this.clips.get(this.sig('hack/tick'))?.[Math.min(8, 3 + (e.n || 0) * 2)]; if (c) this.mix.play(c, { gain: dB(-3), send: 0.3, prio: 2, delay: 0.09 }); }
+    else if (e.text === 'turn') { this.won(); this.me('exit/turn', 0, { prio: 3, vary: 0, pan }); } else if (e.text === 'bolt') this.me('exit/bolt', 0, { prio: 3, vary: 0, pan });
+    else if (e.text === 'burst') { this.me('exit/burst', 0, { prio: 3, vary: 0, send: 0.35 }); this.me('coins', 2, { delay: 0.12, send: 0.25 }); this.me('coins', -1, { delay: 0.34, rate: 1.1, send: 0.25 }); this.me('paper', 0, { delay: 0.1 }); this.mix.duck(all, 16, 0.8, 1.4); }
+    else if (e.text === 'slam') this.at('exit/slam', x, y, 1, { floor: -5, prio: 3, send: 0.2 }); else if (e.text === 'bang') this.at('exit/bang', x, y, 1, { floor: -7, prio: 3 });
+    else this.me(`ride/${e.ride}/${e.text}`, e.text === 'go' ? 0 : -1, { prio: 3, rate: e.text === 'come' ? clamp(0.98 / (e.seconds || 1), 0.8, 1.25) : 1, pan, send: 0.2 });
+  },
   notice(e, x, y) { this.at(this.sig('sig/notice'), x, y, 4, { reach: 1.6, floor: -9, prio: 3, vary: 0 }); this.mix.duck([...SONG, 'amb'], 4, 0.4, 0.8); },
   // The full blow only when it is news; seen again within the same chase it is a glance of the same sound.
   spot(e, x, y) { const again = this.time - (this.seenAt ?? -99) < 9; this.seenAt = this.time; this.me(this.sig('sig/spot'), again ? -9 : 0, { prio: 3, vary: 0, pan: clamp((x - this.space.x) / 300, -0.6, 0.6), send: 0.25 }); this.mix.duck(SONG, again ? 4 : 14, again ? 0.2 : 0.42, 0.28); if (!again) this.mix.duck(LIFE, 9, 0.5, 1); },
@@ -171,7 +182,7 @@ const EVENTS_HEARD = {
   alarm_down() { this.me(this.sig('alarm/down'), 0, { prio: 2, vary: 0, send: 0.35 }); },
   lockdown() { this.me('shutter', 0, { prio: 3, send: 0.45 }); this.me('impact/clunk', -2, { prio: 2, delay: 1.25 }); if (this.gate('alarm_up', 0.6)) this.me(this.sig('alarm/3'), -2, { prio: 3, vary: 0, send: 0.4, delay: 0.1 }); },
   backup() { this.me('shutter', -6, { prio: 2, pan: -0.5, rate: 1.25 }); this.me(this.sig('radio/on'), 2, { prio: 2, delay: 0.5 }); this.me(this.sig('radio/off'), 2, { prio: 2, delay: 1.7 }); for (let i = 0; i < 7; i++) this.me('foot/concrete/boot/run', -10 - (i % 2), { delay: 0.8 + i * 0.13, pan: -0.45 + i * 0.05, vary: 0.08, prio: 1 }); },
-  start() { this.over = null; this.escape = false; this.me(this.sig('end/start'), 0, { prio: 3, vary: 0, send: 0.3 }); },
+  start() { this.over = null; this.escape = this.owed = false; this.me(this.sig('end/start'), 0, { prio: 3, vary: 0, send: 0.3 }); },
   timeout() { this.over = 'timeout'; this.escape = false; this.me(this.sig('end/timeout'), 0, { prio: 3, vary: 0, send: 0.35 }); this.mix.duck([...SONG, 'amb'], 30, 3.5, 3); },
 };
 export const HEARD = Object.keys(EVENTS_HEARD);

@@ -152,7 +152,7 @@ export class App {
   // ------------------------------------------------------------- each frame
   commands() {
     for (const c of this.input.takeCommands()) {
-      if (c === 'pause') this.pause(); else if (c === 'restart') { this.start(this.watching); return; }
+      if (c === 'pause') this.ending ? this.input.taps.add(c) : this.pause(); else if (c === 'restart') { this.start(this.watching); return; }
       else if (c === 'map') { this.map = !this.map; this.mapT = 0; if (this.coach) this.coach.c.mapped = true; }
       else if (c === 'nextTool') this.nextTool(1); else if (c.startsWith('slot')) { const i = Number(c.slice(4)) - 1; if (i < this.hud.tools.length) this.tool = i; }
     }
@@ -166,7 +166,7 @@ export class App {
     const k = Math.min(1, l / 170) / l; return { x: dx * k, y: dy * k };
   }
   react(events) {
-    const h = (this.hud = readHud(this.run.sim)); this.news.read(events, h, this.watching ? null : this.run.guide); this.threat.read(events); this.renderer.ingest(events, this.run.sim); this.audio.ingest(events, this.followed || this.run.sim.player);
+    const h = (this.hud = readHud(this.run.sim)); this.news.read(events, h, this.watching ? null : this.run.guide); this.threat.read(events); this.renderer.ingest(events, this.run.sim); this.audio.ingest(this.renderer.gate ? events.map((e) => (e.type === 'escape' ? { ...e, text: 'later' } : e)) : events, this.followed || this.run.sim.player);
     for (const e of events) {
       if (this.ui.still) { if (e.type === 'hit') this.host.buzz(60); } else if (e.type === 'spot') { if (!this.run.sim.player.dash) this.stop = Math.max(this.stop, 0.06); } // never in the middle of a dodge
       else if (e.type === 'near_miss' && e.text === 'slip') { this.stop = Math.max(this.stop, 0.035); this.slow = 0.34; this.host.buzz(18); } // through it by a hair: the world holds its breath
@@ -177,7 +177,10 @@ export class App {
   }
   play(dt) {
     const { run } = this; this.hud = readHud(run.sim); this.commands(); if (!this.playing || this.run !== run) return 0;
-    if (run.over) { this.ending += dt; if (this.ending > ENDING) this.finish(); return dt * 0.35; }
+    if (run.over) { // a getaway is shown whole, at the speed it is watched; a fresh press goes straight to the results
+      const long = this.renderer.gate?.length, { taps } = this.input, k = !long ? 0.35 : run.driver ? this.speed : 1; this.ending += long ? dt * k : dt; if (this.ending < 0.8) taps.clear();
+      if (taps.size || this.ending > (long || ENDING)) this.finish(); return dt * k;
+    }
     // A beat of stillness when someone spots you: long enough to feel, too short to annoy.
     if (this.stop > 0) { this.stop -= dt; return 0; }
     if (this.slow > 0) { this.slow -= dt; dt *= this.slow > 0.12 ? 0.32 : 1 - 0.68 * Math.max(0, this.slow) / 0.12; }
@@ -194,7 +197,7 @@ export class App {
     if (this.stale > 0) { this.stale -= dt; if (this.stale < 0.1) this.veilTo = 1; /* the old building stays up while the slider moves */ if (this.stale > 0 || this.veil < 0.95) { if (this.stale <= 0) this.stale = 1e-3; } else { this.stale = 0; this.attract = null; } }
     if (!this.attract) { this.attract = new Run(this.mission, { level: this.same(), driver: new Agent('skilled') }); this.veilTo = 0; this.show(this.attract); }
     const a = this.attract; if (!this.ready) return 0;
-    if (a.over) { this.ending += dt; if (this.ending > 1.6) { this.ending = 0; const level = a.level; this.attract = new Run(this.mission, { level, driver: new Agent('skilled') }); this.show(this.attract); } return dt; }
+    if (a.over) { this.ending += dt; if (this.ending > (this.renderer.gate?.length || 1.6)) { this.ending = 0; const level = a.level; this.attract = new Run(this.mission, { level, driver: new Agent('skilled') }); this.show(this.attract); } return dt; }
     const alpha = a.loop.advance(dt, () => { this.renderer.ingest(a.tick(null), a.sim); return !a.over; }); a.shown = a.view.at(alpha);
     return dt;
   }
@@ -205,16 +208,16 @@ export class App {
     if (this.input.pad.on && this.input.device === 'pad') ui.device = 'pad'; if (this.input.device === 'touch') ui.device = 'touch';
     if (this.watching && this.run.driver.lost) { this.run.takeOver(); this.news.say('The agent could not be fetched. Your turn.', INK.gold, 5); }
     if (this.run?.team?.lost) { this.run.team = null; this.learned = false; this.news.say('The learning guards could not be fetched. The usual ones are on.', INK.gold, 6); }
-    const world = this.screen === 'play' ? (this.ready ? this.play(dt) : 0) : this.run ? 0 : this.idle(dt), run = this.run || this.attract, scale = uiScale(W / dpr, H / dpr, dpr);
+    const world = this.screen === 'play' ? (this.ready ? this.play(dt) : 0) : this.run ? (this.screen === 'results' && this.renderer.gate?.length ? dt : 0) : this.idle(dt), run = this.run || this.attract, scale = uiScale(W / dpr, H / dpr, dpr);
     this.veil += Math.max(-dt * 3.2, Math.min(dt * 7, this.veilTo - this.veil)); if (ui.still && this.veil < 0.6) this.veil = Math.min(this.veil, this.veilTo);
     const tall = H > W * 1.05, onTitle = !this.run, bar = this.watching && this.playing ? 25 * scale : 0;
     const opts = { reducedMotion: ui.still, shake: this.store.get('shake'), sight: false, senses: this.sight && this.watching && this.ready && !this.ending ? this.run.driver.senses : null, keep: { top: this.playing && this.news.now ? 30 * scale : 0, bottom: onTitle || ui.device === 'touch' ? 0 : bar + 14 * scale }, title: onTitle, focus: null, prompt: !this.watching, promptLabel: NAMES[ui.device].interact, insets: onTitle ? (tall ? { top: 70 * scale, bottom: 232 * scale, left: 0, right: 0 } : { top: 0, bottom: 0, left: Math.round(W * 0.36), right: 0 }) : { top: 0, bottom: bar, left: 0, right: 0 } };
     const to = this.run && !this.watching && !run.over ? run.guide?.next : null; opts.way = to && { ...to, ...run.guide.marks, glow: this.store.get('trail') ? Math.min(run.guide.glow, run.sim.player.seen > 0 ? 0.5 : 1) : 0 };
-    const who = this.playing ? this.followed : null; if (who) { opts.focus = { x: who.x, y: who.y - 14, zoom: 1 }; opts.sight = opts.title = true; opts.prompt = false; opts.senses = null; }
+    const who = this.playing && run.sim.outcome !== 'escaped' ? this.followed : null; if (who) { opts.focus = { x: who.x, y: who.y - 14, zoom: 1 }; opts.sight = opts.title = true; opts.prompt = false; opts.senses = null; }
     this.show(run); const up = this.ready; this.renderer.update(up ? world : dt, run.shown, opts); this.renderer.draw(ctx, W, H, run.shown, opts);
     const i = opts.insets, place = (x, y) => { const c = this.renderer.camera, z = c.zoom; return { x: (W + i.left - i.right) / 2 + (x - c.x) * z, y: (H + i.top - i.bottom) / 2 + (y - c.y) * z }; }; place.zoom = this.renderer.camera?.zoom || 1;
-    this.threat.update(world);
-    if (this.playing && up) this.audio.update(dt, who ? Object.create(run.sim, { player: { value: { ...run.sim.player, x: who.x, y: who.y } } }) : run.sim); // you hear from where you look
+    this.threat.update(world); const cues = this.renderer.gate?.cues.splice(0); if (this.run && cues?.length) this.audio.ingest(cues, this.run.sim.player);
+    if (this.playing && up) this.audio.update(dt, who ? Object.create(run.sim, { player: { value: { ...run.sim.player, x: who.x, y: who.y } } }) : (this.ending && this.renderer.gate?.sim) || run.sim); // you hear from where you look
     ui.begin(ctx, W, H, scale);
     if (!up && !onTitle) this.loading(ui, run.level);
     else if (this.playing) {

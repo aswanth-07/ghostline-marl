@@ -34,7 +34,7 @@ export class Page {
     on(this.canvas, 'pointerdown', (e) => {
       app.audio.unlock(); const [x, y] = at(e);
       if (!app.playing) return;
-      e.preventDefault();
+      e.preventDefault(); if (app.ending) { app.input.taps.add('go'); return; }
       if (e.pointerType === 'mouse') { app.input.device = 'keys'; app.ui.device = 'keys'; if (!app.watching) app.input.press(e.button === 2 ? 'tool' : 'strike', 'keys', true); return; }
       try { this.canvas.setPointerCapture(e.pointerId); } catch { /* already gone */ }
       const action = app.touchAt(x, y);
