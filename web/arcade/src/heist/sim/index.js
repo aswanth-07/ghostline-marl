@@ -16,6 +16,7 @@ import { THINK, collide, enter, hear, hold, land, notice, reel, reflex, tell, th
 import * as team from './team.js';
 import * as things from './things.js';
 import * as bodies from './bodies.js';
+import { holder, reckon, tip } from './haul.js';
 import { direct } from './orders.js';
 import { hurt, makeRunner, mend, stepRunner } from './runner.js';
 import { Exact } from '../level/exact.js';
@@ -33,7 +34,7 @@ export class HeistSim {
     this.scale = Math.min(1.9, Math.max(0.7, Math.sqrt(this.world.area / AREA)));
     this.tick = 0; this.time = 0; this.score = 0; this.done = false; this.outcome = null; this.events = []; this.pool = []; this.top = 0;
     this.nav = Uint8Array.from(this.world.open); this.navKey = 0;
-    this.stats = { spotted: 0, screams: 0, notices: 0, reports: 0, told: 0, escapes: 0, dodges: 0, bursts: 0, hits: 0, hides: 0, vents: 0, takedowns: 0, dashes: 0, tools: 0, nearMisses: 0, cameraLocks: 0, blows: 0, slips: 0, zaps: 0, lifts: 0, mends: 0, rolls: 0, missed: 0, seenTicks: 0, huntTicks: 0, crashes: 0, strikes: 0, parries: 0, blocks: 0, floored: 0, shots: 0, trips: 0, rude: 0, tucked: 0, sought: 0, dunks: 0 };
+    this.stats = { spotted: 0, screams: 0, notices: 0, reports: 0, told: 0, escapes: 0, dodges: 0, bursts: 0, hits: 0, hides: 0, vents: 0, takedowns: 0, dashes: 0, tools: 0, nearMisses: 0, cameraLocks: 0, blows: 0, slips: 0, zaps: 0, lifts: 0, mends: 0, rolls: 0, missed: 0, seenTicks: 0, huntTicks: 0, crashes: 0, strikes: 0, parries: 0, blocks: 0, floored: 0, shots: 0, trips: 0, rude: 0, tucked: 0, sought: 0, dunks: 0, hauls: 0, breaks: 0, slams: 0, disarms: 0 };
     this.tallies = {}; this.seenAt = -99999; this.joltAt = 0; this.racket = 0; this.racketAt = 0; this.nearAt = 0; this.hotAt = -99999; this.intel = 0; this.launched = false; this.lineAt = {};
     this.objectives = level.objectives.map((o) => ({ ...o, taken: false, progress: 0, shake: 0, called: 0 })); this.vault = this.objectives.find((o) => o.kind === 'vault') || null;
     this.exits = level.exits.map((e) => ({ ...e, open: false })); this.goal = { keys: 0, need: this.objectives.filter((o) => o.kind === 'key').length, vault: false, exit: false, left: this.T.shift, hold: 0 };
@@ -55,7 +56,7 @@ export class HeistSim {
       if (!a.down) { reflex(this, a); move(this, a); land(this, a); if (!p.hidden && !p.ghost && a.kind !== 'drone') this.apart(a, p); } tell(this, a);
       if (a.sayT > 0 && --a.sayT === 0) a.say = null;
       const pose = a.hardT > this.tick ? a.hard : a.held < 9 && a.vx * a.vx + a.vy * a.vy > 150 ? (a.pace > 90 ? 'run' : 'walk') : a.still; if (pose !== a.pose) { a.pose = pose; a.poseT = 0; } else a.poseT++;
-      if (a.awareness > top) top = a.awareness; if (a.sees) seen++; if (a.mode === 'pursue' || a.mode === 'strike' || a.mode === 'chase' || a.mode === 'reel' || a.mode === 'arm' || a.mode === 'sidestep') hunted = true;
+      if (a.awareness > top) top = a.awareness; if (a.sees) seen++; if (a.mode === 'pursue' || a.mode === 'strike' || a.mode === 'chase' || a.mode === 'reel' || a.mode === 'arm' || a.mode === 'haul' || a.mode === 'sidestep') hunted = true;
       if (a.sees || a.mode === 'challenge') this.hotAt = this.tick;
     }
     mingle(this); for (const c of this.cameras) { if (c.awareness > top) top = c.awareness; if (c.sees) seen++; }
@@ -133,6 +134,9 @@ export class HeistSim {
   onStandDown() { if (this.alarm.phase === 0) this.launched = false; }
   sendBackup() { team.backup(this); }
   hurtBy(a) { return hurt(this, a); }
+  reckon(a) { reckon(this, a); }
+  tip(id, by, reach) { tip(this, id, by, reach); }
+  held() { return holder(this); }
   collide(a, b, ux, uy) { collide(this, a, b, ux, uy); }
 
   // A word to one guard from whoever runs the team; see orders.js.

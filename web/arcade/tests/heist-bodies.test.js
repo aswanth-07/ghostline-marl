@@ -20,8 +20,8 @@ function night(want, n = 0, crew = 1) {
 }
 const run = (sim, n, input = NO_INPUT) => { const seen = []; for (let i = 0; i < n && !sim.done; i++) { sim.step(typeof input === 'function' ? input(i) : input); for (const e of sim.events) seen.push({ ...e }); } return seen; };
 const press = (sim) => { const s = run(sim, 2, { ...NO_INPUT, interact: true }); return [...s, ...run(sim, 14)]; };
-// Asleep at your feet, and your feet right beside the spot.
-function asleep(sim, a, x, y) { const p = sim.player; p.x = x; p.y = y; p.vx = p.vy = 0; a.x = x; a.y = y; sim.knockOut(a.id); a.upAt = sim.tick + 60 * 40; run(sim, 8); assert.equal(p.prompt?.kind, 'drag'); press(sim); assert.equal(p.carrying, a.id); }
+// Asleep at your feet with nothing on the belt worth taking, and your feet right beside the spot.
+function asleep(sim, a, x, y) { const p = sim.player; p.x = x; p.y = y; p.vx = p.vy = 0; a.x = x; a.y = y; a.armed = false; a.bare = a.floored = true; sim.knockOut(a.id); a.upAt = sim.tick + 60 * 40; run(sim, 8); assert.equal(p.prompt?.kind, 'drag'); press(sim); assert.equal(p.carrying, a.id); }
 const kind = (k) => (sim) => sim.hides.find((h) => h.kind === k) || null, deep = (sim) => sim.hides.find((h) => roomy(h) && Math.hypot(h.sx - h.x, h.sy - h.y) < 60) || null;
 
 test('every building has a chute and plenty of other places, all of them within reach', () => {
@@ -58,7 +58,8 @@ test('somebody who has gone quiet is looked for where they were meant to be, not
 });
 test('put to sleep from as far as a hand reaches, the next press takes hold of them', () => {
   const { sim, p, a, spot: h } = night(deep), way = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => (k * Math.PI) / 4).find((q) => sim.world.clear(h.sx, h.sy, h.sx + Math.cos(q) * 44, h.sy + Math.sin(q) * 44, sim.shut)); assert.ok(way !== undefined);
-  p.x = h.sx; p.y = h.sy; p.vx = p.vy = 0; a.pocket = null; for (let i = 0; i < 6; i++) { a.x = p.x + Math.cos(way) * 30; a.y = p.y + Math.sin(way) * 30; a.facing = a.face = way; sim.step(NO_INPUT); } assert.equal(p.prompt?.kind, 'takedown'); press(sim); assert.equal(a.down, true); run(sim, 20);
+  p.x = h.sx; p.y = h.sy; p.vx = p.vy = 0; a.pocket = null; a.armed = false; for (let i = 0; i < 6; i++) { a.x = p.x + Math.cos(way) * 30; a.y = p.y + Math.sin(way) * 30; a.facing = a.face = way; sim.step(NO_INPUT); } assert.equal(p.prompt?.kind, 'takedown'); press(sim); assert.equal(a.down, true); run(sim, 20);
+  assert.equal(p.prompt?.kind, 'arm', 'first what is on their belt'); run(sim, 30, { ...NO_INPUT, interact: true }); assert.equal(p.weapon, 'baton'); run(sim, 14);
   assert.equal(p.prompt?.kind, 'drag', 'lying there with nothing to press'); press(sim); assert.equal(p.carrying, a.id);
 });
 test('shoved into an open skip, they stay there for a bit', () => {

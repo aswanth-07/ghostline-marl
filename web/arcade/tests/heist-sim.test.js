@@ -9,6 +9,7 @@ import { HeistSim, PACE, tuningFor } from '../src/heist/sim/index.js';
 import { makeBot } from '../src/heist/sim/bots.js';
 import { setRoomLight } from '../src/heist/sim/building.js';
 import { addPerson } from '../src/heist/sim/people.js';
+import { direct } from '../src/heist/sim/orders.js';
 import { blow as strikeWith } from '../src/heist/sim/mind.js';
 import { sight } from '../src/heist/sim/senses.js';
 import { TUNING_KEYS } from '../src/heist/sim/tuning.js';
@@ -55,7 +56,7 @@ test('the same night ends the same in every browser', async () => {
     while (!sim.done) { sim.step(b.act(sim)); const p = sim.player; eat(p.x); eat(p.y); eat(p.facing); eat(p.energy); eat(p.light); for (const a of sim.actors) { eat(a.x); eat(a.y); eat(a.facing); eat(a.awareness); } }
     out.push(`${sim.outcome} ${sim.tick} ${sim.score} ${(h >>> 0).toString(36)}`);
   }
-  assert.deepEqual(out, ['escaped 7026 2133 rwp0x', 'escaped 9855 2685 7t0g0b', 'escaped 16937 2554 aadunw', 'caught 5244 1460 zjdbhb']);
+  assert.deepEqual(out, ['escaped 6438 2263 yunybs', 'timeout 32040 1390 1165413', 'caught 17578 830 1omqpab', 'caught 5286 1100 7lp56k']);
 });
 test('a kept moment plays on exactly as it did', () => {
   const sim = night(5, 21), hands = (i) => press({ moveX: Math.sin(i / 40), moveY: Math.cos(i / 55), dash: i % 200 === 0, tool: i === 300 ? 'coin' : null });
@@ -264,10 +265,51 @@ test('a hiding place where you were found is no use for a while, and the one who
     run(sim, IDLE, 36); assert.equal(sim.player.prompt?.kind, 'hide'); run(sim, press({ interact: true }), 3); assert.equal(sim.player.hide, h.id, 'and later it will do again');
   }
 });
+// Somebody standing in the open who watched you go in, `far` away.
+const watched = (d, seed = 5, kind = 'guard', far = 90) => {
+  const sim = empty(d, seed); lamps(sim); const h = sim.hides[0]; put(sim, h.sx, h.sy); const way = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => (k * Math.PI) / 4).find((q) => sim.world.clear(h.sx, h.sy, h.sx + Math.cos(q) * (far + 20), h.sy + Math.sin(q) * (far + 20), sim.shut)); assert.ok(way !== undefined, 'room to stand');
+  const g = person(sim, kind, h.sx + Math.cos(way) * far, h.sy + Math.sin(way) * far, way + Math.PI); g.awareness = 1; g.seenT = 0; return { sim, h, g, p: sim.player };
+};
+const dive = (sim) => { run(sim, press({ interact: true }), 3); assert.ok(sim.player.hide >= 0, 'in the locker'); };
+test('whoever watched you climb in walks over and has you out, and it costs a heart', () => {
+  for (const d of [1, 3.5, 6]) {
+    const { sim, h, g, p } = watched(d), had = p.health; dive(sim); const seen = []; for (let n = 0; n < 5 * HZ && !sim.stats.hauls; n++) run(sim, IDLE, 1, seen); assert.equal(sim.stats.hauls, 1, `setting ${d}`); assert.equal(p.health, had - 1); assert.equal(p.hide, -1); assert.ok(h.blown > sim.tick, 'no use for a while');
+    const hand = seen.findIndex((e) => e.type === 'windup' && e.text === 'locker'), rattle = seen.filter((e) => e.type === 'door_locked' && e.text === 'locker'), out = seen.findIndex((e) => e.type === 'unhide' && e.text === 'haul'); assert.ok(hand >= 0 && rattle.length >= 2 && out > hand, 'you hear it coming'); assert.ok(seen.some((e) => e.type === 'say' && e.id === g.id)); assert.ok(p.energy <= 0.7);
+  }
+});
+test('a guard whose orders come from elsewhere has no say in it either', () => {
+  const { sim, h, g } = watched(3); dive(sim); run(sim, IDLE, 6); assert.equal(g.mode, 'haul'); assert.equal(g.hideId, h.id); let n = 0;
+  while (g.mode === 'haul' && n++ < 5 * HZ) { assert.equal(direct(sim, g.id, { kind: 'go', x: 60, y: 60 }), false, 'busy with the door'); sim.step(IDLE); } assert.equal(sim.stats.hauls, 1);
+});
+test('a door held shut opens only at the moment it gives, and pressing too soon spoils that', () => {
+  for (const when of ['never', 'soon', 'right']) {
+    const { sim, p } = watched(4), had = p.health; dive(sim); let n = 0; while (p.grabBy < 0 && n++ < 5 * HZ) sim.step(IDLE); assert.ok(p.grab > 40, 'a hand on the handle'); const energy = p.energy = 1; let pushed = false;
+    while (p.hide >= 0 && n++ < 8 * HZ) { const now = !pushed && (when === 'soon' ? p.grab < 44 : when === 'right' ? p.burst > 0 : false); pushed ||= now; sim.step(press({ interact: now })); }
+    assert.equal(p.hide, -1); assert.equal(p.health, when === 'right' ? had : had - 1, when); if (when === 'right') assert.ok(p.energy < energy - 0.4, 'and it takes the wind out of you');
+  }
+});
+test('a locker nobody saw you enter stays a good place to be', () => {
+  const sim = empty(3); lamps(sim); const h = sim.hides[0]; put(sim, h.sx, h.sy); dive(sim); const g = person(sim, 'guard', h.sx + 60, h.sy, Math.PI); run(sim, IDLE, 5 * HZ); assert.equal(sim.player.hide, h.id); assert.equal(g.hideId, -1); assert.equal(sim.stats.hauls, 0);
+});
+test('slamming a locker sends them to that locker, and they learn', () => {
+  const sim = empty(2), h = sim.hides[0]; put(sim, h.sx, h.sy, Math.atan2(h.y - h.sy, h.x - h.sx)); const seen = run(sim, press({ strike: true }), 2); assert.ok(seen.some((e) => e.type === 'door_close' && e.text === 'locker'), 'a bang'); assert.equal(sim.stats.slams, 1);
+  let first = 0, fourth = 0; for (let s = 1; s <= 24; s++) { const n = empty(2, 5); n.rng = s * 7919; const q = n.hides[0], g = person(n, 'guard', q.sx + 70, q.sy, 0); n.player.x = n.player.y = 60; run(n, IDLE, s); for (let k = 0; k < 4; k++) { g.hunch = -1; g.heard = -999; n.noise(q.sx, q.sy, 420, 'slam'); if (g.hunch === q.id) { if (k === 0) first++; if (k === 3) fourth++; } } }
+  assert.ok(first >= 20, `${first} of 24 believed the first`); assert.ok(fourth <= first / 3, `${fourth} of 24 believed the fourth`);
+});
+test('a sleeper has one weapon to take, a different one in hand is a swap, and they wake without it', () => {
+  const sim = empty(3); lamps(sim); put(sim, 200, 800); const p = sim.player, a = person(sim, 'guard', 200, 800, 0), b = person(sim, 'guard', 800, 800, 0); a.armed = false; b.armed = true; b.gone = true; sim.knockOut(a.id); a.upAt = sim.tick + 60 * HZ; run(sim, IDLE, 4);
+  assert.equal(p.prompt?.kind, 'arm'); assert.equal(p.prompt.id, 1000 + a.id); run(sim, press({ interact: true }), 40); assert.equal(p.weapon, 'baton'); assert.equal(a.bare, true); assert.equal(sim.stats.disarms, 1); run(sim, IDLE, 14); assert.equal(p.prompt?.kind, 'drag', 'nothing left to take');
+  b.gone = false; b.x = p.x; b.y = p.y; a.x = 900; sim.knockOut(b.id); b.upAt = sim.tick + 60 * HZ; run(sim, IDLE, 4); assert.equal(p.prompt?.kind, 'arm'); run(sim, press({ interact: true }), 40); assert.equal(p.weapon, 'stun'); assert.ok(p.ammo >= 1); assert.equal(b.armed, false); assert.ok(sim.things.some((t) => t.kind === 'baton' && t.state === 'down'), 'the old one is on the floor');
+  sim.things.length = 0; put(sim, 60, 60); b.upAt = sim.tick + 2; run(sim, IDLE, 6 * HZ); assert.equal(b.down, false); assert.equal(b.armed, false, 'and wakes up without it');
+});
+test('taking a key does not nail you to the floor', () => {
+  const sim = empty(3), k = sim.objectives.find((q) => q.kind === 'key'); put(sim, k.x, k.y); const x = k.x, y = k.y; let most = 0, n = 0; while (!k.taken && n++ < 3 * HZ) { sim.step(press({ interact: true, moveX: n % 60 < 30 ? 1 : -1 })); most = Math.max(most, Math.hypot(sim.player.vx, sim.player.vy)); }
+  assert.ok(k.taken, 'got it'); assert.ok(most > 30, `on your feet, ${most}`); assert.ok(Math.hypot(sim.player.x - x, sim.player.y - y) < 60);
+});
 test('from behind a person can be put to sleep, moved, and wakes up later', () => {
   const sim = empty(3); sim.player.tools.patch = 1; put(sim, 176, 800, 0); const a = person(sim, 'guard', 200, 800, 0); a.ears = 0; run(sim, press({ interact: true }), 2);
   assert.equal(a.down, true); assert.equal(sim.player.tools.patch, 0); assert.ok(sim.evidence.some((e) => e.kind === 'body'));
-  run(sim, IDLE, 20); run(sim, press({ interact: true }), 2); assert.equal(sim.player.carrying, a.id); const x = a.x; run(sim, press({ moveX: -1 }), 60); assert.ok(a.x < x - 15);
+  run(sim, IDLE, 20); a.bare = true; a.armed = false; run(sim, IDLE, 2); run(sim, press({ interact: true }), 2); assert.equal(sim.player.carrying, a.id); const x = a.x; run(sim, press({ moveX: -1 }), 60); assert.ok(a.x < x - 15);
   run(sim, press({ interact: true }), 2); sim.player.hidden = true; run(sim, IDLE, Math.ceil(HZ * sim.T.downFor * 1.3)); assert.equal(a.down, false, 'nobody sleeps all night');
 });
 test('a hand in a pocket: phones to throw, and a guard who cannot call for help', () => {

@@ -8,7 +8,7 @@ import { roomOf } from '../../sim/team.js';
 import { floorOf } from './floor.js';
 
 export const GROUPS = Object.freeze(['on their round', 'having a look', 'on the way', 'standing guard', 'searching', 'after them', 'running the search', 'busy']);
-const GROUP_OF = { routine: 0, chat: 0, sleep: 0, notice: 1, inspect: 1, fix: 1, respond: 2, hold: 3, search: 4, pursue: 5, challenge: 5, strike: 5, command: 6 };
+const GROUP_OF = { routine: 0, chat: 0, sleep: 0, notice: 1, inspect: 1, fix: 1, respond: 2, hold: 3, search: 4, pursue: 5, challenge: 5, strike: 5, haul: 5, command: 6 };
 export const groupOf = (a) => GROUP_OF[a.mode] ?? 7;
 const NEVER = -99999, CLOSE = 260;
 

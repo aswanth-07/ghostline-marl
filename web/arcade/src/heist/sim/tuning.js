@@ -11,7 +11,7 @@ export const PACE = Object.freeze({
 // How far each thing carries, in units, to a rested pair of ears in the open.
 export const NOISE = Object.freeze({
   sneak: 0, walk: 74, dash: 205, land: 120, bump: 60, door: 84, doorSlam: 230, doorSneak: 0, coin: 215, ringer: 270, takedown: 58,
-  vault: 270, vaultSoft: 46, pick: 34, glass: 330, shout: 300, talk: 120, bark: 420, vent: 40, thump: 95, shove: 78, club: 118, zap: 265, smoke: 90, rustle: 88, chute: 235,
+  vault: 270, vaultSoft: 46, pick: 34, glass: 330, shout: 300, talk: 120, bark: 420, vent: 40, thump: 95, shove: 78, club: 118, zap: 265, slam: 420, smoke: 90, rustle: 88, chute: 235,
 });
 
 //              1     2     3     4     5     6
@@ -27,7 +27,7 @@ const TABLE = {
   diligence:  [0.45, 0.54, 0.62, 0.7, 0.73, 0.85], // chance to notice and act on something wrong
   // the chase
   challenge:  [0.46, 0.41, 0.36, 0.31, 0.26, 0.21], // the "hey, you!" beat before anyone moves
-  run:        [1.152, 1.158, 1.163, 1.169, 1.181, 1.195], // of your walking pace
+  run:        [1.13, 1.142, 1.153, 1.158, 1.166, 1.176], // of your walking pace
   legs:       [18, 18.8, 19.4, 19.7, 20, 21],  // how fast a running guard can change direction, units a second each tick
   stamina:    [5.6, 5.8, 6, 6.25, 6.4, 7],   // seconds of running before they flag
   chasers:    [1.72, 1.82, 1.96, 2.02, 2.05, 2.2],
@@ -41,9 +41,9 @@ const TABLE = {
   reload:     [11, 10, 9, 8, 7, 6],
   floor:      [2.9, 2.65, 2.35, 2.2, 2.1, 1.85], // seconds on the floor after a blow that catches them off balance
   duck:       [0.03, 0.1, 0.2, 0.32, 0.37, 0.5], // chance a guard who sees your stun gun come up is out of its way
-  mend:       [14.5, 16.8, 19.3, 22, 23.5, 30],   // seconds in a locker that win a heart back; out in the open, unseen, it takes longer
+  mend:       [10, 12, 15, 18.5, 21, 27],   // seconds in a locker that win a heart back; out in the open, unseen, it takes longer
   mercy:      [1.7, 1.68, 1.67, 1.65, 1.64, 1.58],  // seconds after a hit before the next can land
-  track:      [21, 22.5, 24, 25.2, 26, 29],  // ticks they still know where you are once you are round the corner
+  track:      [14, 16, 18, 20.5, 22.5, 26],  // ticks they still know where you are once you are round the corner
   guess:      [0.36, 0.5, 0.66, 0.79, 0.86, 1.1],  // seconds they think ahead of where they lost you
   // working together
   radio:      [1.55, 1.4, 1.25, 1.13, 1.02, 0.9],  // seconds to get the words out
@@ -58,7 +58,8 @@ const TABLE = {
   rollCall:   [0, 0, 80, 62, 56, 38],   // seconds between check-ins; 0 = nobody thinks to
   cutoff:     [0.24, 0.32, 0.39, 0.44, 0.47, 0.6],  // chance a second guard goes round instead of after you
   miss:       [62, 54, 44, 38, 34, 28],   // seconds before anyone wonders where a colleague has got to
-  checkHide:  [0.2, 0.28, 0.36, 0.42, 0.435, 0.5], // chance a searcher opens the locker he is standing at
+  breakout:   [0.6, 0.52, 0.44, 0.36, 0.3, 0.24], // seconds in which the door gives and a shove gets you past whoever has the handle
+  checkHide:  [0.12, 0.2, 0.31, 0.4, 0.43, 0.5], // chance a searcher opens the locker he is standing at
   blown:      [16, 22, 30, 38, 42, 52],   // seconds a hiding place is no use after you were found in it
   // the building
   camera:     [1.5, 1.25, 1.05, 0.92, 0.89, 0.75], // seconds in view before a camera is sure

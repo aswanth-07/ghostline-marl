@@ -12,7 +12,7 @@ const { floor, hypot, max, min, round } = Math;
 const RUNNERS = [
   ['me', 'You', 'You play it yourself. The marks on the floor are for you alone.'],
   ['scout', 'Scout', 'Finds its own way. Nobody tells it where anything is: it has to look, and remember.', 'It gets away most often at 1 and 2.'],
-  ['trained', 'Prodigy', 'Learned by playing millions of moves. It is told which way the goals are.'],
+  ['trained', 'Prodigy', 'Learned by playing millions of moves. It never throws, fights or takes a weapon. It is told which way the goals are.'],
   ['skilled', 'Expert', 'Written by hand. Reads the room, hides, and saves its breath for the blow.'],
   ['careful', 'Careful', 'Written by hand. Waits, sneaks and steps around people.'],
   ['rusher', 'Bold', 'Written by hand. Runs for it and trusts its luck.'],
@@ -49,7 +49,7 @@ export function pressed(app, id) {
 }
 
 // ----------------------------------------------------- what the guards are up to
-const BUSY = { respond: 1, hold: 1, search: 1, command: 1, pursue: 1, challenge: 1, strike: 1, call: 1, arm: 1 }, STAFF = /^(worker|cleaner)$/, KEEP = 7, LINES = 4;
+const BUSY = { respond: 1, hold: 1, search: 1, command: 1, pursue: 1, haul: 1, challenge: 1, strike: 1, call: 1, arm: 1 }, STAFF = /^(worker|cleaner)$/, KEEP = 7, LINES = 4;
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const cut = (ui, s, room) => { while (s && ui.wide(s) > room) s = s.replace(/,?\s*\S+$/, ''); return s; };
 const inkOf = ({ INK }, a) => (a.mood === 'hunting' ? INK.coral : BUSY[a.mode] ? INK.gold : INK.soft);

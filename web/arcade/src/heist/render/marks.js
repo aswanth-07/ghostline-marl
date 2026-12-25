@@ -9,7 +9,7 @@ const PAPER = { say: ['#1c1638', '#f6f0e2', '#cfc4d6', '#2a2048'], loud: ['#4a0c
 const WORDS = { key: 'Take the key', loot: 'Take it', vault: 'Crack the vault', hide: 'Hide', unhide: 'Step out', switch: 'Light switch', console: 'Use the console', door: 'Open the door', pick: 'Force the door', vent: 'Crawl in', takedown: 'Put to sleep', arm: 'Swap weapons', drag: 'Drag', drop: 'Let go', stash: 'Hide them here', chute: 'Down the chute! Loud, but gone for ages', seat: 'Sit them down, as if asleep' };
 const INTO = { skip: 'Into the skip. Room for two', hamper: 'Under the laundry', trunk: 'Into the trunk', soil_bin: 'Under the soil', locker: 'Into the locker', cabinet: 'Into the cabinet', cubicle: 'Into the cubicle', drape: 'Behind the curtain', curtain: 'Behind the curtain', clothes_rail: 'Among the coats', suit_rack: 'Among the suits', dust_sheet: 'Under the dust sheet', cart: 'Into the cart' };
 const CALM = { sleep: ['#a8c4ff', 'Zzz'], hum: ['#ffe08c', 'note'] };
-const NOTICE = '#fff2b8', WARY = '#ffb43c', HOT = '#ff4a5c', MINT = '#4ff0b8';
+const SAW = 'They saw you go in!', NOTICE = '#fff2b8', WARY = '#ffb43c', HOT = '#ff4a5c', MINT = '#4ff0b8';
 
 const HOME = [0, 0];
 export class Marks {
@@ -86,10 +86,15 @@ export class Marks {
     const q = p.prompt, hold = p.hold || (q?.kind === 'vault' && r.last?.objectives?.[q.id]?.progress) || 0, slow = (p.vx || 0) ** 2 + (p.vy || 0) ** 2 < 500; if (!q || opts.prompt === false || (!slow && (q.kind === 'door' || q.kind === 'switch' || q.kind === 'drop')) || p.pose === 'caught' || p.pose === 'stunned' || p.pose === 'cheer') { this.shown = null; return null; } const id = `${q.kind}${q.id}`; if (!this.shown || this.shown.id !== id) this.shown = { id, t: r.time }; const age = r.time - this.shown.t, label = opts.promptLabel ?? 'E', word = q.kind === 'door' && r.last?.doors?.[q.id]?.open > 0.5 ? 'Shut the door' : this.into(r.last, q) || WORDS[q.kind] || q.kind, cap = max(13, widthOf(label) + 8);
     let x = round(q.x) - X, y = round(q.y) - Y - (q.kind === 'door' || q.kind === 'pick' ? 56 : q.kind === 'takedown' ? 64 : 40) + (age < 0.06 ? 4 : age < 0.12 ? 1 : 0); const px = round(p.x) - X, py = round(p.y) - Y; const wide = widthOf(word), W = cap + wide + 9, bar = q.need > 0 || hold > 0; if (abs(x - px) < W / 2 + 11 && y > py - 68 && y < py + 3) y = py - (bar ? 68 : 62);
     if (r.blows?.closing) return hold > 0.01 ? { x: px - 24, y: py - 10, w: 48, h: 22, hold, bar: 1 } : null; // a blow is coming: nothing may cover it
-    return { x: x - floor(W / 2), y: y - 1, w: W, h: bar ? 22 : 16, label, word, cap, wide, hold, bar };
+    const inside = q.kind === 'unhide' && !(p.burst > 0), left = q.kind === 'unhide' && p.grabBy >= 0 ? (p.burst > 0 ? p.grab / max(1, p.give) : p.grab / 48) : 0; return { x: x - floor(W / 2), y: y - 1, w: W, h: bar || left ? 22 : 16, label, word, cap, wide, hold: left || hold, bar: bar || left > 0, known: inside && (p.grabBy >= 0 || word === SAW) }; // red while somebody knows
   }
   // What goes where, and who is in there already.
-  into(sim, q) { const h = (q.kind === 'stash' || q.kind === 'hide') && sim?.hides?.[q.id]; return !h ? '' : q.kind === 'stash' ? INTO[h.kind] || 'Into the leaves' : h.under >= 0 ? `Squeeze in with ${sim.actors[h.under].name}` : ''; }
+  into(sim, q) { if (q.kind === 'arm' && q.id >= 1000) { const a = sim?.actors?.[q.id - 1000], mine = sim?.player?.weapon; return `${mine && mine !== (a?.armed ? 'stun' : 'baton') ? 'Swap for' : 'Take'} their ${a?.armed ? 'stun gun' : 'baton'}`; } if (q.kind === 'unhide') return this.inside(sim, sim.player); const h = (q.kind === 'stash' || q.kind === 'hide') && sim?.hides?.[q.id]; return !h ? '' : q.kind === 'stash' ? INTO[h.kind] || 'Into the leaves' : h.under >= 0 ? `Squeeze in with ${sim.actors[h.under].name}` : ''; }
+  // From inside: whether anybody knows, and what a hand on the door means.
+  inside(sim, p) {
+    if (p.burst > 0) return 'NOW! Push past them'; if (p.grabBy >= 0) return p.jam ? 'Too soon: they hold it shut' : 'Wait until it gives...'; if (sim.actors.some((a) => a.hideId === p.hide && !a.down && !a.gone)) return SAW;
+    return p.hideT < 170 ? 'Nobody saw you go in' : '';
+  }
   // Beside a hiding place where they were found: why it is no use, and a red bar that runs out when it is safe again.
   known(r, p, X, Y) {
     this.shown = null; if (p.hidden || p.duct || r.blows?.closing || p.pose === 'caught' || p.pose === 'stunned') return null; const v = r.last || {}, now = v.tick || 0, beside = (h) => { const c = cos(h.angle), s = sin(h.angle), a = h.x - p.x, b = h.y - p.y; return hypot(max(0, abs(a * c + b * s) - h.w / 2), max(0, abs(b * c - a * s) - h.h / 2)) < 30; }, h = (v.hides || []).find((q) => q.blown > now && beside(q)); if (!h) return null;

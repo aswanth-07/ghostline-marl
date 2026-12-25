@@ -13,7 +13,7 @@ export const MOOD_GROUPS = Object.freeze(['calm', 'suspicious', 'hunting', 'out'
 const MOOD_OF = { calm: 0, tired: 0, curious: 1, wary: 1, scared: 1, alarmed: 2, hunting: 2 };
 // What the interact button would do now, as the game's own prompt shows it.
 export const PROMPTS = Object.freeze(['take', 'vault', 'hide', 'leave hiding', 'door', 'pick lock', 'switch', 'console', 'vent', 'takedown', 'body', 'pocket']);
-const PROMPT_OF = { key: 0, loot: 0, vault: 1, hide: 2, unhide: 3, door: 4, pick: 5, switch: 6, console: 7, vent: 8, takedown: 9, drag: 10, drop: 10, stash: 10, chute: 10, seat: 10 };
+const PROMPT_OF = { key: 0, loot: 0, vault: 1, hide: 2, unhide: 3, door: 4, pick: 5, switch: 6, console: 7, vent: 8, takedown: 9, drag: 10, drop: 10, stash: 10, chute: 10, seat: 10, arm: 11 };
 export const ACCESS = Object.freeze(['public', 'staff', 'secure']);
 export const PLAYER = -1; // the runner's id on events
 
@@ -104,6 +104,9 @@ export const weaponOf = (sim) => (sim.player.weapon && sim.player.ammo > 0 ? WEA
 export const blowsLeft = (sim) => (sim.player.weapon ? sim.player.ammo : 0);
 export const striking = (sim) => { const p = sim.player; return p.blow ? Math.min(1, p.blowT / ARMS[p.blow].n) : 0; }; // how far my own blow is, 0 when the hands are free
 export const canHit = (sim) => canStrike(sim.player);
+export const canSlam = (sim) => canStrike(sim.player) && sim.hides.some((h) => h.blown <= sim.tick && h.actor < 0 && (h.sx - sim.player.x) ** 2 + (h.sy - sim.player.y) ** 2 < 1296); // a locker at arm's length: the same button bangs it shut
+// Somebody has the handle of the locker the runner is in, and it has not given yet: pushing now only makes them brace.
+export const heldIn = (sim) => sim.player.hide >= 0 && sim.player.grabBy >= 0 && !(sim.player.burst > 0);
 export const hitReach = (sim) => (weaponOf(sim) === 1 ? ARMS.stun.reach : 110); // further off than this nobody comes into it
 export const mired = (sim) => 1 - sim.player.mire;
 export const offBalance = (sim, a) => a.open > sim.tick;

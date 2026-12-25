@@ -3,7 +3,7 @@
 import { clampDifficulty } from '../contract.js';
 import { Agent, AGENTS, Team, mind } from './agent.js';
 import { snapDifficulty, suggest } from './dial.js';
-import { Coach, News, corner, drawHud, drawTouch } from './hud.js';
+import { News, corner, drawHud, drawTouch } from './hud.js';
 import { Threat } from './threat.js';
 import { Input } from './input.js';
 import { makeAudio, makeRenderer, nextSeed, readHud } from './parts.js';
@@ -11,7 +11,7 @@ import { Run } from './run.js';
 import { SCREENS, mapScreen } from './screens.js';
 import { missionCode, missionLink, missionQuery, readMission } from './share.js';
 import { Store } from './store.js';
-import { INK, NAMES, Ui, uiScale } from './ui.js';
+import { INK, NAMES, Ui, sentence, sentenceWidth, uiScale } from './ui.js';
 
 const SPEEDS = [1, 2, 4];
 const STILL = { parry: [0.07, 0.26, 24], floor: [0.06, 0.12, 24], block: [0.04, 0, 12], thump: [0.03, 0, 0], zap: [0.03, 0, 30], trip: [0, 0.14, 0] }; // a beat of stillness, then of slowness, and a buzz
@@ -23,7 +23,7 @@ export class App {
   constructor({ store = new Store(), host = {}, seed, renderer = makeRenderer(), audio = makeAudio() } = {}) {
     this.host = { copy: nothing, link: () => 'https://ghostline.example/', setUrl: nothing, buzz: nothing, ...host };
     this.store = store; this.ui = new Ui(); this.input = new Input(); this.renderer = renderer; this.audio = audio;
-    this.news = new News(); this.threat = new Threat(); this.coach = new Coach(store);
+    this.news = new News(); this.threat = new Threat(); this.coach = null;
     seed ??= nextSeed(store.get('recent')); this.mission = { seed, difficulty: snapDifficulty(store.get('difficulty')) };
     this.screen = 'title'; this.screenT = 0; this.under = []; this.run = null; this.attract = null; this.stale = 0; this.veil = 1; this.veilTo = 0;
     this.typed = ''; this.typedBad = false; this.copied = 0; this.speed = 1; this.sight = false; this.agentId = AGENTS[0].id; this.me = this.guards = this.learned = false; this.tool = 0; this.map = false; this.mapT = 0;
@@ -62,7 +62,7 @@ export class App {
   same() { const l = this.level, m = this.mission; return l && l.seed === m.seed && l.difficulty === m.difficulty ? l : null; }
   start(watch = false) {
     this.run = new Run(this.mission, { level: this.same(), driver: watch ? this.makeAgent() : null, team: this.learned ? new Team() : null });
-    this.attract = null; this.under.length = 0; this.go('play'); this.news.clear(); this.threat.clear(); this.coach.reset(); this.speed = 1; this.sight = false; this.follow = -1; this.tool = 0; this.map = false; this.ending = 0; this.result = null; this.hurt = 0; this.stop = this.slow = 0; this.goalKey = ''; this.goalT = 9; this.wasWatching = watch;
+    this.attract = null; this.under.length = 0; this.go('play'); this.news.clear(); this.threat.clear(); this.coach?.reset(); this.speed = 1; this.sight = false; this.follow = -1; this.tool = 0; this.map = false; this.ending = 0; this.result = null; this.hurt = 0; this.stop = this.slow = 0; this.goalKey = ''; this.goalT = 9; this.wasWatching = watch;
     this.veil = 0; this.show(this.run); this.met();
     this.audio.start(this.run.level); this.host.setUrl(missionQuery(this.mission, watch && this.agentId, this.learned));
   }
@@ -153,7 +153,7 @@ export class App {
   commands() {
     for (const c of this.input.takeCommands()) {
       if (c === 'pause') this.pause(); else if (c === 'restart') { this.start(this.watching); return; }
-      else if (c === 'map') { this.map = !this.map; this.mapT = 0; this.coach.c.mapped = true; }
+      else if (c === 'map') { this.map = !this.map; this.mapT = 0; if (this.coach) this.coach.c.mapped = true; }
       else if (c === 'nextTool') this.nextTool(1); else if (c.startsWith('slot')) { const i = Number(c.slice(4)) - 1; if (i < this.hud.tools.length) this.tool = i; }
     }
   }
@@ -186,7 +186,7 @@ export class App {
     const alpha = run.loop.advance(dt, () => { this.react(run.tick(run.driver ? null : this.input.sample({ ...input, aim: this.aim() }))); return !(run.over || this.stop > 0); }, run.driver ? this.speed : 1);
     run.shown = run.view.at(run.over ? 1 : alpha);
     if (run.over) { this.host.buzz(120); this.map = false; }
-    if (!run.driver) { this.coach.update(dt, run, this.hud, run.last); run.guide?.update(dt); }
+    if (!run.driver) { const { Coach } = mind() || {}; if (!this.coach && Coach) this.coach = new Coach(this.store); this.coach?.update(dt, run, this.hud, run.last); run.guide?.update(dt); }
     return dt * (run.driver ? this.speed : 1);
   }
   // The title: an agent quietly working the building the slider describes.
@@ -218,12 +218,12 @@ export class App {
     ui.begin(ctx, W, H, scale);
     if (!up && !onTitle) this.loading(ui, run.level);
     else if (this.playing) {
-      const h = (this.hud = readHud(run.sim)), o = { tool: this.tool, goalT: this.goalT, hurt: this.hurt, zapped: this.zapped, coaching: Boolean(this.coach.now), watch: this.watching, px: 1 / scale, next: to };
+      const h = (this.hud = readHud(run.sim)), o = { tool: this.tool, goalT: this.goalT, hurt: this.hurt, zapped: this.zapped, coaching: Boolean(this.coach?.now), watch: this.watching, px: 1 / scale, next: to };
       this.news.update(dt);
       if (!this.ending) {
         const base = ui.h; if (this.watching) ui.h -= 25; drawHud(ui, h, o); ui.h = base;
         if (ui.device === 'touch' && !this.watching) drawTouch(ui, h, o, this.input); else if (ui.device === 'touch') corner(ui);
-        this.threat.draw(ui, run.shown, place); this.news.draw(ui, ui.tall ? 62 : 8, o.goalEnd); if (!this.watching && !h.tip && !(this.threat.t < 0.9)) this.coach.draw(ui, ui.h - (ui.device !== 'touch' ? 58 : ui.tall ? 160 : 30));
+        this.threat.draw(ui, run.shown, place); this.news.draw(ui, ui.tall ? 62 : 8, o.goalEnd); if (!this.watching && !h.tip && !(this.threat.t < 0.9)) this.coach?.draw(ui, ui.h - (ui.device !== 'touch' ? 58 : ui.tall ? 160 : 30), { INK, sentence, sentenceWidth });
         if (this.map) mapScreen(ui, this); if (this.watching) mind()?.watching(ui, this, place);
       } else { const k = Math.min(1, this.ending * 4); ui.rect(0, 0, ui.w, 18 * k, INK.night); ui.rect(0, ui.h - 18 * k, ui.w, 18 * k, INK.night); }
     } else {

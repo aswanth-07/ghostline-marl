@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Coach } from '../src/heist/shell/hud.js';
+import { Coach } from '../src/heist/shell/coach.js';
 import { memory, stubContext } from './heist-stub.js';
 import '../src/heist/shell/mind.js'; // both here at once, where the page fetches them
 import '../src/heist/shell/brain.js';

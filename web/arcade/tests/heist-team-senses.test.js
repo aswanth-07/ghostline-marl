@@ -10,6 +10,7 @@ import { generateLevel } from '../src/heist/level/index.js';
 import { Geometry } from '../src/heist/rl/geom.js';
 import { HeistEnv, LevelBank } from '../src/heist/rl/env.js';
 import { HANDS, MASK_SIZE, mayPress } from '../src/heist/rl/team/hands.js';
+import { canSlam } from '../src/heist/rl/adapter.js';
 import { MOVES, OBS_SIZE } from '../src/heist/rl/observe.js';
 import { runner } from '../src/heist/rl/team/players.js';
 import { SENSES, SENSE_SIZE, Senses, senseSlot } from '../src/heist/rl/team/sense.js';
@@ -131,13 +132,13 @@ test('every goal is in clear sight from where it can be used, and the number of 
   assert.ok(checked > 120, `${checked}`); assert.ok(MASK_SIZE > 0);
 });
 
-test('the new buttons do what they say: a blow is on offer only with a guard in reach, smoke and glue only while there are some', () => {
+test('the new buttons do what they say: a blow is on offer only with a guard or a locker in reach, smoke and glue only while there are some', () => {
   let blows = 0, clouds = 0, puddles = 0, felled = 0; const R = rng(41), mask = new Uint8Array(MASK_SIZE), at = MASK_SIZE - HANDS.length;
   for (const seed of [730001, 730002, 730003, 730004, 730005, 730006]) {
     const g = night(4, seed, 'skilled'), { env, eyes, old } = g, { sim } = env, play = runner('skilled', env, seed, old); sim.player.tools.smoke = sim.player.tools.glue = 2;
     for (let t = 0; t < 1500 && !env.done; t++) {
       env.observe(old); let [move, pace, act] = play(); mayPress(env, eyes, mask, 0); const { strikes } = sim.stats, near = [...eyes.seen.values()].some((m) => Math.hypot(m.x - sim.player.x, m.y - sim.player.y) < 270 && m.m !== 3);
-      const can = HANDS.map((_, i) => mask[at + i]); assert.ok(!can[5] || sim.player.tools.smoke > 0); assert.ok(!can[6] || sim.player.tools.glue > 0); if (can[7]) assert.ok(near, 'a blow at nobody'); let pick = -1;
+      const can = HANDS.map((_, i) => mask[at + i]); assert.ok(!can[5] || sim.player.tools.smoke > 0); assert.ok(!can[6] || sim.player.tools.glue > 0); if (can[7]) assert.ok(near || canSlam(sim), 'a blow at nobody, and no locker to slam'); let pick = -1;
       if (can[7]) pick = 7; else if (near && R() < 0.03) pick = can[5] ? 5 : can[6] ? 6 : -1; if (pick >= 0) { act = pick; pace = 0; } const { smoke, glue } = sim.player.tools;
       env.decide(move, pace, act); while (!env.tick()); env.settle(); eyes.look();
       if (pick === 7) blows += sim.stats.strikes - strikes; if (pick === 5 && sim.player.tools.smoke < smoke) clouds++; if (pick === 6 && sim.player.tools.glue < glue) puddles++;

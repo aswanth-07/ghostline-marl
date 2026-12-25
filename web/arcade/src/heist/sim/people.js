@@ -29,8 +29,8 @@ export function addPerson(sim, kind, x, y, facing) {
     shock: 0, nerve: 0.25 + 0.75 * r(), curious: 0.2 + 0.8 * r(), careful: Math.min(1, T.diligence * (0.7 + 0.6 * r())), social: 0.2 + 0.8 * r(), smoker: r() < 0.3, tired: T.tired * (0.5 + 1 * r()), nerves: 0,
     beat: [], home: -1, friend: -1, spot: -1, act: null, legs: 0, chatAfter: Math.round(900 * r()), habit: {}, odd: 0, wise: 0, dueX: x, dueY: y, outAt: 0, sought: false, seek: -1, seat: false, tidy: false, fell: false, hitX: x, hitY: y,
     // what they think they know about you
-    fx: 0, fy: 0, fvx: 0, fvy: 0, ft: -99999, sure: 0, fkind: null, seenT: -99999, hideId: -1, pull: 0,
-    stamina: T.stamina, puffed: 0, armed: kind === 'drone' || (kind === 'sentry' || kind === 'captain' ? r() < 0.3 + 0.16 * T.d : kind === 'guard' && r() < T.armed), form: 'swing', blow: { kind: 'swing', left: 0, total: 0, reach: 0, half: 0, facing: 0 }, attack: '', attackIn: 0, attackFor: 0, attackReach: 0, attackArc: 0, again: false, coolAt: 0, slipped: false, shotAt: 0, callAt: 0, heard: 0, places: [], at: 0, with: -1, script: null, line: 0, lead: false, ref: -1, role: null,
+    fx: 0, fy: 0, fvx: 0, fvy: 0, ft: -99999, sure: 0, fkind: null, seenT: -99999, hideId: -1, hunch: -1, said: 0, pull: 0,
+    stamina: T.stamina, puffed: 0, armed: kind === 'drone' || (kind === 'sentry' || kind === 'captain' ? r() < 0.3 + 0.16 * T.d : kind === 'guard' && r() < T.armed), form: 'swing', blow: { kind: 'swing', left: 0, total: 0, reach: 0, half: 0, facing: 0 }, attack: '', attackIn: 0, attackFor: 0, attackReach: 0, attackArc: 0, again: false, coolAt: 0, slipped: false, shotAt: 0, callAt: 0, heard: -999, places: [], at: 0, with: -1, script: null, line: 0, lead: false, ref: -1, role: null,
     gx: x, gy: y, gf: 0, at0: 0, turn: -1, side: 0, scan: 0, lostAt: 0, sure2: 0, wait: 0, told: 0, news: null, wasAct: null, stint: 0, minder: -1, away: false, quietly: false, helped: false, dodged: false,
     // what is in their pocket, and when they will miss it
     pocket: SECURITY[kind] ? RADIO[kind] && kind !== 'drone' ? 'radio' : null : r() < 0.6 ? 'ringer' : 'coin', mute: false, missAt: 0, robX: 0, robY: 0,
