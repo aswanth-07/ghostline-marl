@@ -116,7 +116,7 @@ class Config:
     keep_old: int = 10
     save_minutes: float = 10.0
     # what is nice to watch, small beside winning (which is worth 2)
-    style_runner: dict[str, float] = field(default_factory=lambda: {"newly seen": 0.5, "keys taken": 0.2, "vault opened": 0.2, "idle": -0.002, "in hiding": -0.0005, "blows slipped": 0.02, "staff hurt": -0.05, "made out": -0.03, "watched": -0.0003})  # nothing for a fight won or a tool used: those have to pay by getting away
+    style_runner: dict[str, float] = field(default_factory=lambda: {"newly seen": 0.5, "keys taken": 0.2, "vault opened": 0.2, "idle": -0.002, "in hiding": -0.0005, "blows slipped": 0.02, "staff hurt": -0.05, "made out": -0.03, "watched": -0.0003, "tools used": -0.01})  # nothing for a fight won or a tool used: those have to pay by getting away, and a tool costs a little, so that it is kept for when it helps
     style_guards: dict[str, float] = field(default_factory=lambda: {"guards standing": -0.0004, "guards camping": -0.0008, "both sides": 0.002, "in a chase": 0.0002})
     style_look: float = 0.99
 
