@@ -11,7 +11,7 @@ const { floor, hypot, max, min, round } = Math;
 // ----------------------------------------------------------- who plays tonight
 const RUNNERS = [
   ['me', 'You', 'You play it yourself. The marks on the floor are for you alone.'],
-  ['scout', 'Scout', 'Finds its own way. Nobody tells it where anything is: it has to look, and remember.', 'It gets away most often at 1 and 2.'],
+  ['scout', 'Scout', 'Finds its own way. Nobody tells it where anything is: it has to look, and remember.', 'It gets away most nights at 1 and 2, half at 3.'],
   ['trained', 'Prodigy', 'Learned by playing millions of moves. It never throws, fights or takes a weapon. It is told which way the goals are.'],
   ['skilled', 'Expert', 'Written by hand. Reads the room, hides, and saves its breath for the blow.'],
   ['careful', 'Careful', 'Written by hand. Waits, sneaks and steps around people.'],
@@ -19,7 +19,7 @@ const RUNNERS = [
 ];
 const GUARDS = [
   ['usual', 'The usual', 'They live their night by rules written by hand.'],
-  ['learned', 'Learning', 'Each decides alone, by what it saw and heard. No record kept.', 'They block more than they chase.'],
+  ['learned', 'Learning', 'Each decides alone, by what it saw and heard. No record kept.', 'They block more than they chase. Best from 3 up.'],
 ];
 const LEARNING = 'Still learning. ';
 
