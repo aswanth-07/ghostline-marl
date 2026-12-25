@@ -16,6 +16,7 @@ from ghostline.heist.team.guards import DOING, FREE, Guards, Lesson, Minds
 from ghostline.heist.team.crew import Crew
 from ghostline.heist.team.nets import Adam, Judge, Math
 from ghostline.heist.team.nights import Nights, Plan
+from ghostline.heist.team.recall import Stretch
 from ghostline.heist.team.trainer import CASTS, WORTH, Config, Trainer, grown, run
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="Node plays the game")
@@ -249,7 +250,22 @@ def test_a_night_is_the_same_whoever_steps_beside_it():
 
 
 def _config(path, pick, **more):
-    return Config(out=str(path), pick=pick, envs=4, workers=2, horizon=64, warm=1, turn=2, keep_every=2, decisions=10**9, batch=64, batch_runner=3, passes=1, fresh=0.5, replay=500, outside=0.5, fast=False, try_roll=0.5, quiet=0.2, **more)
+    plain = dict(envs=4, workers=2, horizon=64, warm=1, turn=2, keep_every=2, decisions=10**9, batch=64, batch_runner=3, passes=1, fresh=0.5, replay=500, outside=0.5, fast=False, try_roll=0.5, quiet=0.2)
+    return Config(out=str(path), pick=pick, **plain | more)
+
+
+def _starters(path):
+    """A runner to begin from, and guards from before there was a memory."""
+
+    from ghostline.heist.team.trainer import Table
+
+    table = Table(1, 1, math=M)
+    try:
+        table.nets.write("runner", path / "runner.npz", table.nets.fresh("runner", seed=5).get())
+        table.nets.write("guards", path / "guards.npz", table.nets.fresh("guards", seed=6).get()[: Guards.OLD])
+    finally:
+        table.close()
+    return {"runner_from": str(path / "runner.npz"), "guards_from": str(path / "guards.npz")}
 
 
 def _saved(path):
@@ -262,9 +278,10 @@ def _saved(path):
 def test_a_stopped_run_goes_on_as_if_it_had_not(tmp_path, pick, ranks):
     """Weights, dice, nights in progress and what the runner remembers of them."""
 
-    run(_config(tmp_path / "a", pick, ranks=ranks), updates=4)
-    run(_config(tmp_path / "b", pick, ranks=ranks), updates=2)
-    run(_config(tmp_path / "b", pick, ranks=ranks), resume=True, updates=2)
+    more = {"ranks": ranks, **(_starters(tmp_path) if pick == "both" else {})}
+    run(_config(tmp_path / "a", pick, **more), updates=4)
+    run(_config(tmp_path / "b", pick, **more), updates=2)
+    run(_config(tmp_path / "b", pick, **more), resume=True, updates=2)
     whole, parts = _saved(tmp_path / "a"), _saved(tmp_path / "b")
     assert whole.keys() == parts.keys() and any("old:" in key for key in whole)
     for key, value in whole.items():
@@ -272,6 +289,50 @@ def test_a_stopped_run_goes_on_as_if_it_had_not(tmp_path, pick, ranks):
     assert (tmp_path / "a" / "nights.jsonl").read_text() == (tmp_path / "b" / "nights.jsonl").read_text()
     strip = lambda name: [{k: v for k, v in json.loads(line).items() if k not in ("minutes", "play", "learn")} for line in (tmp_path / name / "progress.jsonl").read_text().splitlines()]  # noqa: E731
     assert strip("a") == strip("b")
+
+
+@needs_node
+def test_what_is_kept_of_the_guards_holds_their_memory(tmp_path):
+    """Also when they began from a file without one: the average, the file for the game and the earlier selves they meet."""
+
+    config = _config(tmp_path / "a", "both", ranks=1, **_starters(tmp_path))
+    run(config, updates=4)
+    saved, tell = _saved(tmp_path / "a"), Guards.OLD + 4
+    with np.load(tmp_path / "a" / "guards.npz") as data:
+        assert len(data.files) - 1 == len([k for k in saved if k.startswith("seat/guards/live/")]) > Guards.OLD
+        assert np.abs(data[f"w{tell}"]).max() > 0 and np.array_equal(data[f"w{tell}"], saved[f"mean/guards/{tell}"])
+    assert np.abs(saved[f"seat/guards/old:4/{tell}"]).max() > 0 and not saved[f"seat/guards/start/{tell}"].any()
+    # a run that was saved with the short average takes the rest from the guards of now
+    np.savez(tmp_path / "a" / "state.npz", **{k: v for k, v in saved.items() if not (k.startswith("mean/guards/") and int(k.rsplit("/", 1)[1]) >= Guards.OLD)})
+    trainer = Trainer(config, resume=True)
+    try:
+        assert all(np.array_equal(a, b) for a, b in zip(trainer.mean["guards"][Guards.OLD :], trainer.live["guards"].get()[Guards.OLD :], strict=True))
+    finally:
+        trainer.table.close()
+
+
+@needs_node
+def test_the_pull_towards_the_start_is_nothing_at_the_start(tmp_path):
+    """The runner of the start follows the same nights with a train of thought of its own; before any lesson it is the same one."""
+
+    trainer = Trainer(_config(tmp_path / "a", "both", ranks=1, warm=1, quiet=0.0, outside=0.0, **_starters(tmp_path)))
+    try:
+        for k in range(3):
+            rolls = trainer.play()
+            stretch, pads = Stretch.join([r.stretch for r in rolls]), torch.from_numpy(np.concatenate([r.pads for r in rolls], 1)).transpose(0, 1)
+            learns, lp = np.concatenate([r.learns for r in rolls], 1).T, np.concatenate([r.lp for r in rolls], 1).swapaxes(0, 1)
+            home = trainer._home(rolls, stretch, pads.long()).numpy()
+            off = np.abs(np.exp(home) - np.exp(lp))[learns].max()
+            assert off < 1e-3 if k < 2 else off > 1e-3
+            trainer.update += 1
+            if k == 1:  # the live one changes, the one of the start does not
+                with torch.no_grad():
+                    trainer.live["runner"].params[-1].add_(0.5)
+                    for w in trainer.live["runner"].params:
+                        w.mul_(1.1)
+                trainer._tidy()
+    finally:
+        trainer.table.close()
 
 
 @needs_node

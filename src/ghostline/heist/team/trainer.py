@@ -76,8 +76,8 @@ class Config:
     fresh: float = 0.3
     turn: int = 25  # updates before the sides swap, with pick = turns
     # learning
-    lr_runner: float = 2.5e-4
-    lr_guards: float = 1e-3
+    lr_runner: float = 1.5e-4
+    lr_guards: float = 5e-4
     lr_judge: float = 5e-4
     lr_end: float = 0.3  # share of the learning rate left at the end
     passes: int = 3
@@ -91,16 +91,20 @@ class Config:
     clip: float = 0.2
     last_pull: float = 0.1
     anchor: float = 0.05  # how hard the guards are pulled towards where the run began, fading as 1 / n^0.3
+    anchor_runner: float = 0.03  # the same for the runner
     recite: float = 0.1  # the runner's exercise: say where the things it has seen are
     guess: float = 0.1  # the guards' exercise: say where the runner is by now
-    variety_runner: float = 0.005
-    variety_guards: float = 0.01
+    # A bonus for keeping the odds open. It is counted in spreads of the gain (about 0.13, winning being worth 2) and paid at
+    # every decision, of which a heist has a thousand: 0.005 for the runner paid as much for one nat more of chance as a
+    # third more getaways, and the runner took it. What keeps the odds from closing is the pull towards the start.
+    variety_runner: float = 0.0003
+    variety_guards: float = 0.001
     try_roll: float = 0.0  # in training only: how often the learning runner is made to roll in the last moment before a blow lands, fading to none by halfway
     show_roll: float = 1.0  # how strongly it learns to press what its hand was led to there, whatever came of it, fading alongside
     look_runner: float = 0.97  # credit fades with this per tenth of a second
     look_guards: float = 0.99
     look_judge: float = 0.985
-    average: float = 0.98  # what is kept and scored is a running average with this memory per update
+    average: float = 0.99  # what is kept and scored is a running average with this memory per update
     warm: int = 8  # updates in which only the judge learns
     keep_every: int = 40  # updates between two old selves
     keep_old: int = 10
@@ -419,7 +423,8 @@ class Trainer:
             weights = self.nets.read(side, base[side]) if base[side] else self.nets.fresh(side, seed=c.seed * 10 + i).get()
             self.live[side] = self.nets.seat(side, "live", weights)
             self.anchor[side] = self.nets.seat(side, "start", weights) if base[side] or side == "guards" else None
-            self.adam[side], self.mean[side] = Adam(self.live[side]), [w.copy() for w in weights]
+            self.adam[side], self.mean[side] = Adam(self.live[side]), self.live[side].get()  # not ``weights``: a file from before the guards' memory is shorter
+        self.home_moods = [torch.zeros(w.n, self.live["runner"].mood_size, device=self.nets.legs.device) for w in self.table.workers]  # what the runner of the start would have in mind, at the nights of now
         self.judge = Judge(self.math, self.schema["whole"] + len(CASTS), seed=c.seed * 10 + 5)
         if c.judge_from:
             weights, meta = read_weights(c.judge_from)
@@ -479,6 +484,8 @@ class Trainer:
         rolls = [Rollout(c.horizon, w) for w in table.workers]
         for i in range(len(rolls)):
             table.bench(i, "live").player.record(c.horizon)
+            if self.update <= c.warm:  # until the first lesson the runner is still the one of the start
+                self.home_moods[i] = table.bench(i, "live").player.seats.mood.clone()
         casts = [np.stack([self._cast(n) for n in seats]) for seats in table.playing]
         lead = c.try_roll * self._lesson()
         for t in range(c.horizon + 1):
@@ -657,6 +664,23 @@ class Trainer:
         away, mixed, clipped, guess = sums / max(1, count)
         return {"guards_away": away, "guards_variety": mixed, "guards_clipped": clipped, "guards_guess": guess, "guards_choices": int(free.sum()) * self.crew.size}
 
+    def _home(self, rolls: list[Rollout], stretch: Stretch, pads: torch.Tensor) -> torch.Tensor | None:
+        """The odds of the runner this run began from, at every moment of the stretch: with the same notebook, but a train of thought of its own."""
+
+        net = self.anchor["runner"]
+        if net is None or not self.c.anchor_runner:
+            return None
+        out, first = [], 0
+        with torch.no_grad():
+            for i, r in enumerate(rolls):
+                n = r.on.shape[1]
+                part = stretch.pick(torch.arange(first, first + n, device=pads.device))
+                part.mood = self.home_moods[i]
+                lp, self.home_moods[i] = net.along(part, pads[first : first + n])
+                out.append(lp)
+                first += n
+        return torch.cat(out)
+
     def _learn_runner(self, rolls: list[Rollout], gain: np.ndarray, lr: float) -> dict[str, float]:
         """Over whole stretches of a night, with the notebook the runner had at every moment."""
 
@@ -669,8 +693,9 @@ class Trainer:
         stretch = Stretch.join([r.stretch for r in rolls])
         seen, where = self.parts.recital(whole)
         share, index = whole[..., self.parts.share], pads + torch.tensor(net.cuts[:-1], device=dev)
+        home, pull = self._home(rolls, stretch, pads), c.anchor_runner / max(1, self.update - c.warm + 1) ** 0.3
         led, roll, show = cat("led").float(), self.table.schema["actions"][0] + ROLL, c.show_roll * self._lesson()
-        sums, count = np.zeros(4), 0
+        sums, count = np.zeros(5), 0
         for _ in range(c.passes):
             for rows in self._batches(self.rng.permutation(len(pads)), c.batch_runner):
                 pick = torch.from_numpy(rows).to(dev)
@@ -680,20 +705,21 @@ class Trainer:
                 ratio, g, p = torch.exp(now - then), gain[pick], lp.exp()
                 push = -(torch.minimum(g * ratio, g * ratio.clamp(1 - c.clip, 1 + c.clip)) * on).sum()
                 away = ((p * (lp - old).clamp(-30, 30)).sum(-1) * on).sum()
+                far = ((p * (lp - home[pick]).clamp(-30, 30)).sum(-1) * on).sum() if home is not None else away * 0
                 mixed = -((p * lp.clamp(min=-30)).sum(-1) * on).sum()
                 said, ok = net.recite(z), seen[pick] * on[..., None]
                 recite = (F.binary_cross_entropy_with_logits(said[..., :3], seen[pick].float(), reduction="none").mean(-1) * on).sum() + (F.smooth_l1_loss(said[..., 3:9].unflatten(-1, (3, 2)), where[pick], beta=0.2, reduction="none").sum(-1) * ok).sum() / 3 + ((said[..., 9] - share[pick]) ** 2 * on).sum()
                 net.zero_grad()
                 shown = -(lp[..., roll] * led[pick]).sum()
-                (push + c.last_pull * away - c.variety_runner * mixed + c.recite * recite + show * shown).backward()
+                (push + c.last_pull * away + pull * far - c.variety_runner * mixed + c.recite * recite + show * shown).backward()
                 clipped = (((ratio - 1).abs() > c.clip) * on).sum()
-                grads, s = self._together([w.grad if w.grad is not None else torch.zeros_like(w) for w in net.params], torch.stack((away, mixed, clipped, recite)).detach().cpu().double().numpy(), float(on.sum()))
+                grads, s = self._together([w.grad if w.grad is not None else torch.zeros_like(w) for w in net.params], torch.stack((away, mixed, clipped, recite, far)).detach().cpu().double().numpy(), float(on.sum()))
                 with torch.no_grad():
                     self.adam["runner"].step(grads, lr)
                 sums += s
                 count += 1
-        away, mixed, clipped, recite = sums / max(1, count)
-        return {"runner_away": away, "runner_variety": mixed, "runner_clipped": clipped, "runner_recite": recite, "runner_choices": int(mine.sum()) * self.crew.size}
+        away, mixed, clipped, recite, far = sums / max(1, count)
+        return {"runner_away": away, "runner_far": far, "runner_variety": mixed, "runner_clipped": clipped, "runner_recite": recite, "runner_choices": int(mine.sum()) * self.crew.size}
 
     def learn(self, rolls: list[Rollout]) -> dict[str, float]:
         c = self.c
@@ -714,7 +740,7 @@ class Trainer:
                 first += r.on.shape[1]
             log |= self._learn_guards(Lesson(asks, self.nets.legs.device), c.lr_guards * fade)
         for side in sides:
-            for mean, now in zip(self.mean[side], self.live[side].get()):
+            for mean, now in zip(self.mean[side], self.live[side].get(), strict=True):
                 mean += (1 - c.average) * (now - mean)
         if (self.update + 1) % c.keep_every == 0:
             draw = np.random.default_rng((c.seed, 77, self.update))  # the same draw in every process
@@ -798,7 +824,7 @@ class Trainer:
             with part(key).open("wb") as file:
                 np.savez(file, **{f"{name}/{i}": v for name, values in groups.items() for i, v in enumerate(values)})
 
-        own = {"memory": self.memory.get()} | {f"minds/{i}": minds.keep() for i, minds in enumerate(self.table.minds)}
+        own = {"memory": self.memory.get(), "home": [h.cpu().numpy() for h in self.home_moods]} | {f"minds/{i}": minds.keep() for i, minds in enumerate(self.table.minds)}
         benches: list[dict[str, Any]] = []
         for i, seats in enumerate(self.table.benches):
             benches.append({})
@@ -846,11 +872,14 @@ class Trainer:
                 else:
                     self.nets.seat(side, who, values)
         for side in WORTH:
-            self.mean[side] = [v.copy() for v in get[f"mean/{side}"]]
+            kept, now = [v.copy() for v in get[f"mean/{side}"]], self.live[side].get()
+            self.mean[side] = kept + now[len(kept) :]  # runs from before Dec 25 kept no average of the guards' memory
             self.adam[side].set(get[f"adam/{side}"])
         self.judge.set(get["judge"])
         self.judge_adam.set(get["adam/judge"])
         self.memory.set(own["memory"])
+        if "home" in own:
+            self.home_moods = [torch.from_numpy(h).to(x.device) for h, x in zip(own["home"], self.home_moods, strict=True)]
         self.update, self.played, self.seconds = state["update"], state["played"], state["seconds"]
         for k, v in state["scores"].items():
             self.scores[k].last.extend(v)

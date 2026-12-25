@@ -235,9 +235,18 @@ class Runner(nn.Module):
     def stretch(self, s: "Stretch", pads: Tensor) -> tuple[Tensor, Tensor]:
         """Log-probabilities of every button at every moment of a stretch, and what was thought on the way."""
 
+        return self._along(s, pads)[0]
+
+    def along(self, s: "Stretch", pads: Tensor) -> tuple[Tensor, Tensor]:
+        """The log-probabilities, and the mood at the end of the stretch, for whoever goes on from there."""
+
+        (lp, _), h = self._along(s, pads)
+        return lp, h[:, -1].clone()
+
+    def _along(self, s: "Stretch", pads: Tensor) -> tuple[tuple[Tensor, Tensor], Tensor]:
         x = self.look(s.obs)
         h = self.moods(torch.cat((x, s.before), -1), s.mood, s.fresh)
-        return (self.fast_ponder or self.ponder)(x, h, s.obs, s.before, s.can, pads, s.at, s.clock, s.page_raw.to(x.dtype), s.page_at, s.page_time, s.page_visits, s.page_from, s.page_to)
+        return (self.fast_ponder or self.ponder)(x, h, s.obs, s.before, s.can, pads, s.at, s.clock, s.page_raw.to(x.dtype), s.page_at, s.page_time, s.page_visits, s.page_from, s.page_to), h
 
     def ponder(self, x: Tensor, h: Tensor, obs: Tensor, before: Tensor, can: Tensor, pads: Tensor, at: Tensor, clock: Tensor, raw: Tensor, page_at: Tensor, page_time: Tensor, visits: Tensor, begin: Tensor, end: Tensor) -> tuple[Tensor, Tensor]:
         away = page_at[:, None] - at[:, :, None]

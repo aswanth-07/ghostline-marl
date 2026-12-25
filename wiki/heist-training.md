@@ -263,6 +263,36 @@ ones 75.6%, which is no proven difference either: 800,000 moves are too few for 
 rolls through more blows, 0.22 a minute against 0.14, but is also hit a little more, 1.36 times against 1.27. A move costs about a third more time to learn from, because
 the guards' nights are now gone over whole.
 
+## The first try at the long run, and why it was stopped
+
+Early on 25 December. The run is scored as it goes, and at 3.3 million moves the runner had become **worse**. On the same 240 nights at settings 1 to 3,
+got away / caught / out of time:
+
+| Runner | against the script | against the guards of the start |
+|---|---|---|
+| of the start | 31 / 66 / 3 | 25 / 74 / 1 |
+| after 3.3 million moves | 20 / 79 / 0 | 17 / 83 / 0 |
+
+What was looked at:
+
+- **The judge is fine.** Over 791 whole new nights its chances come true: where it said 2, 25, 45, 75 and 98 in 100, the runner got away in 7,
+  25, 42, 70 and 95.
+- **The bonus for open odds was far too big.** It is counted in spreads of a move's worth (0.13, when a whole night is worth 2) and paid at each of
+  about a thousand moves. At 0.005 one nat more of chance paid as much as a third more getaways. The runner's odds opened from 0.7 to 1.6 nats, it
+  rolled three times as often for nothing, and was hit more. Without its roll the same weights get away on 27 nights of 100, with their odds
+  sharpened on 25; the runner of the start, sharpened, on 35.
+- **Nothing held the runner to what it could already do.** The guards are pulled gently towards where the run began. The runner was not, so the
+  noise of learning wore down a skill that takes hundreds of right moves in a row.
+
+What changed: the bonus is now 0.0003 for the runner and 0.001 for the guards. The runner is held to the runner of the start as the guards are to
+theirs, by a pull that fades (`anchor_runner`); that runner follows the same nights with a train of thought of its own. Steps are smaller, 1.5e-4 and
+5e-4, and the average that is kept is longer. The pull towards a trained start instead of a bonus for open odds is what
+[Video PreTraining](https://arxiv.org/abs/2206.11795) found it needed for the same reason: very long nights and rare rewards.
+
+A second fault was found at the same time: the guards' running average was started from a file without a memory, so `guards.npz` and the earlier guards the
+runner met had none. The guards who were learning always had theirs, and the comparison above was scored with them, so it stands. The average holds the
+memory now, and a test checks the file and the earlier selves. The run started over from the same weights as before.
+
 ## Run it
 
 ```
