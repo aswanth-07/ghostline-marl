@@ -7,17 +7,19 @@ import { Exact } from '../../level/exact.js';
 import * as V from '../adapter.js';
 import { groupOf } from './know.js';
 import { floorOf } from './floor.js';
+import { USES, Uses } from './uses.js';
 import { sides } from './whole.js';
 
 const { hypot } = Exact;
-export const SIGNALS = Object.freeze(['hearts lost', 'in hiding', 'idle', 'blows slipped', 'walk covered', 'in a chase', 'both sides', 'guards standing', 'guards camping', 'in their sight', 'tools used', 'knock-outs', 'newly seen', 'keys taken', 'vault opened', 'guards floored', 'blows met', 'blows blocked', 'staff hurt']);
+export const SIGNALS = Object.freeze(['hearts lost', 'in hiding', 'idle', 'blows slipped', 'walk covered', 'in a chase', 'both sides', 'guards standing', 'guards camping', 'in their sight', 'tools used', 'knock-outs', 'newly seen', 'keys taken', 'vault opened', 'guards floored', 'blows met', 'blows blocked', 'staff hurt', 'made out', 'watched']);
 const S = SIGNALS.length;
-export const LIFE = Object.freeze(['hide', 'longest_hide', 'idle', 'longest_idle', 'chase', 'chases', 'longest_chase', 'broken_chases', 'both_sides', 'both_sides_moments', 'crowd', 'standing', 'camping', 'alarm', 'unseen', 'longest_unseen', 'rooms', 'swings', 'slips', 'close_calls', 'hits', 'dashes', 'tools', 'vents', 'takedowns', 'stillest', 'searched', 'searched_for_vault', 'walked', 'strikes', 'shots', 'floored', 'trips', 'met', 'blocked', 'staff_hurt']);
+export const LIFE = Object.freeze(['hide', 'longest_hide', 'idle', 'longest_idle', 'chase', 'chases', 'longest_chase', 'broken_chases', 'both_sides', 'both_sides_moments', 'crowd', 'standing', 'camping', 'alarm', 'unseen', 'longest_unseen', 'rooms', 'swings', 'slips', 'close_calls', 'hits', 'dashes', 'tools', 'vents', 'takedowns', 'stillest', 'searched', 'searched_for_vault', 'walked', 'strikes', 'shots', 'floored', 'trips', 'met', 'blocked', 'staff_hurt', ...USES]);
 
 export class Life {
+  constructor() { this.uses = new Uses(); }
   reset(env, looked = null) {
     this.env = env; this.looked = looked; this.keys = env.sim.goal.keys; this.prize = env.sim.goal.vault; const { sim } = env, p = sim.player; this.n = 0; this.dt = env.opt.ticks / 60; this.floor = floorOf(sim);
-    this.health = p.health; this.slips = this.tools = this.outs = this.felled = this.met = this.blocked = this.rude = 0; this.left = env.left; this.idle = this.hid = this.run = this.dark = 0; this.pinned = false; this.lull = 99; this.visited = new Set();
+    this.health = p.health; this.slips = this.tools = this.outs = this.felled = this.met = this.blocked = this.rude = 0; this.left = env.left; this.idle = this.hid = this.run = this.dark = 0; this.pinned = false; this.lull = 99; this.visited = new Set(); this.uses.reset(sim);
     this.t = Object.fromEntries(LIFE.map((k) => [k, 0])); return this;
   }
   // After every decision has played out; fills one row of signals.
@@ -43,10 +45,11 @@ export class Life {
     out[o + 10] = st.tools - this.tools; this.tools = st.tools; out[o + 11] = st.takedowns - this.outs; this.outs = st.takedowns;
     if (this.looked) out[o + 12] = this.looked.look(); const G = sim.goal; out[o + 13] = Math.max(0, G.keys - this.keys); this.keys = G.keys; out[o + 14] = G.vault && !this.prize ? 1 : 0; this.prize = G.vault;
     const felled = st.floored + st.trips; out[o + 15] = felled - this.felled; this.felled = felled; out[o + 16] = st.parries - this.met; this.met = st.parries; out[o + 17] = st.blocks - this.blocked; this.blocked = st.blocks; out[o + 18] = st.rude - this.rude; this.rude = st.rude;
+    out[o + 19] = this.uses.look(dt, chased); out[o + 20] = V.watched(sim) ? 1 : 0; // by anybody at all: guards, staff, cameras
   }
   summary() {
     const t = this.t, st = this.env.sim.stats; t.rooms = this.visited.size; t.swings = st.blows; t.slips = st.slips; t.close_calls = st.nearMisses; t.hits = st.hits; t.dashes = st.dashes; t.tools = st.tools; t.vents = st.vents; t.takedowns = st.takedowns; t.stillest = Math.max(t.longest_hide, t.longest_idle); t.walked = this.env.stats.dist;
-    t.strikes = st.strikes; t.shots = st.shots; t.floored = st.floored; t.trips = st.trips; t.met = st.parries; t.blocked = st.blocks; t.staff_hurt = st.rude;
+    t.strikes = st.strikes; t.shots = st.shots; t.floored = st.floored; t.trips = st.trips; t.met = st.parries; t.blocked = st.blocks; t.staff_hurt = st.rude; this.uses.into(t);
     if (this.looked) { t.searched = this.looked.share; const v = Object.entries(this.looked.firsts).find(([id]) => id >= 100 && id < 200); t.searched_for_vault = v ? v[1].share : 1; }
     return Object.fromEntries(LIFE.map((k) => [k, Math.round(t[k] * 100) / 100]));
   }

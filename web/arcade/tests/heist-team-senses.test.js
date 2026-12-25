@@ -13,6 +13,7 @@ import { HANDS, MASK_SIZE, mayPress } from '../src/heist/rl/team/hands.js';
 import { MOVES, OBS_SIZE } from '../src/heist/rl/observe.js';
 import { TeamBatch } from '../src/heist/rl/team/batch.js';
 import { fighter } from '../src/heist/rl/team/fighter.js';
+import { SIGNALS } from '../src/heist/rl/team/life.js';
 import { runner } from '../src/heist/rl/team/players.js';
 import { SENSES, SENSE_SIZE, Senses, senseSlot } from '../src/heist/rl/team/sense.js';
 
@@ -187,4 +188,23 @@ test('the sparring partner gets through guarded buildings it knows nothing about
   night.add(Array.from({ length: 6 }, (_, i) => ({ id: i, runner: 'fighter', team: 'script', setup: { rung: 4, seed: 700_000 + i } }))); night.start();
   while (night.slots[0].night) { night.step([0, 0, 0], [0]); ends.push(...night.ends.map((e) => e.outcome)); }
   assert.ok(ends.filter((e) => e === 'escaped').length >= 5, ends.join(' '));
+});
+
+test('the quiet sparring partner gets away too, is made out far less often, and what its tools were good for is counted', () => {
+  const nights = (name) => {
+    const night = new TeamBatch({ Sim: HeistSim, bank, envs: 1, judge: false }), ends = [], paid = { 'made out': 0, watched: 0 };
+    night.add(Array.from({ length: 8 }, (_, i) => ({ id: i, runner: name, team: 'script', setup: { rung: 4, seed: 700_000 + i } }))); night.start();
+    while (night.slots[0].night) { night.step([0, 0, 0], [0]); ends.push(...night.ends); for (const k in paid) paid[k] += night.signals[SIGNALS.indexOf(k)]; }
+    const sum = (k) => ends.reduce((a, e) => a + e.life[k], 0); return { away: ends.filter((e) => e.outcome === 'escaped').length, sum, paid, ends };
+  };
+  const loud = nights('fighter'), quiet = nights('shade');
+  assert.ok(quiet.away >= 7, `${quiet.away} of 8`);
+  assert.ok(quiet.sum('watched') < 0.8 * loud.sum('watched') && quiet.sum('spotted') < 0.8 * loud.sum('spotted'), `in sight ${quiet.sum('watched')} s against ${loud.sum('watched')}, spotted ${quiet.sum('spotted')} against ${loud.sum('spotted')}`);
+  for (const r of [loud, quiet]) {
+    for (const k of ['coins', 'ringers', 'pulses', 'smokes', 'glues']) assert.ok(r.sum(`${k}_worked`) <= r.sum(k), k);
+    assert.equal(['coins', 'ringers', 'pulses', 'smokes', 'glues'].reduce((a, k) => a + r.sum(k), 0), r.sum('tools'), 'every tool that left the pocket is counted once');
+    for (const e of r.ends) assert.equal(e.life.clean, e.life.spotted + e.life.screamed + e.life.on_camera ? 0 : 1);
+    assert.equal(r.paid['made out'], r.sum('spotted') + r.sum('screamed') + r.sum('on_camera'), 'the signal says every time it was made out, once');
+  }
+  assert.ok(quiet.sum('coins') + quiet.sum('ringers') > 0 && quiet.sum('guards_sent') > 0, 'something it threw had a guard go and look');
 });
