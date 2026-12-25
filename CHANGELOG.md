@@ -18,10 +18,15 @@ All notable changes to this project are documented here. The format follows
 - Who is about in the heist, for people only: the marked way turns red where somebody is
   looking, footsteps behind a wall get a badge, and a red figure stands where the guards
   think you are once they have lost you.
+- Who plays? in the heist: watch Scout, a runner who is told nothing and finds its own
+  way, against guards who each decide for themselves, or play against those guards
+  yourself. You see what each of them is doing, what the guards say and decide, and how
+  much of the building the runner has seen. Both are early ones, still learning; the
+  usual game keeps the scripted guards.
+- `scripts/heist_team_page.py` puts what a training run learned on the page.
 - Guards with minds of their own in the heist: each guard on alert can be asked what to
   do next, choosing between thirty-four orders from only what they have seen, heard and
-  been told. No team has been trained yet, and on the page the guards still follow
-  their script.
+  been told.
 - Fighting back in the heist: a shove that floors somebody off balance and meets a
   swing, batons and stun guns taken from guards, smoke, and glue. Guards block, step
   aside, pick up dropped weapons and trip.
@@ -36,6 +41,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Building the page takes a second instead of two and a half minutes, with the same files
+  to the byte.
 - The heist's dash is a roll that bends with the stick, works out of a stagger and
   chains, and guards have weight: a missed blow carries them past you and leaves them
   open. `F` now strikes; use is `E` or `Enter`. The trained agent was made before this.

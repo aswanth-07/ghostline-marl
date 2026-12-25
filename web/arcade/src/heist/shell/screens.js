@@ -5,6 +5,7 @@ import { LINE, textWidth } from './font.js';
 import { logo, LOGO_W } from './logo.js';
 import { census, censusLine, dialColor, dialFraction, feel, formatDifficulty } from './dial.js';
 import { missionCode } from './share.js';
+import { mind } from './agent.js';
 
 const chance = 'Keep the slider, change the building';
 function difficulty(ui, app, x, y, w, { detail = true } = {}) {
@@ -29,7 +30,7 @@ function title(ui, app) {
     ui.button('new', '', ui.w - m - 48, y0 + 8, 22, { glyph: 'dice', say: 'New building', h: 20 }); ui.button('settings', '', ui.w - m - 22, y0 + 8, 22, { glyph: 'gear', say: 'Settings', h: 20 });
     let y = difficulty(ui, app, m, y0 + 40, w); if (info) ui.para(censusLine(info), m, y + 2, w, { color: INK.dim });
     y = ui.h - 61; ui.button('play', 'Play', m, y, w, { kind: 'main', h: 25, glyph: 'play' });
-    ui.button('watch', 'Watch an agent', m, y + 30, Math.round(w * 0.6) - 3, { h: 21, glyph: 'eye' }); ui.button('code', 'Code', m + Math.round(w * 0.6) + 2, y + 30, w - Math.round(w * 0.6) - 2, { h: 21, glyph: 'hash', say: 'Enter a code' });
+    ui.button('watch', 'Watch and more', m, y + 30, Math.round(w * 0.6) - 3, { h: 21, glyph: 'eye' }); ui.button('code', 'Code', m + Math.round(w * 0.6) + 2, y + 30, w - Math.round(w * 0.6) - 2, { h: 21, glyph: 'hash', say: 'Enter a code' });
     return;
   }
   const x = 18, w = Math.min(212, Math.round(ui.w * 0.46)), s = Math.max(1, Math.floor(w / LOGO_W)), gap = Math.max(0, Math.min(16, (ui.h - 236) / 5));
@@ -39,7 +40,7 @@ function title(ui, app) {
   y = difficulty(ui, app, x, y + 21 + gap, w);
   y = Math.min(ui.h - 60, y + 8 + gap);
   ui.button('play', 'Play', x, y, w, { kind: 'main', h: 23, glyph: 'play', hint: 'Enter' });
-  ui.button('watch', 'Watch an agent play', x, y + 29, w, { h: 20, glyph: 'eye' });
+  ui.button('watch', 'Watch, or pick the players', x, y + 29, w, { h: 20, glyph: 'eye' });
   // The building itself: its plan, its name, what is in it.
   const night = level?.event, cw = 150, ch = night ? 147 : 134, cx = ui.w - cw - 10, cy = ui.h - ch - 10;
   ui.panel(cx, cy, cw, ch, 0.93);
@@ -104,7 +105,7 @@ function results(ui, app) {
   const r = app.result, t = ui.still ? 99 : app.screenT, run = app.run, m = 12, tall = ui.tall, ink = r.won ? INK.mint : INK.coral, pw = ui.w - m * 2;
   ui.rect(0, 0, ui.w, ui.h, INK.night, 0.8 * Math.min(1, t * 4));
   const scale = textWidth(r.headline) * 2 <= pw ? 2 : 1, slide = Math.round((1 - ease(t * 3)) * -30); let y = tall ? 22 : 13;
-  ui.text(r.headline, m + slide, y, { scale, color: ink, shadow: '#05040e' }); y += 8 * scale + 5; ui.text(r.line, m + slide, y, { color: INK.soft }); y += 17; const top = y;
+  ui.text(r.headline, m + slide, y, { scale, color: ink, shadow: '#05040e' }); y += 8 * scale + 5; ui.text(!app.learned ? r.line : `${ui.tall ? '' : `${r.line} `}The guards were the learning ones.`, m + slide, y, { color: INK.soft }); y += 17; const top = y;
   // Numbers, counted up one after another.
   const w = tall ? pw : Math.min(200, Math.round(ui.w * 0.44)), rows = [['clock', 'Time', clockText, r.time, app.beat?.time && r.won && !app.beat.first ? 'Best time' : ''], ['eye', 'Seen', (v) => (v === 0 ? 'Never' : `${v}x`), r.spotted, r.won && !r.spotted ? 'Ghost' : ''], ...(r.lootAll ? [['loot', 'Loot', (v) => `${v} of ${r.lootAll}`, r.loot, r.loot === r.lootAll ? 'All of it' : '']] : []), ...(r.tucked ? [['drop', 'Tucked in', String, r.tucked, r.dunks ? 'Head first' : '']] : []), ['vault', 'Score', String, r.score, app.beat?.score && r.won ? 'Best yet' : '']];
   rows.forEach(([glyph, name, show, value, note], i) => {
@@ -125,17 +126,6 @@ function results(ui, app) {
   if (yy + 18 <= ui.h) { ui.button('share', app.copied > 0 ? 'Copied' : 'Share', x, yy, half, { h: 18 }); ui.button('title', 'Title', x + half + 4, yy, bw2 - half - 4, { h: 18, say: 'Back to the title' }); }
 }
 
-// The bar under an agent's run.
-export function watchBar(ui, app) {
-  const a = app.run.driver, h = 25, y = ui.h - h, tall = ui.tall; if (!a) return;
-  ui.rect(0, y, ui.w, h, INK.night, 0.88); ui.rect(0, y, ui.w, 1, INK.edge);
-  if (!app.followed) { const tag = `${a.sort}: ${a.label}`; ui.box(5, y - 48, textWidth(tag) + 12, 15, INK.night, { alpha: 0.72 }); ui.text(tag, 11, y - 44, { color: INK.sky }); } // whether it was trained or written
-  let x = ui.w - 5; const put = (id, label, w, o) => { x -= w + 3; ui.button(id, label, x, y + 4, w, { h: 17, ...o }); };
-  put('take', 'Take over', 60, { glyph: '', say: 'Take over from the agent', kind: 'main' }); put('speed', `${app.speed}x`, 24, { say: `Speed, now ${app.speed} times` });
-  put('sight', tall ? '' : 'Its view', tall ? 20 : 52, { say: 'Show what the agent sees', glyph: tall ? 'eye' : '' }); if (!tall) { put('follow', '', 20, { say: 'Follow the next person', glyph: 'people' }); put('agent', a.label, 52, { say: `Agent: ${a.label}. Change agent` }); put('watch-new', '', 20, { glyph: 'dice', say: 'Next building' }); }
-  const who = app.followed, said = who ? `${who.name}: ${who.thought || 'on shift'}` : a.doing, words = said ? said[0].toUpperCase() + said.slice(1) : ''; ui.icon('eye', 7, y + 8); 
-  const room = x - 26; let show = words; while (show && textWidth(show) > room) show = show.replace(/,?\s*\S+$/, ''); ui.text(show, 21, y + 9);
-}
 export function mapScreen(ui, app) {
   const { run } = app, k = Math.min(1, app.mapT * 6), b = run.plan.bounds(), wide = (b.x1 - b.x0) / (b.y1 - b.y0), m = 12, w = ui.w - 24, iw = w - 18, me = run.shown.player;
   // On a tall phone the plan is drawn big enough to read and slides to keep you in it.
@@ -147,4 +137,6 @@ export function mapScreen(ui, app) {
     run.plan.draw(ui, m + 9 + slide, y + 22, pw, ih + 2, { sim: run.sim, me, names: pw > 280, next: app.watching ? null : run.guide?.next }); c.restore();
   });
 }
-export const SCREENS = { title, pause, settings, controls, code, results };
+// Who plays tonight: drawn by the second file (watch.js), which is here before anybody can ask for it.
+const lineup = (ui, app) => { const M = mind(); if (M) M.lineup(ui, app, sheet); else ui.button('back', 'Back', 12, ui.h - 32, 60); };
+export const SCREENS = { title, pause, settings, controls, code, results, lineup };
