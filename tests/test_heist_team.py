@@ -405,3 +405,17 @@ for (let i = 0; i < n; i++) {{ const row = net.choose(ctx.subarray(i * C, (i + 1
         same += picked[0] == row
         minds.last[i % 2, 0] = rows[i, row]  # go on from the same answer
     assert same > 0.9 * n
+
+
+def test_stealth_and_tools_are_counted_by_the_night():
+    from ghostline.heist.team import score
+
+    life = dict.fromkeys(("spotted", "screamed", "on_camera", "watched", "hunted", "longest_unseen", "clean", "coins", "coins_worked", "ringers", "ringers_worked", "pulses", "pulses_worked", "smokes", "smokes_worked", "glues", "glues_worked", "shots", "shots_worked", "strikes", "met", "floored", "dashes", "slips", "takedowns", "quiet_outs"), 0.0)
+    ghost = {"outcome": "escaped", "seconds": 100.0, "life": {**life, "clean": 1, "coins": 3, "coins_worked": 2, "longest_unseen": 100.0}}
+    seen = {"outcome": "escaped", "seconds": 100.0, "life": {**life, "spotted": 2, "on_camera": 1, "watched": 40.0, "hunted": 20.0, "strikes": 5, "shots": 1, "shots_worked": 1, "met": 1, "floored": 2}}
+    lost = {"outcome": "caught", "seconds": 200.0, "life": {**life, "clean": 1}}
+    s, t = score.stealth([ghost, seen, lost]), score.tools([ghost, seen, lost])
+    assert s["made_out"] == 1 and s["ghost"] == 1 / 3 and s["out_of_sight"] == 0.9 and s["hunted"] == 0.05  # caught unseen is no quiet getaway
+    assert t["coins"] == (1.0, 2 / 3) and t["blows"] == (4 / 3, 0.5) and t["shots"] == (1 / 3, 1.0) and t["glues"] == (0.0, 0.0)
+    table = score.quiet_table({("a", "b"): {"stealth": s, "tools": t}})
+    assert "1.0 (67%)" in table and "| 33% |" in table

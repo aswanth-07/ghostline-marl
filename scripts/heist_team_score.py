@@ -4,7 +4,9 @@
     python scripts/heist_team_score.py --runners skilled expert file:runs/team/runner.npz --teams script rule file:runs/team/guards.npz
 
 Every pair plays the same nights (120 of them unless told otherwise, spread over
-settings 2 to 5). Shares are away / caught / out of time.
+settings 2 to 5). Shares are away / caught / out of time. Two more tables say how
+well each runner stayed out of sight, and for every tool and weapon how often it
+used it and how often that was good for something.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ def main() -> None:
     done = score.play(pairs, score.nights(a.split, a.nights, a.levels), sample=not a.best, record=a.keep, say=lambda text: print(text, file=sys.stderr))
     table = score.cells(done)
     print(score.matrix(table, a.runners, a.teams))
+    print("\n" + score.quiet_table(table))
     print(f"\n{a.nights} nights a cell, settings {a.levels}, {(time.monotonic() - began) / 60:.1f} minutes\n")
     for pair, c in table.items():
         print(" x ".join(pair), f"{c['seconds']:.0f} s", " ".join(f"{k} {v:.2f}" for k, v in c["watch"].items()))

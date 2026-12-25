@@ -84,7 +84,7 @@ def cells(done: list[dict[str, Any]]) -> dict[tuple[str, str], dict[str, Any]]:
         share = {o: sum(d["outcome"] == o for d in g) for o in ("escaped", "caught", "timeout")}
         life = {k: float(np.mean([d["life"][k] for d in g])) for k in g[0]["life"]}
         asks = np.sum([d["orders"] for d in g], 0)
-        out[pair] = {"nights": n, **{k: v / n for k, v in share.items()}, "escaped_range": wilson(share["escaped"], n), "caught_range": wilson(share["caught"], n), "seconds": float(np.mean([d["seconds"] for d in g])), "life": life, "orders": (asks / max(1, asks.sum())).round(4).tolist(), "watch": watch(life, float(np.mean([d["seconds"] for d in g])))}
+        out[pair] = {"nights": n, **{k: v / n for k, v in share.items()}, "escaped_range": wilson(share["escaped"], n), "caught_range": wilson(share["caught"], n), "seconds": float(np.mean([d["seconds"] for d in g])), "life": life, "orders": (asks / max(1, asks.sum())).round(4).tolist(), "watch": watch(life, float(np.mean([d["seconds"] for d in g]))), "stealth": stealth(g), "tools": tools(g)}
     return out
 
 
@@ -104,6 +104,43 @@ def watch(life: dict[str, float], seconds: float) -> dict[str, float]:
         "standing": life["standing"] / alarm,  # share of the alarm the guards stood about
         "at_the_exit": life["camping"] / alarm,
     }
+
+
+def stealth(g: list[dict[str, Any]]) -> dict[str, float]:
+    """How well a runner stayed out of sight."""
+
+    total = lambda k: float(sum(d["life"][k] for d in g))  # noqa: E731
+    seconds = max(1e-6, sum(d["seconds"] for d in g))
+    return {
+        "made_out": (total("spotted") + total("screamed") + total("on_camera")) / len(g),  # times a heist a guard, somebody of the staff or a camera was sure of the runner
+        "out_of_sight": 1 - total("watched") / seconds,  # share of the time in which nobody at all had it in sight
+        "hunted": total("hunted") / seconds,  # share of the time with a guard after it
+        "longest_out_of_sight": total("longest_unseen") / len(g),  # seconds, from alarm to alarm
+        "ghost": sum(d["outcome"] == "escaped" and d["life"]["clean"] > 0 for d in g) / len(g),  # share of all heists: got away and was never made out
+    }
+
+
+def tools(g: list[dict[str, Any]]) -> dict[str, tuple[float, float]]:
+    """For every tool and weapon: uses a heist, and the share of them that were good for something."""
+
+    total = lambda *ks: float(sum(d["life"][k] for d in g for k in ks))  # noqa: E731
+    rows = {k: (total(k), total(f"{k}_worked")) for k in ("coins", "ringers", "pulses", "smokes", "glues", "shots")}
+    rows["blows"] = (total("strikes") - total("shots"), total("met", "floored") - total("shots_worked"))  # threw a guard off balance, or put one on the floor
+    rows["rolls"] = (total("dashes"), total("slips"))  # went through a blow
+    rows["takedowns"] = (total("takedowns"), total("quiet_outs"))  # with no alarm on and nobody after it
+    return {k: (used / len(g), min(1.0, max(0.0, good / used)) if used else 0.0) for k, (used, good) in rows.items()}
+
+
+def quiet_table(table: dict[tuple[str, str], dict[str, Any]], names: dict[str, str] | None = None) -> str:
+    """Stealth, and each tool as uses a heist and the share of them that worked, as two Markdown tables."""
+
+    call = lambda n: (names or {}).get(n, n)  # noqa: E731
+    lines = ["| runner x team | made out, times a heist | in nobody's sight | hunted | longest unseen | away and never made out |", "|---|---|---|---|---|---|"]
+    lines += [f"| {call(r)} x {call(t)} | {s['made_out']:.1f} | {100 * s['out_of_sight']:.0f}% | {100 * s['hunted']:.0f}% | {s['longest_out_of_sight']:.0f} s | {100 * s['ghost']:.0f}% |" for (r, t), c in table.items() for s in [c["stealth"]]]
+    kinds = list(next(iter(table.values()))["tools"]) if table else []
+    lines += ["", "| runner x team | " + " | ".join(kinds) + " |", "|---|" + "---|" * len(kinds)]
+    lines += [f"| {call(r)} x {call(t)} | " + " | ".join(f"{used:.1f} ({100 * good:.0f}%)" for used, good in c["tools"].values()) + " |" for (r, t), c in table.items()]
+    return "\n".join(lines)
 
 
 def paired(done: list[dict[str, Any]], a: tuple[str, str], b: tuple[str, str], ending: str = "escaped") -> tuple[float, float]:
