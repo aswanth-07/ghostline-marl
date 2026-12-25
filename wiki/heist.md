@@ -108,7 +108,7 @@ node web/arcade/src/heist/rl/check.mjs heist      # seventeen promises of the tr
 python -m pytest -q tests/test_heist_env.py       # the Python side
 ```
 
-The game is four script files. `heist` is the first load, and the build fails when it passes 256 KiB gzip; it is 253 KiB in this version. `heist-mind` holds the agents (55 KiB, from `shell/mind.js`) and arrives right after the title shows. `heist-sound` (47 KiB) arrives at the first key press. `heist-brain` (360 KiB, from `shell/brain.js`) is what the trained agent learned, and arrives only when somebody watches it. The game can be played without the last three. The earlier studio keeps its limit of 200 KiB.
+The game is four script files. `heist` is the first load, and the build fails when it passes 256 KiB gzip; it is 253 KiB in this version. `heist-mind` holds the agents, the marks that show a person the way and the picture of the ducts (68 KiB, from `shell/mind.js`) and arrives right after the title shows. `heist-sound` (47 KiB) arrives at the first key press. `heist-brain` (360 KiB, from `shell/brain.js`) is what the trained agent learned, and arrives only when somebody watches it. The game can be played without the last three. The earlier studio keeps its limit of 200 KiB.
 
 Four tools help with tuning. Drawing needs `@napi-rs/canvas`, either installed in the project or in a folder that `GHOSTLINE_CANVAS` names.
 

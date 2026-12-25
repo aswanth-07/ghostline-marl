@@ -9,7 +9,7 @@ import { ramp } from './color.js';
 export const BOX = 72;
 export const AX = 36;
 export const AY = 58; // sprite size and where the feet stand
-const N = BOX * BOX, DEPTH_Y = 0.55;
+const N = BOX * BOX;
 const LX = -0.52, LY = -0.66, LZ = 0.54; // the light: high, left, a little to the front
 
 const tone = new Int8Array(N), mat = new Uint8Array(N), part = new Uint8Array(N), depth = new Float32Array(N);
@@ -17,7 +17,7 @@ const tone = new Int8Array(N), mat = new Uint8Array(N), part = new Uint8Array(N)
 export class Stage {
   constructor(theta) {
     this.c = Math.cos(theta); this.s = Math.sin(theta);
-    this.mats = []; this.names = new Map(); this.n = 1; this.dots = []; this.anchors = {}; this.lift = 0; this.turn = this.swing = (q) => q;
+    this.mats = []; this.names = new Map(); this.n = 1; this.dots = []; this.anchors = {}; this.lift = 0; this.eye = [0.55, 0.84, 0.5]; this.dim = 0; /* how the camera sees depth; lower down, a body is seen more from above */ this.turn = this.swing = (q) => q;
     tone.fill(-1); part.fill(0); depth.fill(-1e9);
   }
   mat(r) {
@@ -40,13 +40,13 @@ export class Stage {
   view(q) {
     const p = this.turn(q);
     const wx = p[1] * this.c - p[0] * this.s, wy = p[1] * this.s + p[0] * this.c;
-    return [AX + wx, AY + wy * DEPTH_Y - p[2] - this.lift, wy * 0.84 + p[2] * 0.5];
+    return [AX + wx, AY + wy * this.eye[0] - p[2] - this.lift, wy * this.eye[1] + p[2] * this.eye[2]];
   }
   group() { return ++this.n; }
   put(x, y, d, nx, ny, nz, m, g, bias) {
     if (x < 1 || y < 1 || x >= BOX - 1 || y >= BOX - 1) return;
     const i = y * BOX + x; if (d <= depth[i]) return;
-    const l = nx * LX + ny * LY + nz * LZ + bias;
+    const l = nx * LX + ny * LY + nz * LZ + bias - this.dim;
     depth[i] = d; mat[i] = m; part[i] = g;
     tone[i] = l > 0.93 ? 4 : l > 0.52 ? 3 : l > -0.08 ? 2 : 1;
   }
@@ -84,7 +84,7 @@ export class Stage {
           const ns = ca / (rs + 0.1), nf = sa / (rf + 0.1), nl = Math.hypot(ns, nf) || 1, us = ns / nl, uf = nf / nl;
           const v = this.view([L(0) + ca * rs * p, L(1) + sa * rf * p, L(2)]);
           const up = slope * 0.7, q = Math.hypot(1, up), o = this.swing([us, uf, up]), wy = o[1] * this.s + o[0] * this.c, wx = o[1] * this.c - o[0] * this.s;
-          const nx = wx / q, ny = (wy * 0.5 - o[2] * 0.84) / q, nz = (wy * 0.84 + o[2] * 0.5) / q;
+          const nx = wx / q, ny = (wy * this.eye[2] - o[2] * this.eye[1]) / q, nz = (wy * this.eye[1] + o[2] * this.eye[2]) / q;
           if (nz < -0.25 && !skip) continue;
           this.put(Math.floor(v[0]), Math.floor(v[1]), v[2], nx, ny, nz < 0 ? -nz * 0.2 : nz, m, g, (nz < 0 ? -0.9 : 0) + bias + (p - 1) * 1.6);
         }
@@ -120,7 +120,7 @@ export class Stage {
       out[i] = mats[mat[i]][t];
     }
     for (const [p, n, color, w, h, slack] of this.dots) {
-      const v = this.view(p), o = this.swing(n), wy = o[1] * this.s + o[0] * this.c, toward = wy * 0.84 + (o[2] || 0) * 0.5; if (toward < 0.12) continue;
+      const v = this.view(p), o = this.swing(n), wy = o[1] * this.s + o[0] * this.c, toward = wy * this.eye[1] + (o[2] || 0) * this.eye[2]; if (toward < 0.12) continue;
       const x0 = Math.round(v[0] - w / 2), y0 = Math.round(v[1] - h / 2);
       for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (x > 0 && y > 0 && x < BOX && y < BOX) { const i = y * BOX + x; if (tone[i] >= 0 && v[2] + slack >= depth[i]) out[i] = color; }
     }

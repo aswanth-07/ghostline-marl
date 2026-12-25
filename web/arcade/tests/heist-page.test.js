@@ -41,6 +41,14 @@ test('the built page never sends a canvas a number that is not one', () => {
   const b = browser({ search: '?b=3.0-ABC&watch=1' }); script.runInContext(b.g); b.run(0.5); b.settle(); b.run(12); assert.ok(b.g.ghostline.ready); assert.deepEqual(b.bad, []);
 });
 
+test('a vent on the built page: the second file draws the way through, and without it the trip still ends', () => {
+  for (const here of [true, false]) {
+    const b = browser({ search: '?b=3.0-ABC' }); if (!here) b.doc.head.append = () => {}; script.runInContext(b.g); b.run(0.2); b.settle(); b.control('Play')?.fire('click'); b.run(0.2); b.settle(); const app = b.g.ghostline, sim = app.run.sim, p = sim.player, r = app.renderer, v = sim.vents[0]; assert.ok(v, 'this building has a vent');
+    for (const a of sim.actors) a.gone = true; sim.cameras.length = 0; p.x = v.outX; p.y = v.outY; b.win.fire('keydown', { code: 'KeyE' }); for (let i = 0; i < 40 && !p.duct; i++) b.run(1 / 60); b.win.fire('keyup', { code: 'KeyE' }); assert.ok(p.duct, 'in they go');
+    const seen = new Set(); let n = 0; while ((p.duct || r.duct) && n++ < 400) { b.run(1 / 60); if (r.duct) seen.add(r.duct.body?.pose || 'crawl'); } assert.deepEqual([...seen], here ? ['dive', 'crawl', 'climb'] : []); assert.equal(p.duct, null); assert.deepEqual(b.bad, []); assert.equal(app.screen, 'play');
+  }
+});
+
 // With a real canvas for Node (GHOSTLINE_CANVAS, as for tools/film.mjs) look at the pixels.
 let make = null; try { make = createRequire(`${process.env.GHOSTLINE_CANVAS || join(process.cwd(), 'node_modules')}/`)('@napi-rs/canvas').createCanvas; } catch { /* not on this machine */ }
 test('the runner and the guards are drawn on the built page', { skip: make ? false : 'no canvas for Node here' }, () => {

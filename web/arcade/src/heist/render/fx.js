@@ -53,7 +53,6 @@ export class Effects {
         case 'vault_open': this.ring(x, y, 8, 210, 0.9, '#ffe9a8', { wide: 3 }); this.ring(x, y, 4, 130, 1.1, '#4ff0b8', { dash: 3 }); this.flare(x, y, 190, 1.1, '#ffe2a0', 1.3); this.sparks(x, y, 22, 40, 190, GOLD); this.twinkles(x, y, 18, 16, 40, MINT); this.puff(x, y, 16, 110); this.coins(x, y, 26, 34, 190); this.papers(x, y, 9); this.shine = { x, y: y - 20, t: 0, life: 2.2 }; this.kick = max(this.kick, 0.75); this.focus = { x, y, t: 1.3 }; break;
         case 'glass_break': { const q = this.pane?.(x, y); this.shards(x, y, 46, 150, q); this.flare(x, y, 40, 0.14, '#dff4ff'); this.ring(x, y, 4, 60 + e.loud * 60, 0.5, '#dff4ff', { dash: 2 }); this.kick = max(this.kick, 0.34); break; }
         case 'light_off': case 'light_on': this.twinkles(x, y, 30, 2, 4, GOLD); break;
-        case 'vent': this.puff(x, y, 10, 46); break;
         case 'key': this.twinkles(x, y, 12, 8, 18, GOLD); this.gather(x, y, 14, 12, GOLD); this.burst(x, y - 12, 10, 8, 26, 0.28, '#fff0b8'); this.ring(x, y, 3, 44, 0.5, '#ffe9a8', { wide: 2 }); this.flare(x, y, 70, 0.5, '#ffd066', 1.1); { const G = sim?.goal; this.word(x, y - 40, G ? `Key ${G.keys} of ${G.need}` : 'Key', '#ffe08c', 'key'); } this.kick = max(this.kick, 0.12); break;
         case 'loot': this.twinkles(x, y, 12, 6, 14, GOLD); this.gather(x, y, 14, 7, GOLD); this.coins(x, y, 14, 5, 70); this.flare(x, y, 50, 0.4, '#ffd066'); this.ring(x, y, 3, 30, 0.4, '#ffe9a8'); this.word(x, y - 38, 'Nice', '#ffe08c', 'gem'); break;
         case 'hack_tick': this.sparks(x, y, 20, 2, 44, ICE); break;

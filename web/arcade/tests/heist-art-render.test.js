@@ -87,12 +87,17 @@ test('a dart is followed to its end, and a numbed runner shows it', () => {
   const n = r.fx.rays.length; sim.shots = []; step(); assert.equal(r.fx.darts.size, 0); assert.equal(r.fx.rays.length, n + 1, 'it breaks on the wall'); sim.shots = [{ ...z, id: 8, x: p.x - 8, y: p.y }]; step(); sim.shots = []; p.slow = 60; r.ingest([{ type: 'hit', x: p.x, y: p.y, id: 1, loud: 0.5, text: 'dart' }], sim); assert.equal(r.fx.words.at(-1).text, 'Stunned'); assert.equal(r.fx.darts.size, 0); step();
 });
 
-test('in an air duct the runner crawls inside it, and sees only what the far grating shows', () => {
+test('a vent is one move: a leap in, a crawl and a climb out, with no jump anywhere', () => {
   let level, sim, seed = 4; do ({ level, sim } = start(seed++, 3, 'skyline')); while (!sim.vents.length && seed < 40); assert.ok(sim.vents.length, 'some building has ducts');
   const r = new HeistRenderer({ createCanvas }), p = sim.player, v = sim.vents[0]; r.setLevel(level, sim); p.x = v.outX; p.y = v.outY; let ticks = 0, most = 0; const step = (press) => { sim.step({ ...STILL, interact: press }); r.ingest(sim.events, sim); r.update(1 / 60, sim, {}); r.draw(screen, 1280, 720, sim, {}); };
   for (let i = 0; i < 90 && !p.duct; i++) step(1); assert.ok(p.duct, 'the runner climbs in');
-  while (p.duct && ticks++ < 400) { step(0); if (!p.duct) break; assert.ok(r.tin, 'the duct is drawn'); assert.ok(!r.stage(sim, () => true, r.time).some((it) => it.id === 'player'), 'not among the furniture'); assert.ok(r.duct.u >= most); most = r.duct.u; }
-  assert.ok(most > 0.9); step(0); assert.equal(r.duct, null); assert.equal(r.tin, null, 'and it is forgotten afterwards'); assert.ok(r.stage(sim, () => true, r.time).some((it) => it.id === 'player'), 'back on their feet');
+  const n = p.duct.n, seen = [], him = () => r.stage(sim, () => true, r.time).find((it) => it.id === 'player'), eye = () => [r.duct.cx, r.duct.cy]; let was = eye(), far = 0, feet = him();
+  while (r.duct && ticks++ < 400) {
+    const d = r.duct, now = eye(), it = him(); far = Math.max(far, Math.hypot(now[0] - was[0], now[1] - was[1])); was = now; assert.ok(d.u >= most); most = d.u; assert.ok(d.s1 > -9 && d.s1 < d.far + 1, 'never past the end of the duct');
+    seen.push(d.body ? d.body.pose : 'crawl'); assert.equal(Boolean(it), Boolean(d.body), 'in the duct they are not among the furniture'); assert.ok(it || d.show > 0.5, 'and never out of sight'); if (it && feet) assert.ok(Math.hypot(it.x - feet.x, it.at - feet.at) < 9, 'no jump in one frame'); feet = it; step(0);
+  }
+  assert.deepEqual(seen.filter((q, i) => q !== seen[i - 1]), ['dive', 'crawl', 'climb']); assert.ok(seen.filter((q) => q === 'climb').length > 12); assert.ok(far < 8, `the eye never leaps (${far.toFixed(1)})`); assert.ok(seen.length > n);
+  assert.ok(most > 0.9); step(0); assert.equal(r.duct, null); assert.equal(r.vents.tin, null, 'and it is forgotten afterwards'); assert.deepEqual(r.vents.lids, [], 'both gratings are shut'); assert.ok(him(), 'back on their feet');
 });
 
 test('somebody knocked out falls, lies, is hauled by the shoulders and gets back up', () => {
