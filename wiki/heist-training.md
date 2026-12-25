@@ -535,7 +535,7 @@ any certainty. They were good to begin with: the runner from before the long run
 this runner hold it to 74 getaways of 100, as before (they learn little from their own nights, so this is a weak test). A new runner who did nothing but study these
 guards gets away from them in 72, as before. So neither side hangs on a trick that a little practice finds.
 
-**What its memory is worth now.** The finished runner in empty buildings of setting 0 it never saw, 120 nights a line, same measure as [in the design](#the-runner-that-finds-its-own-way):
+**What its memory is worth now.** The finished runner in buildings of setting 1 that it never saw, with nobody in them, 120 nights a line, same measure as [in the design](#the-runner-that-finds-its-own-way):
 
 | | Away | Seconds | Way to a vault it had seen, over the shortest | Way to an exit |
 |---|---|---|---|---|
@@ -545,8 +545,9 @@ guards gets away from them in 72, as before. So neither side hangs on a trick th
 | Wiped every 20 seconds | 94% | 133 | 1.4 | 2.2 |
 | Wiped every second | 54% | 364 | 2.5 | 4.9 |
 
-It walks almost straight back to what it has passed, and a wipe at the wrong moment makes that walk half as long again. With no memory at all it is lost. It no longer gets stuck the way it used to with its
-memory kept (81% then, in buildings of another difficulty, so the two tables aren't the same test).
+It walks almost straight back to what it has passed, and a wipe at the wrong moment makes that walk half as long again. With no memory at all it is lost. And it no longer gets stuck with
+its memory kept, as it did in the first table (81% then). In heists at setting 2, with the game's own guards around, a wipe
+at the last key costs no getaways either (96% against 94% with its memory kept), but its walk to a vault it had seen is 3.9 times the shortest instead of 1.9. Wiped every second it gets away in 49%.
 
 ## Run it
 
