@@ -357,6 +357,27 @@ The runners, on 120 heists none of them has trained on, 40 each at settings 1 to
 
 Neither finished a heist without being made out once.
 
+### Steady hands
+
+A script that knows more than it shows looks like chance to whoever copies it, and the copy keeps those doubts: ten times a
+second it pressed what it held for the second or third best. Sharpening its odds, without another lesson, on 240 heists
+against the game's own guards at settings 1 to 3 (the runner after 5 million moves with `shade`; give or take 6):
+
+| Heat of its odds: the way / the pace / the hands | away / caught / out of time | hits a minute |
+|---|---|---|
+| 1 / 1 / 1, as it learned them | 61 / 35 / 4 | 0.4 |
+| 1 / 0.3 / 0.3 | 63 / 30 / 8 | 0.33 |
+| 0.7 / 0.3 / 0.3, and 0.3 for the way in a fight | 68 / 24 / 8 | 0.27 |
+| 0.5 / 0.3 / 0.3 | 67 / 18 / 16 | 0.21 |
+| 0.3 / 0.3 / 0.3 | 53 / 17 / 30 | 0.17 |
+
+Too sure of its way and it walks in circles until morning. So `--steady 0.7 0.3 0.3` sharpens the runner once, at the start of
+a run, and from then on what the script presses is learned as odds *without* that: it may go on doubting while its fingers
+don't. A weights file remembers how steady it is, so nothing is sharpened twice.
+
+In the long run the script may also play a share of the nights with the runner's own hands (`--led 0.25`): two in three of
+them against the learning guards, who learn from them like from any other. The runner learns from those only by watching.
+
 ## Run it
 
 ```
@@ -368,6 +389,7 @@ node web/arcade/src/heist/rl/team/film.mjs out.mp4 nights.json --night 3   # a f
 python scripts/heist_team_teach.py --out runs/taught.npz                  # the guards copy the hand-written rule
 python scripts/heist_team_train.py --pick both --runner-from runs/school/runner.npz --guards-from runs/taught.npz
 python scripts/heist_team_train.py ... --tutor shade --tutor-for 10e6      # the same, with the script still speaking up in fights and about tools for the first 10 million moves
+python scripts/heist_team_train.py ... --tutor shade --led 0.25 --steady 0.7 0.3 0.3   # and playing a quarter of the nights with the runner's hands; a runner with a surer hand than its lessons
 python scripts/heist_team_score.py --help                                 # every runner against every team
 ```
 
