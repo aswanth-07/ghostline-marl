@@ -443,6 +443,27 @@ hands, but not where to go when it waits, steps back, slips into a locker or com
 chased a third less but runs out of time in 13 heists of 100 instead of 3, and gets away in 73: waiting only pays together with the script's own
 way round. So that is not taught by itself.
 
+### How much of a learning step is luck
+
+From this better start the long run went downhill again: against the guards it learned with, 54 getaways in 100, then 47, then 41 after 2.2 million
+moves. So the learning itself was measured. Hold runner and guards still, cut half a million moves of play into 120 pieces, work out the learning step
+from each piece apart, and see how far the pieces agree. From that follows how well one whole update (16,384 moves) points the way that endless
+play would show (1: exactly, 0: not at all):
+
+| What the step is made from | how well one update points the right way |
+|---|---|
+| the runner's own gains and losses | 0.07 to 0.08 |
+| what the script would have pressed | 0.33 to 0.50 |
+
+A step from its own gains is nearly all luck: it would take a few million moves to make one good one. What little there is to learn sits in the quiet
+moments; in the fights (one moment in eight) none could be made out. At the usual size, such steps carry the runner about at random, and they undo what the lessons
+taught. That is why the long runs stood still, and it follows that:
+
+- while the runner has lessons, its own gains count for little (`--own-gains 0.15`), and the steps shrink towards the end (`--lr-end 0.1`);
+- in the long run the steps are much smaller, and many late saves are averaged.
+
+Whether that is enough is being tried now.
+
 ## Run it
 
 ```
