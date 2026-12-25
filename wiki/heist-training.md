@@ -378,6 +378,26 @@ don't. A weights file remembers how steady it is, so nothing is sharpened twice.
 In the long run the script may also play a share of the nights with the runner's own hands (`--led 0.25`): two in three of
 them against the learning guards, who learn from them like from any other. The runner learns from those only by watching.
 
+### What more lessons brought, and where they stop
+
+From the steady runner on, still with `shade` whispering in fights and playing some nights with the runner's hands, on 240 heists
+at settings 1 to 3 against the game's own guards (give or take 5):
+
+| Runner | away / caught / out of time | away at setting 1 / 2 / 3 |
+|---|---|---|
+| steady hands, nothing else | 71 / 21 / 8 | 91 / 73 / 50 |
+| 6.4 million moves later (`--led 0.25`) | 78 / 19 / 3 | 96 / 80 / 59 |
+| the average of its last six saves | 79 / 18 / 4 | 96 / 85 / 55 |
+| and 4.8 million on where to go at a turn (`--led 0.4 --turns 5`) | 74 / 23 / 3 | 95 / 80 / 48 |
+| `shade` itself, 80 heists a setting | 89 | 99 / 98 / 71 |
+
+On the nights it is led the runner names the script's pace 97 times in 100 and its hands 98, but its way only 77: as good as always
+while the script walks on, one time in seven where it turns by more than 45 degrees. That is what `--turns` dwells on. It made the
+runner better at naming the turn and not better at getting away, and the numbers say why: the runner already needs *less* time for a getaway than the
+script (115 to 129 seconds against 152 at setting 1). What is left between them is being made out more often (3.3 to 4.4 times
+a heist against 2.7 at setting 1) and tools that do nothing: one coin in five sends somebody off, the script's one in two. So a tool now
+costs the runner 0.01 in the long run, a fiftieth of a getaway over a whole heist, and the rest is for practice against guards who learn.
+
 ## Run it
 
 ```
