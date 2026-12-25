@@ -192,13 +192,13 @@ test('the sparring partner gets through guarded buildings it knows nothing about
 });
 
 test('the quiet sparring partner gets away too, is made out far less often, and what its tools were good for is counted', () => {
-  const nights = (name) => {
+  const nights = (name, rung = 4, length = 8) => {
     const night = new TeamBatch({ Sim: HeistSim, bank, envs: 1, judge: false }), ends = [], paid = { 'made out': 0, watched: 0 };
-    night.add(Array.from({ length: 8 }, (_, i) => ({ id: i, runner: name, team: 'script', setup: { rung: 4, seed: 700_000 + i } }))); night.start();
+    night.add(Array.from({ length }, (_, i) => ({ id: i, runner: name, team: 'script', setup: { rung, seed: 700_000 + i } }))); night.start();
     while (night.slots[0].night) { night.step([0, 0, 0], [0]); ends.push(...night.ends); for (const k in paid) paid[k] += night.signals[SIGNALS.indexOf(k)]; }
     const sum = (k) => ends.reduce((a, e) => a + e.life[k], 0); return { away: ends.filter((e) => e.outcome === 'escaped').length, sum, paid, ends };
   };
-  const loud = nights('fighter'), quiet = nights('shade');
+  const loud = nights('fighter'), quiet = nights('shade'), busy = nights('shade', 5, 2);
   assert.ok(quiet.away >= 7, `${quiet.away} of 8`);
   assert.ok(quiet.sum('watched') < 0.8 * loud.sum('watched') && quiet.sum('spotted') < 0.8 * loud.sum('spotted'), `in sight ${quiet.sum('watched')} s against ${loud.sum('watched')}, spotted ${quiet.sum('spotted')} against ${loud.sum('spotted')}`);
   for (const r of [loud, quiet]) {
@@ -208,4 +208,7 @@ test('the quiet sparring partner gets away too, is made out far less often, and 
     assert.equal(r.paid['made out'], r.sum('spotted') + r.sum('screamed') + r.sum('on_camera'), 'the signal says every time it was made out, once');
   }
   assert.ok(quiet.sum('coins') + quiet.sum('ringers') > 0 && quiet.sum('guards_sent') > 0, 'something it threw had a guard go and look');
+  assert.ok(busy.sum('slams_worked') > 0 && busy.sum('slams_worked') <= busy.sum('slams'), 'a locker it slammed had a guard go and look in that locker');
+  assert.ok(loud.sum('disarms') + quiet.sum('disarms') > 0, 'took a weapon off somebody it put to sleep');
+  assert.equal(loud.sum('hauled') + quiet.sum('hauled'), 0, 'nobody saw it hide, so nobody pulled it out');
 });

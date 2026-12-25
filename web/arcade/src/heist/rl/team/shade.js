@@ -15,7 +15,9 @@
 //   - it picks up a baton or a stun gun that lies near its way;
 //   - it opens the vault quietly while anybody is near.
 //
-// Once somebody is after it, it fights like fighter.js.
+// Once somebody is after it, it fights like fighter.js. When it has got out of their
+// sight it gives them something else to look at: it slams a locker it runs past, or
+// throws a coin or a phone the other way, and is gone before they come to look.
 import { Exact } from '../../level/exact.js';
 import { HANDS } from '../env.js';
 import { HEAR } from '../observe.js';
@@ -31,11 +33,11 @@ const STEP = 0.16, FAR = HEAR * (0.35 + 0.65 * STEP); // how loud a strolling gu
 const GUARD = 0, STAFF = 1, HOUND = 2, DRONE = 3, CAMERA = 4, HEARD = 5;
 const toward = (x, y) => { let best = 0, bd = -Infinity; for (let m = 1; m < 9; m++) { const d = MOVES[m][0] * x + MOVES[m][1] * y; if (d > bd) { bd = d; best = m; } } return best; };
 
-export const MANNERS = Object.freeze({ keep: 5, reach: 185, ahead: 1.2, later: 2.6, dare: 15, patience: 8, bold: 12, ears: 85, muffled: 52, listen: 1, coin: 1, stalk: 1, locker: 1, stay: 150, look: 2, ringer: 1, pulse: 1, arm: 1 });
+export const MANNERS = Object.freeze({ keep: 5, reach: 185, ahead: 1.2, later: 2.6, dare: 15, patience: 8, bold: 12, ears: 85, muffled: 52, listen: 1, coin: 1, stalk: 1, locker: 1, stay: 150, look: 2, ringer: 1, pulse: 1, arm: 1, slam: 1, lure: 1 });
 export function manners(habits = MANNERS) {
   const H = { ...MANNERS, ...habits };
   return (seed, o) => {
-    const folk = [], lockers = []; let now = 0, X = 0, Y = 0, waited = 0, sketch = null, thrown = -99, inside = 0, refuge = -1;
+    const folk = [], lockers = []; let now = 0, X = 0, Y = 0, waited = 0, sketch = null, thrown = -99, inside = 0, refuge = -1, banged = -99;
     const dist = (q) => Exact.hypot(q.x - X, q.y - Y);
     // who is about, as far as it has seen or heard
     const meet = () => {
@@ -78,6 +80,15 @@ export function manners(habits = MANNERS) {
       };
     };
     const coming = (far) => folk.some((q) => { if (q.kind === CAMERA || q.kind === DRONE || q.kind === HOUND || now - q.t > 30) return false; const d = dist(q), near = -(q.vx * (q.x - X) + q.vy * (q.y - Y)) / (d || 1); return d < 70 || (d < far && near > 10); });
+    // the way to throw: how far it flies on the sketch before a wall, and what `worth` thinks of where it lands
+    const aim = (max, worth) => { let best = 0, bs = 0.3; for (let m = 1; m < 9; m++) { let r = 0; while (r < max) { const c = sketch.at(X + MOVES[m][0] * (r + 10), Y + MOVES[m][1] * (r + 10)); if (c < 0 || sketch.paper[c] !== sketch.FLOOR) break; r += 10; } const s = r > 70 ? worth(X + MOVES[m][0] * r, Y + MOVES[m][1] * r, r) : 0; if (s > bs) { bs = s; best = m; } } return best; };
+    // they are after it, but have lost sight of it: a noise where it is not going
+    const lose = (go) => {
+      if (folk.some((q) => q.t === now && (q.sees || (q.kind === GUARD && dist(q) < 70)))) return null;
+      if (H.slam && now - banged > 60 && lockers.some((q) => !q.banged && dist(q) < 30)) { banged = now; for (const q of lockers) if (dist(q) < 40) q.banged = true; return [go[0], 0, ACT.strike]; }
+      const phone = !o[S.coin] && o[S.ringer]; if (!H.lure || !go[0] || (!o[S.coin] && !phone) || now - thrown < 80 || !folk.some((q) => q.kind === GUARD && now - q.t < 40 && dist(q) < 260)) return null;
+      const m = aim(phone ? 140 : 200, (x, y, r) => r / 400 - ((x - X) * MOVES[go[0]][0] + (y - Y) * MOVES[go[0]][1]) / r); if (!m) return null; thrown = now; return [m, 0, phone ? ACT.ringer : ACT.coin];
+    };
     // `go`: what the way says; `nav.blocked`: that there is no unseen way
     const calm = (go, nav) => {
       inside = 0; const { risk, at, sneak, spot, paper, FLOOR } = sketch, here = at(X, Y), mine = here < 0 ? 0 : risk[here], eyed = folk.filter((q) => q.t === now && q.sees), top = o[S.top];
@@ -110,13 +121,13 @@ export function manners(habits = MANNERS) {
       // a coin for them to go and look at, away from here
       const many = near.length > 1 || Exact.hypot(q.vx, q.vy) < 15, phone = H.ringer && o[S.ringer] && (many || !o[S.coin]) && waited > 30, coin = H.coin && o[S.coin] && q.kind === GUARD && waited > 20;
       if ((phone || coin) && now - thrown > (phone ? 130 : 80) && d < 190) {
-        const max = phone ? 140 : 200; let best = 0, bs = 0; for (let m = 1; m < 9; m++) { let r = 0; while (r < max) { const c = at(X + MOVES[m][0] * (r + 10), Y + MOVES[m][1] * (r + 10)); if (c < 0 || paper[c] !== FLOOR) break; r += 10; } const u = X + MOVES[m][0] * r - q.x, v = Y + MOVES[m][1] * r - q.y, e = Exact.hypot(u, v) || 1, away = (u * dx + v * dy) / (e * d), s = r > 70 && e < 170 ? away + r / 400 : 0; if (s > bs) { bs = s; best = m; } }
-        if (best && bs > 0.3) { thrown = now; return [best, 0, phone ? ACT.ringer : ACT.coin]; }
+        const m = aim(phone ? 140 : 200, (x, y, r) => { const u = x - q.x, v = y - q.y, e = Exact.hypot(u, v) || 1; return e < 170 ? (u * dx + v * dy) / (e * d) + r / 400 : 0; }); // to land behind them
+        if (m) { thrown = now; return [m, 0, phone ? ACT.ringer : ACT.coin]; }
       }
       return [0, 0, 0];
     };
     // in a locker with nobody after it: until whoever comes by has gone
     const lurk = () => { inside++; meet(); return inside < 8 || (inside < H.stay && coming(150)); };
-    return { make, calm, lurk };
+    return { make, calm, lurk, lose };
   };
 }

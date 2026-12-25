@@ -117,6 +117,8 @@ def stealth(g: list[dict[str, Any]]) -> dict[str, float]:
         "hunted": total("hunted") / seconds,  # share of the time with a guard after it
         "longest_out_of_sight": total("longest_unseen") / len(g),  # seconds, from alarm to alarm
         "ghost": sum(d["outcome"] == "escaped" and d["life"]["clean"] > 0 for d in g) / len(g),  # share of all heists: got away and was never made out
+        "hides": total("hides") / len(g),  # times a heist it climbed into a locker
+        "pulled_out": total("hauled") / len(g),  # times somebody who knew it was in there had it out
     }
 
 
@@ -124,10 +126,11 @@ def tools(g: list[dict[str, Any]]) -> dict[str, tuple[float, float]]:
     """For every tool and weapon: uses a heist, and the share of them that were good for something."""
 
     total = lambda *ks: float(sum(d["life"][k] for d in g for k in ks))  # noqa: E731
-    rows = {k: (total(k), total(f"{k}_worked")) for k in ("coins", "ringers", "pulses", "smokes", "glues", "shots")}
-    rows["blows"] = (total("strikes") - total("shots"), total("met", "floored") - total("shots_worked"))  # threw a guard off balance, or put one on the floor
+    rows = {k: (total(k), total(f"{k}_worked")) for k in ("coins", "ringers", "slams", "pulses", "smokes", "glues", "shots")}
+    rows["blows"] = (total("strikes") - total("shots", "slams"), total("met", "floored") - total("shots_worked"))  # threw a guard off balance, or put one on the floor
     rows["rolls"] = (total("dashes"), total("slips"))  # went through a blow
     rows["takedowns"] = (total("takedowns"), total("quiet_outs"))  # with no alarm on and nobody after it
+    rows["weapons taken"] = (total("disarms"), total("disarms"))  # off a guard it had put to sleep
     return {k: (used / len(g), min(1.0, max(0.0, good / used)) if used else 0.0) for k, (used, good) in rows.items()}
 
 
@@ -135,8 +138,8 @@ def quiet_table(table: dict[tuple[str, str], dict[str, Any]], names: dict[str, s
     """Stealth, and each tool as uses a heist and the share of them that worked, as two Markdown tables."""
 
     call = lambda n: (names or {}).get(n, n)  # noqa: E731
-    lines = ["| runner x team | made out, times a heist | in nobody's sight | hunted | longest unseen | away and never made out |", "|---|---|---|---|---|---|"]
-    lines += [f"| {call(r)} x {call(t)} | {s['made_out']:.1f} | {100 * s['out_of_sight']:.0f}% | {100 * s['hunted']:.0f}% | {s['longest_out_of_sight']:.0f} s | {100 * s['ghost']:.0f}% |" for (r, t), c in table.items() for s in [c["stealth"]]]
+    lines = ["| runner x team | made out, times a heist | in nobody's sight | hunted | longest unseen | away and never made out | hid, times a heist | pulled out |", "|---|---|---|---|---|---|---|---|"]
+    lines += [f"| {call(r)} x {call(t)} | {s['made_out']:.1f} | {100 * s['out_of_sight']:.0f}% | {100 * s['hunted']:.0f}% | {s['longest_out_of_sight']:.0f} s | {100 * s['ghost']:.0f}% | {s['hides']:.1f} | {s['pulled_out']:.2f} |" for (r, t), c in table.items() for s in [c["stealth"]]]
     kinds = list(next(iter(table.values()))["tools"]) if table else []
     lines += ["", "| runner x team | " + " | ".join(kinds) + " |", "|---|" + "---|" * len(kinds)]
     lines += [f"| {call(r)} x {call(t)} | " + " | ".join(f"{used:.1f} ({100 * good:.0f}%)" for used, good in c["tools"].values()) + " |" for (r, t), c in table.items()]
