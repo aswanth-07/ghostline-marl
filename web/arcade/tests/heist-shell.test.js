@@ -11,7 +11,7 @@ import { Input, actionOf, stick } from '../src/heist/shell/input.js';
 import { REACH, toSim } from '../src/heist/shell/parts.js';
 import { textWidth, wrap } from '../src/heist/shell/font.js';
 import { Threat } from '../src/heist/shell/threat.js';
-import { News } from '../src/heist/shell/hud.js';
+import { News, drawHud } from '../src/heist/shell/hud.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
 
@@ -95,4 +95,18 @@ test('being seen turns the frame red for a moment, and says who', () => {
   const rects = [], ui = { w: 480, h: 270, scale: 2, still: false, rect: (...r) => rects.push(r) }, place = (x, y) => ({ x, y }), sim = { actors: [{ id: 4, x: 100, y: 100 }], player: { x: 130, y: 100 } }, t = new Threat(), news = new News();
   t.draw(ui, sim, place); assert.equal(rects.length, 0); const events = [{ type: 'spot', id: 4 }]; t.read(events); news.read(events, {}); assert.match(news.now.text, /^Seen!/);
   t.update(0.2); t.draw(ui, sim, place); assert.ok(rects.length > 28); assert.ok(rects.every((r) => r.slice(0, 4).every(Number.isFinite))); rects.length = 0; t.update(1); t.draw(ui, sim, place); assert.equal(rects.length, 0);
+});
+
+test('every icon in the hand carries the key that works it, except for fingers and for an agent', () => {
+  const tools = ['coin', 'phone', 'pulse', 'smoke', 'glue'].map((icon, i) => ({ icon, name: icon, count: [3, 1, 0, 1, 2][i] }));
+  const h = { tools, patches: 2, hands: { icon: 'baton', max: 4, ammo: 3 }, keys: 0, keysNeeded: 2, health: 3, maxHealth: 3, energy: 1, left: 300, alarm: 0, seen: 0 };
+  const keysOf = (device, o = {}) => {
+    const icons = [], words = []; drawHud({ device, w: 426, h: 240, t: 0, still: true, rect() {}, box() {}, fade: (a, draw) => draw(), icon: (name, x, y) => icons.push([name, x, y]), text: (s, x, y) => words.push([s, x, y]) }, h, { tool: 0, goalT: 9, hurt: 0, ...o });
+    return Object.fromEntries(icons.filter(([name]) => name === 'baton' || name === 'patch' || tools.some((t) => t.icon === name)).map(([name, x, y]) => [name, words.find(([, u, v]) => v > y + 9 && v < y + 16 && u >= x && u < x + 9)?.[0] || '']));
+  };
+  const seen = keysOf('keys', { tool: 1 }); assert.deepEqual(seen, { coin: '1', phone: 'Q', pulse: '3', smoke: '4', glue: '5', baton: 'F', patch: 'E' });
+  // What is printed is what the keyboard does.
+  for (const [icon, does] of Object.entries({ coin: 'slot1', phone: 'tool', pulse: 'slot3', smoke: 'slot4', glue: 'slot5', baton: 'strike', patch: 'interact' })) assert.equal(actionOf(/\d/.test(seen[icon]) ? `Digit${seen[icon]}` : `Key${seen[icon]}`), does);
+  assert.deepEqual(keysOf('pad', { tool: 1 }), { coin: '', phone: 'B', pulse: '', smoke: 'Y', glue: '', baton: 'RT', patch: 'X' }, 'a pad steps to the next tool that is not used up');
+  for (const [device, o] of [['touch', {}], ['keys', { watch: true }], ['pad', { watch: true }]]) assert.ok(Object.values(keysOf(device, o)).every((k) => k === ''), `${device} shows no keys here`);
 });
