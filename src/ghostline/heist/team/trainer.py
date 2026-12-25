@@ -89,6 +89,9 @@ class Config:
     batch_runner: int = 32  # nights a step of the runner, each a whole stretch
     batch_guards: int = 512
     clip: float = 0.2
+    # Measured on 25 December: one update's worth of the runner's own gains points 0.08 of the way it should (the cosine with what 120 pieces
+    # of play agree on), a tutor's word 0.5. So lessons go faster with the first turned down, and learning from wins needs small steps.
+    own_gains: float = 1.0  # how much the runner's own gains count beside the tutor's word
     last_pull: float = 0.1
     anchor: float = 0.05  # how hard the guards are pulled towards where the run began, fading as 1 / n^0.3
     anchor_runner: float = 0.03  # the same for the runner
@@ -745,7 +748,7 @@ class Trainer:
                 shown = -(lp[..., roll] * led[pick]).sum()
                 follow = -(torch.gather(net.doubted(lp, c.steady), -1, advised[pick]).clamp(min=-12) * told[pick]).sum()
                 turned = whither(net.doubted(lp, c.steady), stretch.before[pick], torch.where(watches[pick], advice[pick][..., 0], 255))[0].sum() if c.turns else follow * 0
-                (push + c.last_pull * away + pull * far - c.variety_runner * mixed + c.recite * recite + show * shown + hint * (follow + c.turns * turned)).backward()
+                (c.own_gains * push + c.last_pull * away + pull * far - c.variety_runner * mixed + c.recite * recite + show * shown + hint * (follow + c.turns * turned)).backward()
                 clipped = (((ratio - 1).abs() > c.clip) * on).sum()
                 grads, s = self._together([w.grad if w.grad is not None else torch.zeros_like(w) for w in net.params], torch.stack((away, mixed, clipped, recite, far, follow)).detach().cpu().double().numpy(), float(on.sum()))
                 with torch.no_grad():
